@@ -1,8 +1,6 @@
 import type { BloodType } from "../../api/types";
 import { bloodTypeLabels } from "../appointments/appointmentLabels";
 
-export { bloodTypeLabels } from "../appointments/appointmentLabels";
-
 export const bloodTypeOptions = Object.entries(bloodTypeLabels) as Array<
   [BloodType, string]
 >;
