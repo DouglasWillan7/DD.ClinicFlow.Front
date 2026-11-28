@@ -3,7 +3,7 @@
   min-width: 0;
 }
 
-.memberCard {
+.card {
   min-width: 0;
   padding: 20px var(--space-6) 0;
   border-radius: var(--radius-panel);
@@ -76,7 +76,7 @@
 }
 
 @media (max-width: 639px) {
-  .memberCard {
+  .card {
     padding-inline: var(--space-4);
   }
 

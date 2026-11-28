@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Stethoscope, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -7,14 +8,15 @@ import { ApiError } from "../../api/client";
 import type { CurrentUser } from "../../api/types";
 import { useUnsavedChangesGuard } from "../../app/unsavedChanges";
 import { useAuth } from "../../auth/AuthProvider";
-import { roleLabels } from "../../auth/roles";
 import { Button } from "../../components/Button";
 import { InlineError, SuccessNote } from "../../components/Feedback";
 import { Field } from "../../components/Field";
+import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
+import formStyles from "../../components/FormSection.module.css";
 import { onboardingKey } from "../onboarding/onboarding";
 import { currentUserKey } from "./profileQueries";
+import styles from "./ProfileSettings.module.css";
 import { NoDoctorPracticeNote, ProfileSettingsFrame } from "./ProfileSettingsFrame";
-import styles from "./SettingsLayout.module.css";
 
 const profileSchema = z.object({
   name: z.string().trim().min(2, "Informe seu nome.").max(120),
@@ -25,21 +27,19 @@ const profileSchema = z.object({
 
 type ProfileForm = z.infer<typeof profileSchema>;
 
-/** Aba "Conta" de Meu perfil, a entrada da tela. */
+/**
+ * Aba "Conta" de Meu perfil, a entrada da tela. Segue o formulário da aba Vínculo do
+ * perfil em Equipe: título de painel, um cartão por assunto e as ações presas ao pé.
+ */
 export function ProfileSettingsPage() {
   return (
-    <ProfileSettingsFrame>
-      {(profile) => (
-        <div className={styles.sectionStack}>
-          <AccountPanel profile={profile} />
-          {profile.role === "Doctor" ? null : <NoDoctorPracticeNote />}
-        </div>
-      )}
+    <ProfileSettingsFrame section="account">
+      {(profile) => <AccountForm profile={profile} />}
     </ProfileSettingsFrame>
   );
 }
 
-function AccountPanel({ profile }: { profile: CurrentUser }) {
+function AccountForm({ profile }: { profile: CurrentUser }) {
   const { request, updateSessionName } = useAuth();
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(false);
@@ -90,61 +90,76 @@ function AccountPanel({ profile }: { profile: CurrentUser }) {
   });
 
   return (
-    <section className={styles.panel}>
-      <div className={styles.panelHeader}>
-        <div>
-          <h2>Conta</h2>
-          <p>
-            {roleLabels[profile.role]}
-            {profile.isAdmin ? " · Administração" : ""}
-          </p>
-        </div>
-      </div>
-      <form
-        className={styles.form}
-        onSubmit={handleSubmit((values) => mutation.mutate(values))}
-        noValidate
+    <form
+      className={styles.form}
+      onSubmit={handleSubmit((values) => mutation.mutate(values))}
+      noValidate
+    >
+      <FormIntro title="Editar conta">
+        Seu nome é o mesmo em todas as clínicas em que você atua. Os demais dados
+        pertencem ao seu vínculo com esta clínica.
+      </FormIntro>
+
+      <FormSection
+        id="profile-identity"
+        marker={<UserRound />}
+        title="Identificação"
+        description="Como você aparece para a equipe e nos atendimentos."
       >
-        <Field
-          className={styles.wide}
-          label="Nome"
-          autoComplete="name"
-          error={errors.name?.message}
-          {...register("name")}
-        />
-        <Field
-          id="profile-clinic-email"
-          className={styles.wide}
-          label="E-mail nesta clínica"
-          value={profile.email}
-          readOnly
-          hint="Este contato pertence ao seu vínculo com a clínica atual. O acesso usa seu documento."
-        />
-        {profile.role === "Doctor" ? (
-          <>
+        <div className={formStyles.grid}>
+          <Field
+            className={formStyles.wide}
+            label="Nome"
+            autoComplete="name"
+            error={errors.name?.message}
+            {...register("name")}
+          />
+          <Field
+            id="profile-clinic-email"
+            className={formStyles.wide}
+            label="E-mail nesta clínica"
+            value={profile.email}
+            readOnly
+            hint="Este contato pertence ao seu vínculo com a clínica atual. O acesso usa seu documento."
+          />
+        </div>
+      </FormSection>
+
+      {profile.role === "Doctor" ? (
+        <FormSection
+          id="profile-doctor"
+          marker={<Stethoscope />}
+          title="Perfil médico nesta clínica"
+          description="Registro e apresentação pertencem ao seu vínculo com esta clínica."
+        >
+          <div className={formStyles.grid}>
             <Field label="Registro profissional" {...register("medicalLicense")} />
             <Field label="Região do registro" {...register("medicalLicenseState")} />
             <Field
-              className={styles.wide}
+              className={formStyles.wide}
               label="Especialidade"
               {...register("specialty")}
             />
-          </>
-        ) : null}
-        <div className={styles.actions}>
-          {saved ? <SuccessNote>Perfil atualizado.</SuccessNote> : null}
-          {mutation.isError ? (
-            <InlineError>
-              {mutation.error instanceof ApiError
-                ? mutation.error.message
-                : "Não foi possível salvar o perfil."}
-            </InlineError>
-          ) : null}
-          <Button type="submit" loading={mutation.isPending}>
-            Salvar conta
-          </Button>
-        </div>
-      </form>
-    </section>
+          </div>
+        </FormSection>
+      ) : (
+        <NoDoctorPracticeNote />
+      )}
+
+      {saved ? <SuccessNote>Perfil atualizado.</SuccessNote> : null}
+      {mutation.isError ? (
+        <InlineError>
+          {mutation.error instanceof ApiError
+            ? mutation.error.message
+            : "Não foi possível salvar o perfil."}
+        </InlineError>
+      ) : null}
+
+      <FormActions>
+        <Button type="submit" loading={mutation.isPending}>
+          Salvar conta
+        </Button>
+      </FormActions>
+    </form>
   );
 }

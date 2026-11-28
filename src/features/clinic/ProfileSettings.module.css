@@ -1,0 +1,16 @@
+/* Meu perfil no mesmo ritmo do perfil do integrante em Equipe: largura cheia e o
+   espaço entre cabeçalho, avisos e conteúdo vindo do gap. */
+.page {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-5);
+  color: var(--color-ink);
+}
+
+.form {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-5);
+}

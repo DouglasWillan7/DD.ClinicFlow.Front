@@ -112,7 +112,7 @@ beforeEach(() => {
 test("médico navega por Conta, Disponibilidade e Convênios, com a conta como entrada", async () => {
   render(<Harness><ProfileSettingsPage /></Harness>);
 
-  const tabs = within(screen.getByRole("navigation", { name: "Meu perfil" }));
+  const tabs = within(screen.getByRole("navigation", { name: "Seções do perfil" }));
   expect(tabs.getByRole("link", { name: "Conta" })).toHaveAttribute("aria-current", "page");
   expect(tabs.getByRole("link", { name: "Disponibilidade" })).toHaveAttribute(
     "href",
@@ -135,12 +135,34 @@ test("médico navega por Conta, Disponibilidade e Convênios, com a conta como e
   ).toBe(false);
 });
 
+test("a conta segue o formulário da aba Vínculo: título, seções em cartão e salvar", async () => {
+  render(<Harness><ProfileSettingsPage /></Harness>);
+
+  expect(await screen.findByRole("heading", { level: 2, name: "Editar conta" })).toBeVisible();
+  const identity = screen.getByRole("region", { name: "Identificação" });
+  expect(within(identity).getByLabelText("Nome")).toHaveValue("Dra. Marina Lopes");
+  expect(within(identity).getByLabelText("E-mail nesta clínica")).toHaveAttribute("readonly");
+  const doctor = screen.getByRole("region", { name: "Perfil médico nesta clínica" });
+  expect(within(doctor).getByLabelText("Especialidade")).toHaveValue("Gastroenterologia");
+  expect(screen.getByRole("button", { name: "Salvar conta" })).toBeVisible();
+});
+
 test("o cabeçalho é o mesmo nas três abas e a aba atual acompanha o endereço", async () => {
   window.history.replaceState({}, "", "/app/configuracoes/perfil/convenios");
   render(<Harness><ProfilePlansPage /></Harness>);
 
-  expect(screen.getByRole("heading", { level: 1, name: "Meu perfil" })).toBeVisible();
-  const tabs = within(screen.getByRole("navigation", { name: "Meu perfil" }));
+  // Mesmo cabeçalho do perfil em Equipe: o nome é o título, com contatos e papel no cartão.
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Dra. Marina Lopes" }),
+  ).toBeVisible();
+  expect(screen.getByText("marina@example.test · +5511999999999")).toBeVisible();
+  expect(screen.getByText("Médico")).toBeVisible();
+  const trail = within(screen.getByRole("navigation", { name: "Trilha de navegação" }));
+  expect(trail.getByRole("link", { name: "Meu perfil" })).toHaveAttribute(
+    "href",
+    "/app/configuracoes/perfil",
+  );
+  const tabs = within(screen.getByRole("navigation", { name: "Seções do perfil" }));
   expect(tabs.getByRole("link", { name: "Convênios" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -229,7 +251,7 @@ test("quem não é médico só tem a conta: sem abas, sem disponibilidade e sem 
 
   expect(await screen.findByText(/não possui atuação médica/i)).toBeVisible();
   expect(screen.getByLabelText("Nome")).toBeVisible();
-  expect(screen.queryByRole("navigation", { name: "Meu perfil" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Seções do perfil" })).not.toBeInTheDocument();
   expect(
     screen.queryByRole("heading", { name: "Disponibilidade de atendimento" }),
   ).not.toBeInTheDocument();

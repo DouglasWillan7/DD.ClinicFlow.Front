@@ -13,7 +13,7 @@ export interface ContextCrumb {
   truncate?: boolean;
 }
 
-type BackTarget =
+export type BackTarget =
   | { label: string; to: string; onClick?: undefined }
   | { label: string; onClick: () => void; to?: undefined };
 

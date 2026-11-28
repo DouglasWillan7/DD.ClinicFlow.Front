@@ -37,7 +37,7 @@ import {
 } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
-import { roleLabels } from "../../auth/roles";
+import { roleIcons, roleLabels } from "../../auth/roles";
 import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
 import {
@@ -62,7 +62,6 @@ import {
 import {
   memberInitials,
   memberName,
-  roleIcons,
   statusBadges,
   statusLabels,
 } from "./teamLabels";

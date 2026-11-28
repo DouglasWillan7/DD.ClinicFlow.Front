@@ -392,7 +392,7 @@ describe("App routing", () => {
     expect(
       await screen.findByRole("heading", { name: "Disponibilidade de atendimento" }),
     ).toBeVisible();
-    const tabs = within(screen.getByRole("navigation", { name: "Meu perfil" }));
+    const tabs = within(screen.getByRole("navigation", { name: "Seções do perfil" }));
     expect(tabs.getByRole("link", { name: "Disponibilidade" })).toHaveAttribute(
       "aria-current",
       "page",
