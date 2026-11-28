@@ -3,12 +3,9 @@ import {
   CircleOff,
   CirclePause,
   Clock3,
-  Headset,
-  HeartPulse,
-  Stethoscope,
   type LucideIcon,
 } from "lucide-react";
-import type { ClinicMember, ClinicRole, UserClinicStatus } from "../../api/types";
+import type { ClinicMember, UserClinicStatus } from "../../api/types";
 import type { StatusTone } from "../../components/StatusBadge";
 
 export const statusLabels: Record<UserClinicStatus, string> = {
@@ -27,12 +24,6 @@ export const statusBadges: Record<
   Active: { tone: "success", icon: CheckCircle2 },
   Suspended: { tone: "danger", icon: CirclePause },
   Inactive: { tone: "neutral", icon: CircleOff },
-};
-
-export const roleIcons: Record<ClinicRole, LucideIcon> = {
-  Doctor: Stethoscope,
-  Nurse: HeartPulse,
-  Secretary: Headset,
 };
 
 export function memberName(member: ClinicMember) {

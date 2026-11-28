@@ -196,8 +196,9 @@ test("médico edita a própria disponibilidade na aba de Meu perfil", async ({ p
 
   await page.goto("/app/configuracoes/perfil");
 
-  await expect(page.getByRole("heading", { name: "Meu perfil" })).toBeVisible();
-  const tabs = page.getByRole("navigation", { name: "Meu perfil" });
+  // Mesmo cabeçalho do perfil em Equipe: o nome é o título e as abas ficam no cartão.
+  await expect(page.getByRole("heading", { level: 1, name: session.name })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Seções do perfil" });
   await expect(tabs.getByRole("link", { name: "Conta" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -205,7 +206,7 @@ test("médico edita a própria disponibilidade na aba de Meu perfil", async ({ p
   await tabs.getByRole("link", { name: "Disponibilidade" }).click();
   await expect(page).toHaveURL(/\/app\/configuracoes\/perfil\/disponibilidade$/);
   // O cabeçalho da tela não muda ao trocar de aba.
-  await expect(page.getByRole("heading", { name: "Meu perfil" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: session.name })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Disponibilidade de atendimento" }),
   ).toBeVisible();

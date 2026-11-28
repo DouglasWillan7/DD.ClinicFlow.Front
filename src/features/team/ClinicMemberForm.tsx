@@ -21,6 +21,8 @@ import {
 import { Button } from "../../components/Button";
 import { InlineError, LoadingBlock } from "../../components/Feedback";
 import { Field, SelectField, TextAreaField } from "../../components/Field";
+import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
+import formStyles from "../../components/FormSection.module.css";
 import { InternationalPhoneField } from "../../components/InternationalPhoneField";
 import { timeZoneLabel } from "../clinic/clinicTimeZone";
 import { DoctorPlansEditor } from "../clinic/DoctorPlansEditor";
@@ -247,32 +249,25 @@ export function ClinicMemberForm({
       onSubmit={handleSubmit(submit)}
       noValidate
     >
-      <header className={styles.heading}>
-        <div>
-          <h2>{mode === "create" ? "Adicionar integrante" : "Editar vínculo"}</h2>
-          <p>
-            O papel define a hierarquia operacional. A administração é uma
-            permissão independente.
-            {/* Na edição a identidade está no cabeçalho do perfil, logo acima. */}
-            {mode === "edit"
-              ? " A identidade e o documento não mudam neste vínculo."
-              : null}
-          </p>
-        </div>
-      </header>
+      <FormIntro title={mode === "create" ? "Adicionar integrante" : "Editar vínculo"}>
+        O papel define a hierarquia operacional. A administração é uma
+        permissão independente.
+        {/* Na edição a identidade está no cabeçalho do perfil, logo acima. */}
+        {mode === "edit"
+          ? " A identidade e o documento não mudam neste vínculo."
+          : null}
+      </FormIntro>
 
       {mode === "create" ? (
-        <section className={styles.section} aria-labelledby="member-identity-heading">
-          <div className={styles.sectionHeading}>
-            <span className={styles.step}>1</span>
-            <div>
-              <h3 id="member-identity-heading">Identificação</h3>
-              <p>O documento localiza ou cria a pessoa sem usar e-mail como login.</p>
-            </div>
-          </div>
-          <div className={styles.grid}>
+        <FormSection
+          id="member-identity"
+          marker="1"
+          title="Identificação"
+          description="O documento localiza ou cria a pessoa sem usar e-mail como login."
+        >
+          <div className={formStyles.grid}>
             <Field
-              className={styles.wide}
+              className={formStyles.wide}
               label="Nome completo"
               autoComplete="name"
               error={errors.name?.message}
@@ -289,7 +284,7 @@ export function ClinicMemberForm({
               ))}
             </SelectField>
             <Field
-              className={styles.wide}
+              className={formStyles.wide}
               label="Documento"
               inputMode={countryCode === "BR" && documentType === "CPF" ? "numeric" : "text"}
               placeholder={documentPlaceholder(countryCode, documentType)}
@@ -297,18 +292,16 @@ export function ClinicMemberForm({
               {...register("document")}
             />
           </div>
-        </section>
+        </FormSection>
       ) : null}
 
-      <section className={styles.section} aria-labelledby="member-context-heading">
-        <div className={styles.sectionHeading}>
-          <span className={styles.step}>{mode === "create" ? "2" : "1"}</span>
-          <div>
-            <h3 id="member-context-heading">Dados nesta clínica</h3>
-            <p>E-mail e telefone podem ser diferentes em cada clínica.</p>
-          </div>
-        </div>
-        <div className={styles.grid}>
+      <FormSection
+        id="member-context"
+        marker={mode === "create" ? "2" : "1"}
+        title="Dados nesta clínica"
+        description="E-mail e telefone podem ser diferentes em cada clínica."
+      >
+        <div className={formStyles.grid}>
           <Field
             label="E-mail na clínica"
             type="email"
@@ -333,16 +326,14 @@ export function ClinicMemberForm({
             )}
           />
         </div>
-      </section>
+      </FormSection>
 
-      <section className={styles.section} aria-labelledby="member-access-heading">
-        <div className={styles.sectionHeading}>
-          <span className={styles.step}>{mode === "create" ? "3" : "2"}</span>
-          <div>
-            <h3 id="member-access-heading">Papel e administração</h3>
-            <p>Escolha exatamente um papel na hierarquia.</p>
-          </div>
-        </div>
+      <FormSection
+        id="member-access"
+        marker={mode === "create" ? "3" : "2"}
+        title="Papel e administração"
+        description="Escolha exatamente um papel na hierarquia."
+      >
         <fieldset className={styles.roleFieldset}>
           <legend className="srOnly">Papel na clínica</legend>
           {roles.map((option) => (
@@ -381,18 +372,16 @@ export function ClinicMemberForm({
             O proprietário precisa permanecer ativo e administrador da clínica.
           </p>
         ) : null}
-      </section>
+      </FormSection>
 
       {role === "Doctor" ? (
-        <section className={styles.section} aria-labelledby="member-doctor-heading">
-          <div className={styles.sectionHeading}>
-            <span className={styles.doctorIcon} aria-hidden="true"><Stethoscope /></span>
-            <div>
-              <h3 id="member-doctor-heading">Perfil médico nesta clínica</h3>
-              <p>Registro e apresentação pertencem a este vínculo.</p>
-            </div>
-          </div>
-          <div className={styles.grid}>
+        <FormSection
+          id="member-doctor"
+          marker={<Stethoscope />}
+          title="Perfil médico nesta clínica"
+          description="Registro e apresentação pertencem a este vínculo."
+        >
+          <div className={formStyles.grid}>
             <Field label="Conselho profissional" placeholder="CRM" {...register("professionalAuthority")} />
             <Field label="Número do registro" {...register("professionalRegistrationNumber")} />
             <Field label="Região do registro" placeholder="SP" {...register("professionalRegistrationRegion")} />
@@ -402,10 +391,10 @@ export function ClinicMemberForm({
               placeholder="BR"
               {...register("professionalRegistrationCountryCode")}
             />
-            <Field className={styles.wide} label="Especialidade" {...register("specialty")} />
-            <Field className={styles.wide} label="Áreas de atuação" {...register("practiceAreas")} />
+            <Field className={formStyles.wide} label="Especialidade" {...register("specialty")} />
+            <Field className={formStyles.wide} label="Áreas de atuação" {...register("practiceAreas")} />
             <TextAreaField
-              className={styles.wide}
+              className={formStyles.wide}
               label="Biografia profissional"
               rows={4}
               maxLength={600}
@@ -425,23 +414,19 @@ export function ClinicMemberForm({
               </SelectField>
             ) : null}
           </div>
-        </section>
+        </FormSection>
       ) : null}
 
       {withScheduling && role === "Doctor" ? (
-        <section className={styles.section} aria-labelledby="member-availability-heading">
-          <div className={styles.sectionHeading}>
-            <span className={styles.doctorIcon} aria-hidden="true"><CalendarClock /></span>
-            <div>
-              <h3 id="member-availability-heading">Disponibilidade de atendimento</h3>
-              <p>
-                Semana padrão do médico nesta clínica
-                {timeZone ? `, no fuso de ${timeZoneLabel(timeZone)}` : ""}. Ausências e
-                férias são bloqueadas direto na Agenda.
-              </p>
-            </div>
-          </div>
-          <div className={styles.grid}>
+        <FormSection
+          id="member-availability"
+          marker={<CalendarClock />}
+          title="Disponibilidade de atendimento"
+          description={`Semana padrão do médico nesta clínica${
+            timeZone ? `, no fuso de ${timeZoneLabel(timeZone)}` : ""
+          }. Ausências e férias são bloqueadas direto na Agenda.`}
+        >
+          <div className={formStyles.grid}>
             <SelectField
               label="Duração padrão da consulta"
               error={errors.defaultAppointmentDurationMinutes?.message}
@@ -465,21 +450,16 @@ export function ClinicMemberForm({
             Os horários passam a ser oferecidos na agenda quando o convite for aceito.
           </p>
           {scheduleError ? <InlineError>{scheduleError}</InlineError> : null}
-        </section>
+        </FormSection>
       ) : null}
 
       {withScheduling && role === "Doctor" && plans ? (
-        <section className={styles.section} aria-labelledby="member-plans-heading">
-          <div className={styles.sectionHeading}>
-            <span className={styles.doctorIcon} aria-hidden="true"><IdCard /></span>
-            <div>
-              <h3 id="member-plans-heading">Convênios</h3>
-              <p>
-                Quais convênios o médico atende nesta clínica. É a lista oferecida ao
-                agendar uma consulta com ele.
-              </p>
-            </div>
-          </div>
+        <FormSection
+          id="member-plans"
+          marker={<IdCard />}
+          title="Convênios"
+          description="Quais convênios o médico atende nesta clínica. É a lista oferecida ao agendar uma consulta com ele."
+        >
           {plans.status === "loading" ? (
             <LoadingBlock label="Carregando os convênios…" />
           ) : plans.status === "error" ? (
@@ -510,7 +490,7 @@ export function ClinicMemberForm({
               </p>
             </>
           )}
-        </section>
+        </FormSection>
       ) : null}
 
       {pendingRole ? (
@@ -539,7 +519,7 @@ export function ClinicMemberForm({
 
       {serverError ? <InlineError>{serverError}</InlineError> : null}
 
-      <footer className={styles.actions}>
+      <FormActions>
         <Button type="button" variant="secondary" disabled={pending}
           onClick={() => confirmDiscard(onCancel)}
         >
@@ -548,7 +528,7 @@ export function ClinicMemberForm({
         <Button type="submit" loading={pending}>
           {mode === "create" ? "Adicionar integrante" : "Salvar vínculo"}
         </Button>
-      </footer>
+      </FormActions>
     </form>
   );
 }

@@ -1,4 +1,5 @@
-import type { UserRole } from "../api/types";
+import { Headset, HeartPulse, Stethoscope, type LucideIcon } from "lucide-react";
+import type { ClinicRole, UserRole } from "../api/types";
 
 interface WithRoles {
   roles: readonly UserRole[];
@@ -9,6 +10,13 @@ export const roleLabels: Record<UserRole, string> = {
   Doctor: "Médico",
   Nurse: "Enfermagem",
   Secretary: "Secretaria",
+};
+
+/** Ícone de cada papel na clínica, ao lado do rótulo nos selos (StatusBadge). */
+export const roleIcons: Record<ClinicRole, LucideIcon> = {
+  Doctor: Stethoscope,
+  Nurse: HeartPulse,
+  Secretary: Headset,
 };
 
 function isUserRole(value: unknown): value is UserRole {
