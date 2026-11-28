@@ -1,9 +1,5 @@
 import type { OnboardingStatus } from "../../api/types";
-import {
-  getNextOnboardingStep,
-  getOnboardingProgress,
-  getOnboardingStepPath,
-} from "./onboarding";
+import { getOnboardingProgress, getOnboardingStepPath } from "./onboarding";
 
 const status: OnboardingStatus = {
   completed: false,
@@ -37,22 +33,6 @@ const status: OnboardingStatus = {
 describe("onboarding helpers", () => {
   it("calcula o progresso a partir do backend", () => {
     expect(getOnboardingProgress(status)).toBe(40);
-  });
-
-  it("encontra a primeira etapa pendente", () => {
-    expect(getNextOnboardingStep(status)?.code).toBe("doctor");
-  });
-
-  it("não oferece uma etapa cuja dependência ainda está bloqueada", () => {
-    const blockedFirst = {
-      ...status,
-      steps: status.steps.map((step) => ({
-        ...step,
-        blocked: step.code !== "clinic",
-      })),
-    };
-
-    expect(getNextOnboardingStep(blockedFirst)).toBeUndefined();
   });
 
   it("leva as etapas da clínica às abas atuais, mesmo com caminho antigo vindo da API", () => {

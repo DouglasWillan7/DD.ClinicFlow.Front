@@ -31,10 +31,8 @@ import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
 import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 import { FilterChips } from "../../components/FilterChips";
-import { OnboardingChecklist } from "../onboarding/OnboardingChecklist";
 import { AppointmentPatientActionDialog } from "../patient-actions/AppointmentPatientActionDialog";
 import { DoctorBlocksCard } from "./DoctorBlocksCard";
-import { useOnboardingStatus } from "../onboarding/useOnboardingStatus";
 import {
   appointmentTypeLabels,
   parseDateOnly,
@@ -108,9 +106,6 @@ export function AgendaPage({
     queryFn: () => request<Member[]>(
       `/clinics/${session?.clinicId}/members/summary`,
     ),
-  });
-  const onboarding = useOnboardingStatus({
-    enabled: can(session, "ManageClinicSettings"),
   });
 
   const timeZone = clinic.data?.timeZoneId ?? "America/Sao_Paulo";
@@ -561,10 +556,6 @@ export function AgendaPage({
                   doctor.userId === session?.userId)
               }
             />
-          ) : null}
-
-          {onboarding.data && !onboarding.data.completed ? (
-            <OnboardingChecklist status={onboarding.data} compact />
           ) : null}
         </div>
 
