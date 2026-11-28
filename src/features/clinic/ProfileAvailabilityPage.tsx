@@ -11,7 +11,7 @@ export function ProfileAvailabilityPage() {
   const timeZone = useClinicTimeZone();
 
   return (
-    <ProfileSettingsFrame>
+    <ProfileSettingsFrame section="availability">
       {(profile) =>
         profile.role === "Doctor" ? (
           <DoctorSchedulePanel
