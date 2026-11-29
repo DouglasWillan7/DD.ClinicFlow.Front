@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ConsultationTranscriptionPage } from "./ConsultationTranscriptionPage";
@@ -72,6 +72,30 @@ const importantPoint = {
 };
 
 let transcriptPayload: unknown;
+let recordPayload: {
+  appointmentId: string;
+  manualText: string;
+  manualTextUpdatedAtUtc: string | null;
+  notes: unknown[];
+  capabilities: { canEditRecord: boolean; canAddNotes: boolean };
+};
+let transcriptionAvailable: boolean;
+
+/**
+ * Rotas do registro (relato, notas e disponibilidade da IA) que toda tela de atendimento consulta;
+ * os testes que trocam o mock de requisições continuam respondendo a elas.
+ */
+function withRecordRoutes(
+  handler: (path: string, init?: RequestInit) => Promise<unknown>,
+) {
+  return (path: string, init?: RequestInit) => {
+    if (path === `/consultations/${appointmentId}/record`) return Promise.resolve(recordPayload);
+    if (path === "/consultations/transcription-availability") {
+      return Promise.resolve({ available: transcriptionAvailable });
+    }
+    return handler(path, init);
+  };
+}
 let pointsPayload: {
   sessionId: string | null;
   processingStatus: string;
@@ -128,9 +152,18 @@ beforeEach(() => {
     updatedAtUtc: "2026-08-13T12:00:00Z",
     points: [importantPoint],
   };
+  recordPayload = {
+    appointmentId,
+    manualText: "",
+    manualTextUpdatedAtUtc: null,
+    notes: [],
+    capabilities: { canEditRecord: false, canAddNotes: true },
+  };
+  transcriptionAvailable = true;
+  window.history.replaceState(null, "", "/app/consultas/" + appointmentId);
   requestMock.mockReset();
   hubMock.on.mockClear(); hubMock.start.mockClear(); hubMock.invoke.mockClear(); hubMock.stop.mockClear();
-  requestMock.mockImplementation((path: string) => {
+  requestMock.mockImplementation(withRecordRoutes((path: string) => {
     if (path === `/appointments/${appointmentId}`) return Promise.resolve({
       id: appointmentId, patientId: "33333333-3333-4333-8333-333333333333", patientName: "Marina Oliveira",
       doctorUserId: "11111111-1111-4111-8111-111111111111", startUtc: "2026-08-12T12:00:00Z",
@@ -142,7 +175,7 @@ beforeEach(() => {
     if (path === `/consultations/${appointmentId}/important-points`) return Promise.resolve(pointsPayload);
     if (path === `/transcription-sessions/${sessionId}/speaker`) return Promise.resolve(undefined);
     return Promise.reject(new Error(`rota inesperada: ${path}`));
-  });
+  }));
 });
 
 test("identifica uma voz e atualiza todas as falas do mesmo stream", async () => {
@@ -162,14 +195,17 @@ test("identifica uma voz e atualiza todas as falas do mesmo stream", async () =>
   });
 });
 
-test("renderiza Pontos, Vozes e Dados nesta ordem para Doctor", async () => {
+test("mostra as vozes no registro e, ao lado, Notas, Pontos e Dados nesta ordem", async () => {
   renderPage();
 
-  const points = (await screen.findByRole("heading", { name: "Pontos importantes" })).closest("section")!;
+  const record = (await screen.findByRole("heading", { name: "Registro do atendimento" })).closest("section")!;
   const voices = screen.getByRole("heading", { name: "Identificação das vozes" }).closest("section")!;
+  expect(record).toContainElement(voices);
+  const notes = (await screen.findByRole("heading", { name: "Notas e observações" })).closest("section")!;
+  const points = (await screen.findByRole("heading", { name: "Pontos importantes" })).closest("section")!;
   const details = screen.getByRole("heading", { name: "Dados da consulta" }).closest("section")!;
-  expect(points.compareDocumentPosition(voices) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(voices.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(notes.compareDocumentPosition(points) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(points.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("exibe horários agendados e efetivos como informações distintas", async () => {
@@ -215,7 +251,7 @@ test("AccessRequired bloqueia a consulta antes de buscar dados clínicos", async
   expect(hubMock.start).not.toHaveBeenCalled();
 });
 
-test("inicia o lifecycle antes da transcrição quando o acesso está ativo", async () => {
+test("Iniciar atendimento só abre o atendimento; a gravação começa em Gravar", async () => {
   transcriptPayload = { session: null, segments: [] };
   const confirmed = {
     id: appointmentId,
@@ -229,7 +265,7 @@ test("inicia o lifecycle antes da transcrição quando o acesso está ativo", as
     notes: null,
     createdAtUtc: "2026-08-10T12:00:00Z",
   };
-  requestMock.mockImplementation((path: string, init?: RequestInit) => {
+  requestMock.mockImplementation(withRecordRoutes((path: string, init?: RequestInit) => {
     if (path === `/appointments/${appointmentId}`) return Promise.resolve(confirmed);
     if (path === `/consultations/${appointmentId}/transcription`) {
       return Promise.resolve(transcriptPayload);
@@ -259,13 +295,27 @@ test("inicia o lifecycle antes da transcrição quando o acesso está ativo", as
       });
     }
     return Promise.reject(new Error(`rota inesperada: ${path}`));
-  });
+  }));
   const user = userEvent.setup();
 
   renderPage();
   await user.click(
-    await screen.findByRole("button", { name: "Iniciar consulta" }),
+    await screen.findByRole("button", { name: "Iniciar atendimento" }),
   );
+
+  await waitFor(() =>
+    expect(requestMock).toHaveBeenCalledWith(
+      `/appointments/${appointmentId}/start`,
+      { method: "POST" },
+    ),
+  );
+  expect(await screen.findByText(/Em atendimento ·/)).toBeVisible();
+  expect(requestMock).not.toHaveBeenCalledWith(
+    `/consultations/${appointmentId}/transcription/start`,
+    { method: "POST" },
+  );
+
+  await user.click(await screen.findByRole("button", { name: "Gravar" }));
 
   await waitFor(() =>
     expect(requestMock).toHaveBeenCalledWith(
@@ -273,14 +323,7 @@ test("inicia o lifecycle antes da transcrição quando o acesso está ativo", as
       { method: "POST" },
     ),
   );
-  const lifecycleCall = requestMock.mock.calls.findIndex(
-    ([path]) => path === `/appointments/${appointmentId}/start`,
-  );
-  const transcriptionCall = requestMock.mock.calls.findIndex(
-    ([path]) => path === `/consultations/${appointmentId}/transcription/start`,
-  );
-  expect(lifecycleCall).toBeGreaterThanOrEqual(0);
-  expect(transcriptionCall).toBeGreaterThan(lifecycleCall);
+  expect(await screen.findByRole("button", { name: "Pausar" })).toBeVisible();
 });
 
 test("não inicia a transcrição quando o lifecycle detecta perda de acesso", async () => {
@@ -297,7 +340,7 @@ test("não inicia a transcrição quando o lifecycle detecta perda de acesso", a
     notes: null,
     createdAtUtc: "2026-08-10T12:00:00Z",
   };
-  requestMock.mockImplementation((path: string, init?: RequestInit) => {
+  requestMock.mockImplementation(withRecordRoutes((path: string, init?: RequestInit) => {
     if (path === `/appointments/${appointmentId}`) return Promise.resolve(confirmed);
     if (path === `/consultations/${appointmentId}/transcription`) {
       return Promise.resolve(transcriptPayload);
@@ -309,12 +352,12 @@ test("não inicia a transcrição quando o lifecycle detecta perda de acesso", a
       return Promise.resolve({ ...confirmed, status: "AccessRequired" });
     }
     return Promise.reject(new Error(`rota inesperada: ${path}`));
-  });
+  }));
   const user = userEvent.setup();
 
   renderPage();
   await user.click(
-    await screen.findByRole("button", { name: "Iniciar consulta" }),
+    await screen.findByRole("button", { name: "Iniciar atendimento" }),
   );
 
   expect(
@@ -353,7 +396,7 @@ test("finaliza o lifecycle depois de drenar a transcrição", async () => {
     },
     segments: [],
   };
-  requestMock.mockImplementation((path: string, init?: RequestInit) => {
+  requestMock.mockImplementation(withRecordRoutes((path: string, init?: RequestInit) => {
     if (path === `/appointments/${appointmentId}`) return Promise.resolve(inProgress);
     if (path === `/consultations/${appointmentId}/transcription`) {
       return Promise.resolve(transcriptPayload);
@@ -372,13 +415,20 @@ test("finaliza o lifecycle depois de drenar a transcrição", async () => {
       });
     }
     return Promise.reject(new Error(`rota inesperada: ${path}`));
-  });
+  }));
   const user = userEvent.setup();
 
   renderPage();
   await user.click(
-    await screen.findByRole("button", { name: "Finalizar consulta" }),
+    await screen.findByRole("button", { name: "Finalizar atendimento" }),
   );
+  const dialog = await screen.findByRole("dialog", { name: "Finalizar atendimento?" });
+  expect(within(dialog).getByText(/A gravação será encerrada/)).toBeVisible();
+  expect(requestMock).not.toHaveBeenCalledWith(
+    `/appointments/${appointmentId}/complete`,
+    { method: "POST" },
+  );
+  await user.click(within(dialog).getByRole("button", { name: "Finalizar atendimento" }));
 
   await waitFor(() =>
     expect(requestMock).toHaveBeenCalledWith(
@@ -392,8 +442,13 @@ test("finaliza o lifecycle depois de drenar a transcrição", async () => {
   const completeCall = requestMock.mock.calls.findIndex(
     ([path]) => path === `/appointments/${appointmentId}/complete`,
   );
+  expect(finishCall).toBeGreaterThanOrEqual(0);
   expect(completeCall).toBeGreaterThan(finishCall);
-  expect(await screen.findByText("Consulta finalizada")).toBeVisible();
+  // Volta para a aba Atendimentos com a consulta aberta.
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/pacientes/33333333-3333-4333-8333-333333333333/atendimentos"),
+  );
+  expect(window.location.search).toBe(`?atendimento=${appointmentId}`);
 });
 
 test("não consulta nem renderiza pontos clínicos para Secretary", async () => {
@@ -405,9 +460,11 @@ test("não consulta nem renderiza pontos clínicos para Secretary", async () => 
   };
   renderPage();
 
-  expect(await screen.findByRole("heading", { name: "Transcrição da consulta" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Registro do atendimento" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Pontos importantes" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Notas e observações" })).not.toBeInTheDocument();
   expect(requestMock).not.toHaveBeenCalledWith(`/consultations/${appointmentId}/important-points`);
+  expect(requestMock).not.toHaveBeenCalledWith(`/consultations/${appointmentId}/record`);
 });
 
 test("usa segmentId real no evento final e não duplica o mesmo segmento", async () => {
@@ -548,4 +605,94 @@ test("mantém transcript e vozes disponíveis quando o provider de pontos falha"
   );
   expect(screen.getByRole("region", { name: "Falas transcritas" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Identificação das vozes" })).toBeVisible();
+});
+
+function inProgressAppointment() {
+  return {
+    id: appointmentId,
+    patientId: "33333333-3333-4333-8333-333333333333",
+    patientName: "Marina Oliveira",
+    doctorUserId: "11111111-1111-4111-8111-111111111111",
+    startUtc: "2026-08-12T12:00:00Z",
+    endUtc: "2026-08-12T13:00:00Z",
+    type: "InPerson",
+    status: "InProgress",
+    notes: null,
+    actualStartUtc: "2026-08-12T12:04:00Z",
+    actualEndUtc: null,
+    createdAtUtc: "2026-08-10T12:00:00Z",
+  };
+}
+
+function mockInProgress(extra?: (path: string, init?: RequestInit) => Promise<unknown> | undefined) {
+  transcriptPayload = { session: null, segments: [] };
+  recordPayload = { ...recordPayload, capabilities: { canEditRecord: true, canAddNotes: true } };
+  requestMock.mockImplementation(withRecordRoutes((path: string, init?: RequestInit) => {
+    const handled = extra?.(path, init);
+    if (handled) return handled;
+    if (path === `/appointments/${appointmentId}`) return Promise.resolve(inProgressAppointment());
+    if (path === `/consultations/${appointmentId}/transcription`) return Promise.resolve(transcriptPayload);
+    if (path === `/consultations/${appointmentId}/important-points`) {
+      return Promise.resolve({ ...pointsPayload, sessionId: null, points: [] });
+    }
+    return Promise.reject(new Error(`rota inesperada: ${path}`));
+  }));
+}
+
+test("salva o relato manual ao sair do campo e mostra quando foi salvo", async () => {
+  mockInProgress((path, init) => {
+    if (path === `/consultations/${appointmentId}/record/manual` && init?.method === "PUT") {
+      const body = JSON.parse(String(init.body)) as { text: string };
+      return Promise.resolve({
+        ...recordPayload,
+        manualText: body.text,
+        manualTextUpdatedAtUtc: "2026-08-12T12:10:00Z",
+      });
+    }
+    return undefined;
+  });
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.click(await screen.findByRole("tab", { name: /Relato manual/ }));
+  const field = await screen.findByRole("textbox", { name: "Relato do atendimento" });
+  await user.type(field, "Queixa: azia à noite");
+  await user.tab();
+
+  await waitFor(() =>
+    expect(requestMock).toHaveBeenCalledWith(`/consultations/${appointmentId}/record/manual`, {
+      method: "PUT",
+      body: JSON.stringify({ text: "Queixa: azia à noite" }),
+    }),
+  );
+  expect(await screen.findByText(/^Salvo às/)).toBeVisible();
+  expect(screen.getByRole("tab", { name: /Relato manual/ })).toContainElement(
+    screen.getByLabelText("com conteúdo"),
+  );
+});
+
+test("sem transcrição disponível abre o relato manual e não oferece gravação", async () => {
+  transcriptionAvailable = false;
+  mockInProgress();
+  const user = userEvent.setup();
+  renderPage();
+
+  expect(await screen.findByRole("tab", { name: /Relato manual/ })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("textbox", { name: "Relato do atendimento" })).toBeVisible();
+
+  await user.click(screen.getByRole("tab", { name: /Transcrição por IA/ }));
+  expect(screen.getByText("Transcrição por IA indisponível")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Gravar" })).not.toBeInTheDocument();
+});
+
+test("avisa ao finalizar quando nada foi gravado nem escrito", async () => {
+  mockInProgress();
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.click(await screen.findByRole("button", { name: "Finalizar atendimento" }));
+  const dialog = await screen.findByRole("dialog", { name: "Finalizar atendimento?" });
+  expect(within(dialog).getByText(/O registro está vazio/)).toBeVisible();
+  await user.click(within(dialog).getByRole("button", { name: "Voltar ao atendimento" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

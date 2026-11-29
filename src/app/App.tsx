@@ -126,6 +126,11 @@ const PatientPrescriptionsPage = lazy(() =>
     default: module.PatientPrescriptionsPage,
   })),
 );
+const PatientConsultationsPage = lazy(() =>
+  import("../features/patients/PatientConsultationsPage").then((module) => ({
+    default: module.PatientConsultationsPage,
+  })),
+);
 const ConsultationTranscriptionPage = lazy(() =>
   import("../features/transcription/ConsultationTranscriptionPage").then((module) => ({ default: module.ConsultationTranscriptionPage })),
 );
@@ -325,6 +330,17 @@ function AppRoutes() {
       return (
         <AppShell>
           <PatientPrescriptionsPage patientId={prescriptionsMatch[1]} />
+        </AppShell>
+      );
+    }
+
+    const consultationsMatch = path.match(
+      /^\/app\/pacientes\/([0-9a-f-]+)\/atendimentos$/i,
+    );
+    if (consultationsMatch) {
+      return (
+        <AppShell>
+          <PatientConsultationsPage patientId={consultationsMatch[1]} />
         </AppShell>
       );
     }

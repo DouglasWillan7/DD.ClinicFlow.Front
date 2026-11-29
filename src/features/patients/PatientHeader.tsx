@@ -9,13 +9,12 @@ import { ContextBar } from "../../components/ContextBar";
 import { StatusBadge } from "../../components/StatusBadge";
 import { getInitials } from "../appointments/appointmentLabels";
 import { getAge } from "./patientFormatters";
-import { PatientSectionNav } from "./PatientSectionNav";
+import { type PatientSection, PatientSectionNav } from "./PatientSectionNav";
 import styles from "./PatientHeader.module.css";
-
-type PatientSection = "overview" | "assessments" | "exams" | "prescriptions";
 
 const sectionLabels: Record<PatientSection, string> = {
   overview: "Visão geral",
+  consultations: "Atendimentos",
   assessments: "Avaliações físicas",
   exams: "Exames",
   prescriptions: "Receitas",
