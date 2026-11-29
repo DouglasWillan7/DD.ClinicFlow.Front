@@ -1,32 +1,83 @@
 import { HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Check, Circle, Mic, Pause, Play, Square } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Circle,
+  Mic,
+  Pause,
+  PenLine,
+  Play,
+  Sparkles,
+  Stethoscope,
+} from "lucide-react";
 import { createRef, useEffect, useMemo, useRef, useState } from "react";
-import type { Appointment, ConsultationTranscript, TranscriptSegment, TranscriptSpeakerRole, TranscriptionEvent, TranscriptionSession } from "../../api/types";
+import type {
+  Appointment,
+  ConsultationRecord,
+  ConsultationTranscript,
+  TranscriptSegment,
+  TranscriptSpeakerRole,
+  TranscriptionAvailability,
+  TranscriptionEvent,
+  TranscriptionSession,
+  TranscriptionSessionStatus,
+} from "../../api/types";
 import { getApiUrl } from "../../api/client";
-import { Link } from "../../app/navigation";
+import { Link, useNavigate } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
 import { Button } from "../../components/Button";
-import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
+import { ContextBar } from "../../components/ContextBar";
+import { Dialog } from "../../components/Dialog";
+import { ErrorBlock, InlineError, LoadingBlock } from "../../components/Feedback";
+import { StatusBadge } from "../../components/StatusBadge";
 import { appointmentTypeLabels } from "../appointments/appointmentLabels";
 import {
   canOpenClinicalAppointment,
   canStartAppointment,
   isAppointmentInProgress,
 } from "../appointments/appointmentStatus";
+import { formatDateTimeInZone, useClinicTimeZone } from "../clinic/clinicTimeZone";
+import { ConsultationNotesPanel } from "../patients/consultations/ConsultationNotesPanel";
+import { consultationKeys, consultationsPath } from "../patients/consultations/consultationQueries";
 import { ImportantPointsPanel } from "./ImportantPointsPanel";
-import type { ConsultationImportantPoint, ImportantPointEvidence } from "./importantPoints";
+import {
+  type ConsultationImportantPoint,
+  consultationImportantPointsQueryKey,
+  getConsultationImportantPoints,
+  type ImportantPointEvidence,
+} from "./importantPoints";
 import { MicrophoneCaptureService, type CaptureConnectionState } from "./MicrophoneCaptureService";
 import { mergeEvidenceRanges, renderTranscriptText, selectFirstEvidence } from "./transcriptEvidence";
-import { ContextBar } from "../../components/ContextBar";
-import { StatusBadge } from "../../components/StatusBadge";
-import { useClinicTimeZone } from "../clinic/clinicTimeZone";
+import { useManualRecordAutosave } from "./useManualRecordAutosave";
 import styles from "./ConsultationTranscriptionPage.module.css";
 
+type RecordTab = "ai" | "manual";
+
+const liveSessionStatuses: readonly TranscriptionSessionStatus[] = [
+  "Starting",
+  "Recording",
+  "Paused",
+  "StopRequested",
+  "Draining",
+  "Recovering",
+];
+
+function currentTime() {
+  return Date.now();
+}
 function formatTime(milliseconds: number) {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000));
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+/** Duração do atendimento: passa a mostrar as horas quando passa de 59:59. */
+function formatDuration(milliseconds: number) {
+  const seconds = Math.max(0, Math.floor(milliseconds / 1000));
+  if (seconds < 3600) return formatTime(milliseconds);
+  const hours = Math.floor(seconds / 3600);
+  const rest = seconds % 3600;
+  return `${hours}:${String(Math.floor(rest / 60)).padStart(2, "0")}:${String(rest % 60).padStart(2, "0")}`;
 }
 function initials(name: string) { return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase(); }
 function formatAppointmentDate(value: string, timeZone: string) {
@@ -42,10 +93,18 @@ interface VoiceSummary {
   segmentCount: number;
 }
 
+/**
+ * Tela do atendimento: o registro (transcrição por IA, relato manual ou os dois), as notas do
+ * médico, os pontos importantes e os dados da consulta. Chega-se a ela pela aba Atendimentos do
+ * prontuário, pela agenda ou pelo Início; ao finalizar, volta para a aba com a consulta aberta.
+ */
 export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId: string }) {
   const { request, session: auth } = useAuth();
   const timeZone = useClinicTimeZone();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const canReadRecord = can(auth, "ReadClinicalRecord");
+  const canWriteClinicalRecord = can(auth, "WriteClinicalRecord");
   const appointment = useQuery({ queryKey: ["appointments", "detail", appointmentId], queryFn: () => request<Appointment>(`/appointments/${appointmentId}`) });
   const clinicalContentAllowed = appointment.data
     ? canOpenClinicalAppointment(appointment.data.status)
@@ -55,13 +114,39 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     queryFn: () => request<ConsultationTranscript>(`/consultations/${appointmentId}/transcription`),
     enabled: clinicalContentAllowed,
   });
+  const record = useQuery({
+    queryKey: consultationKeys.record(appointmentId),
+    queryFn: () => request<ConsultationRecord>(`/consultations/${appointmentId}/record`),
+    enabled: clinicalContentAllowed && canReadRecord,
+  });
+  const availability = useQuery({
+    queryKey: consultationKeys.transcriptionAvailability,
+    queryFn: () => request<TranscriptionAvailability>("/consultations/transcription-availability"),
+    enabled: clinicalContentAllowed && canWriteClinicalRecord,
+  });
+  // A mesma consulta do painel de pontos: só conta o que falta revisar ao finalizar.
+  const points = useQuery({
+    queryKey: consultationImportantPointsQueryKey(appointmentId),
+    queryFn: () => getConsultationImportantPoints(request, appointmentId),
+    enabled: clinicalContentAllowed && canWriteClinicalRecord,
+  });
+  const manual = useManualRecordAutosave({
+    appointmentId,
+    serverText: record.data?.manualText ?? "",
+    serverSavedAtUtc: record.data?.manualTextUpdatedAtUtc ?? null,
+  });
   const [liveSession, setSession] = useState<TranscriptionSession | null>(null);
   const [liveSegments, setSegments] = useState<TranscriptSegment[] | null>(null);
   const [partial, setPartial] = useState<TranscriptionEvent | null>(null);
   const [connection, setConnection] = useState<CaptureConnectionState>("closed");
   const [error, setError] = useState<string | null>(null);
   const [correctingSpeaker, setCorrectingSpeaker] = useState<string | null>(null);
-  const [now, setNow] = useState(0);
+  const [now, setNow] = useState(currentTime);
+  const [tab, setTab] = useState<RecordTab | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [finishOpen, setFinishOpen] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
   const captureRef = useRef<MicrophoneCaptureService | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const autoScrollRef = useRef(true);
@@ -127,10 +212,13 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     return () => { void hub.stop(); };
   }, [appointmentId, auth, clinicalContentAllowed, queryClient, refetchTranscript, transcript.data?.segments]);
 
+  // O relógio anda enquanto o atendimento está aberto ou há gravação em curso.
+  const ticking = appointment.data?.status === "InProgress" ||
+    Boolean(session && session.status !== "Completed" && session.status !== "Failed");
   useEffect(() => {
-    if (!session || session.status === "Completed" || session.status === "Failed") return;
+    if (!ticking) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1_000); return () => window.clearInterval(timer);
-  }, [session]);
+  }, [ticking]);
   useEffect(() => {
     const element = transcriptRef.current; if (!element || !autoScrollRef.current) return;
     element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
@@ -140,7 +228,19 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     if (evidenceTimeoutRef.current !== null) window.clearTimeout(evidenceTimeoutRef.current);
   }, []);
 
-  const navigateToEvidence = (point: ConsultationImportantPoint) => {
+  const aiAvailable = availability.data?.available !== false;
+  const hasTranscript = segments.length > 0;
+  const hasManualText = manual.text.trim().length > 0;
+  const recordingLive = Boolean(session && liveSessionStatuses.includes(session.status));
+  // Sem IA disponível, o relato manual é a forma de registro; com algo já registrado, abre o que existe.
+  const defaultTab: RecordTab = !aiAvailable
+    ? "manual"
+    : hasTranscript || recordingLive
+      ? "ai"
+      : hasManualText ? "manual" : "ai";
+  const activeTab = tab ?? defaultTab;
+
+  const scrollToEvidence = (point: ConsultationImportantPoint) => {
     const firstEvidence = selectFirstEvidence(point.evidence);
     if (!firstEvidence) return;
     const container = transcriptRef.current;
@@ -161,42 +261,58 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
       evidenceTimeoutRef.current = null;
     }, 1_500);
   };
+  const navigateToEvidence = (point: ConsultationImportantPoint) => {
+    if (activeTab === "ai") {
+      scrollToEvidence(point);
+      return;
+    }
+    // O trecho está na transcrição: abre a aba e rola depois que ela aparecer.
+    setTab("ai");
+    window.requestAnimationFrame(() => scrollToEvidence(point));
+  };
 
-  const elapsed = session ? (session.endedAtUtc ? new Date(session.endedAtUtc).getTime() : now || new Date(session.startedAtUtc).getTime()) - new Date(session.startedAtUtc).getTime() : 0;
+  const elapsed = session ? (session.endedAtUtc ? new Date(session.endedAtUtc).getTime() : now) - new Date(session.startedAtUtc).getTime() : 0;
   const status = session?.status ?? "idle";
+  const appointmentStatus = appointment.data?.status;
   const statusCopy = useMemo(() => {
     if (status === "Recording") return connection === "degraded" ? "Reconectando" : "Gravando";
-    if (status === "Paused") return "Pausada";
+    if (status === "Paused") return "Gravação pausada";
     if (status === "Starting") return "Iniciando";
     if (status === "Recovering") return "Recuperando";
     if (status === "StopRequested" || status === "Draining") return "Finalizando";
-    if (status === "Completed") return "Finalizada";
+    if (status === "Completed") return "Gravação concluída";
     if (status === "Failed") return "Falha na transcrição";
-    return "Pronta para iniciar";
-  }, [connection, status]);
+    if (appointmentStatus === "Completed") return "Sem gravação neste atendimento";
+    if (appointmentStatus === "InProgress") return "Pronta para gravar";
+    return "Inicie o atendimento para gravar";
+  }, [appointmentStatus, connection, status]);
 
-  async function start() {
+  async function startConsultation() {
+    setError(null);
+    setStarting(true);
+    try {
+      const started = await request<Appointment>(
+        `/appointments/${appointmentId}/start`,
+        { method: "POST" },
+      );
+      queryClient.setQueryData(["appointments", "detail", appointmentId], started);
+      void queryClient.invalidateQueries({ queryKey: consultationKeys.patient(started.patientId) });
+      void queryClient.invalidateQueries({ queryKey: consultationKeys.record(appointmentId) });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível iniciar o atendimento.");
+    } finally {
+      setStarting(false);
+    }
+  }
+  async function startRecording() {
     setError(null);
     try {
-      let activeAppointment = appointment.data;
-      if (!activeAppointment) return;
-      if (canStartAppointment(activeAppointment.status)) {
-        activeAppointment = await request<Appointment>(
-          `/appointments/${appointmentId}/start`,
-          { method: "POST" },
-        );
-        queryClient.setQueryData(
-          ["appointments", "detail", appointmentId],
-          activeAppointment,
-        );
-        if (!canOpenClinicalAppointment(activeAppointment.status)) return;
-      }
-      if (!isAppointmentInProgress(activeAppointment.status)) return;
+      if (!appointment.data || !isAppointmentInProgress(appointment.data.status)) return;
       const active = await request<TranscriptionSession>(`/consultations/${appointmentId}/transcription/start`, { method: "POST" });
       setSession(active);
       const capture = new MicrophoneCaptureService(active.id, () => auth!.tokens.accessToken, {
         onConnectionState: setConnection,
-        onDeviceLost: () => setError("O microfone foi desconectado. Pause a consulta e escolha outro dispositivo."),
+        onDeviceLost: () => setError("O microfone foi desconectado. Pause a gravação e escolha outro dispositivo."),
         onError: (value) => setError(value.message),
       });
       captureRef.current = capture; await capture.start();
@@ -205,21 +321,38 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
   }
   async function pause() { if (!session) return; await captureRef.current?.pause(); await request(`/transcription-sessions/${session.id}/pause`, { method: "POST" }); setSession({ ...session, status: "Paused" }); }
   async function resume() { if (!session) return; await request(`/transcription-sessions/${session.id}/resume`, { method: "POST" }); await captureRef.current?.resume(); setSession({ ...session, status: "Recording" }); }
-  async function finish() {
-    if (!session) return; setSession({ ...session, status: "StopRequested" }); await captureRef.current?.stop(); captureRef.current = null;
+  async function finishConsultation() {
+    setFinishing(true);
+    setFinishError(null);
     try {
-      await request(`/transcription-sessions/${session.id}/finish`, { method: "POST" });
-      const completedAppointment = await request<Appointment>(
+      await manual.flush();
+    } catch {
+      setFinishError("Não foi possível salvar o relato. Confira a conexão e tente de novo.");
+      setFinishing(false);
+      return;
+    }
+    try {
+      // A gravação é encerrada antes, para os últimos trechos entrarem no registro.
+      if (session && liveSessionStatuses.includes(session.status)) {
+        setSession({ ...session, status: "StopRequested" });
+        await captureRef.current?.stop(); captureRef.current = null;
+        await request(`/transcription-sessions/${session.id}/finish`, { method: "POST" });
+      }
+      const completed = await request<Appointment>(
         `/appointments/${appointmentId}/complete`,
         { method: "POST" },
       );
-      queryClient.setQueryData(
-        ["appointments", "detail", appointmentId],
-        completedAppointment,
-      );
-      setSession((value) => value ? { ...value, status: "Completed", endedAtUtc: new Date().toISOString() } : value);
+      queryClient.setQueryData(["appointments", "detail", appointmentId], completed);
+      void queryClient.invalidateQueries({ queryKey: consultationKeys.patient(completed.patientId) });
+      void queryClient.invalidateQueries({ queryKey: consultationKeys.record(appointmentId) });
+      void queryClient.invalidateQueries({ queryKey: ["transcription", appointmentId] });
+      setFinishOpen(false);
+      navigate(consultationsPath(completed.patientId, appointmentId));
+    } catch (cause) {
+      setFinishError(cause instanceof Error ? cause.message : "Não foi possível finalizar o atendimento.");
+    } finally {
+      setFinishing(false);
     }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível finalizar."); }
   }
   async function correctSpeaker(streamNumber: number, speakerTag: number, role: Exclude<TranscriptSpeakerRole, "Unknown">) {
     if (!session) return;
@@ -244,10 +377,12 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     }
   }
 
-  if (appointment.isLoading) return <LoadingBlock label="Abrindo a consulta…" />;
-  if (appointment.isError || !appointment.data) return <ErrorBlock message="Não foi possível abrir a consulta." retry={() => { void appointment.refetch(); }} />;
+  if (appointment.isLoading) return <LoadingBlock label="Abrindo o atendimento…" />;
+  if (appointment.isError || !appointment.data) return <ErrorBlock message="Não foi possível abrir o atendimento." retry={() => { void appointment.refetch(); }} />;
+  const current = appointment.data;
+  const backToConsultations = consultationsPath(current.patientId, appointmentId);
   if (!clinicalContentAllowed) {
-    const accessRequired = appointment.data.status === "AccessRequired";
+    const accessRequired = current.status === "AccessRequired";
     return (
       <div className={styles.page}>
         <section className={styles.accessState} aria-labelledby="access-state-title">
@@ -262,108 +397,274 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
               Esta consulta não pode ser iniciada até que o paciente confirme o
               agendamento e o compartilhamento dos dados com o médico.
             </p>
-            <Link to="/app/agenda">Voltar para a agenda</Link>
+            <Link to={backToConsultations}>Voltar para os atendimentos</Link>
           </div>
         </section>
       </div>
     );
   }
-  if (transcript.isLoading) return <LoadingBlock label="Abrindo a consulta…" />;
-  if (transcript.isError) return <ErrorBlock message="Não foi possível abrir a consulta." retry={() => { void transcript.refetch(); }} />;
+  if (transcript.isLoading) return <LoadingBlock label="Abrindo o atendimento…" />;
+  if (transcript.isError) return <ErrorBlock message="Não foi possível abrir o atendimento." retry={() => { void transcript.refetch(); }} />;
   const doctorName = auth?.name?.trim() || "Médico";
-  const appointmentDate = formatAppointmentDate(appointment.data.startUtc, timeZone);
-  const plannedMinutes = Math.max(0, Math.round((new Date(appointment.data.endUtc).getTime() - new Date(appointment.data.startUtc).getTime()) / 60_000));
-  const actualMinutes = appointment.data.actualStartUtc && appointment.data.actualEndUtc
-    ? Math.max(0, Math.round((new Date(appointment.data.actualEndUtc).getTime() - new Date(appointment.data.actualStartUtc).getTime()) / 60_000))
+  const appointmentDate = formatAppointmentDate(current.startUtc, timeZone);
+  const plannedMinutes = Math.max(0, Math.round((new Date(current.endUtc).getTime() - new Date(current.startUtc).getTime()) / 60_000));
+  const actualMinutes = current.actualStartUtc && current.actualEndUtc
+    ? Math.max(0, Math.round((new Date(current.actualEndUtc).getTime() - new Date(current.actualStartUtc).getTime()) / 60_000))
     : null;
+  const inProgress = isAppointmentInProgress(current.status);
+  const completed = current.status === "Completed";
+  const consultationElapsed = current.actualStartUtc ? now - new Date(current.actualStartUtc).getTime() : 0;
   const statusState = status === "Recording" && connection !== "degraded" ? "recording"
     : status === "Paused" ? "paused"
       : status === "Completed" ? "completed"
         : status === "Failed" ? "failed"
           : status === "idle" ? "idle" : "processing";
   const voiceNumberByKey = new Map(voices.map((voice, index) => [voice.key, index + 1]));
-  const canWriteClinicalRecord = can(auth, "WriteClinicalRecord");
   const unknownSegmentCount = segments.filter((item) => item.speakerRole === "Unknown").length;
+  const canRecord = inProgress && canWriteClinicalRecord && aiAvailable;
+  const canEditManual = inProgress && (record.data?.capabilities.canEditRecord ?? false);
+  const draftPointCount = (points.data?.points ?? []).filter((point) => point.status === "Draft").length;
 
   const displayNameFor = (role: TranscriptSpeakerRole, streamNumber: number, tag: number | null) => {
     if (role === "Doctor") return doctorName;
-    if (role === "Patient") return appointment.data.patientName;
+    if (role === "Patient") return current.patientName;
     if (tag === null) return "Voz não identificada";
     return `Voz ${voiceNumberByKey.get(speakerKey(streamNumber, tag)) ?? ""} · não identificada`;
   };
 
+  const saveCopy = manual.state === "pending" || manual.state === "saving"
+    ? "Salvando…"
+    : manual.state === "error"
+      ? null
+      : manual.savedAtUtc
+        ? `Salvo às ${formatDateTimeInZone(manual.savedAtUtc, timeZone, { timeStyle: "short" })}`
+        : "O relato é salvo sozinho enquanto você escreve.";
+
   return <div className={styles.page}>
-    {/* O h1 da tela é "Transcrição da consulta", no painel abaixo. */}
+    {/* O h1 da tela é "Registro do atendimento", no painel abaixo. */}
     <ContextBar
-      back={{ label: `Voltar para ${appointment.data.patientName}`, to: `/app/pacientes/${appointment.data.patientId}` }}
+      back={{ label: "Voltar para os atendimentos", to: backToConsultations }}
+      // Três itens, como nas abas do paciente: a 390px um quarto não cabe. A seta volta à aba
+      // Atendimentos, e o contador já diz que o atendimento está em andamento.
       crumbs={[
         { label: "Pacientes", to: "/app/pacientes" },
-        { label: appointment.data.patientName, to: `/app/pacientes/${appointment.data.patientId}`, truncate: true },
-        { label: appointment.data.status === "InProgress" ? "Consulta em andamento" : "Consulta" },
+        { label: current.patientName, to: `/app/pacientes/${current.patientId}`, truncate: true },
+        { label: "Atendimento" },
       ]}
+      counter={inProgress && current.actualStartUtc ? (
+        <span className={styles.clock}>
+          <i aria-hidden="true" />
+          Em atendimento · <time>{formatDuration(consultationElapsed)}</time>
+        </span>
+      ) : undefined}
       action={
         <>
-          {(!session || status === "Failed") &&
-          (canStartAppointment(appointment.data.status) ||
-            isAppointmentInProgress(appointment.data.status)) ? (
-            <Button shape="pill" onClick={() => void start()}>
-              <Mic size={17} aria-hidden="true" />
-              {canStartAppointment(appointment.data.status)
-                ? "Iniciar consulta"
-                : "Iniciar gravação"}
+          {canStartAppointment(current.status) && canWriteClinicalRecord ? (
+            <Button shape="pill" loading={starting} loadingLabel="Iniciando…" onClick={() => void startConsultation()}>
+              <Stethoscope size={17} aria-hidden="true" />
+              Iniciar atendimento
             </Button>
           ) : null}
-          {status === "Recording" ? <Button shape="pill" variant="secondary" onClick={() => void pause()}><Pause size={17} aria-hidden="true" /> Pausar</Button> : null}
-          {status === "Paused" ? <Button shape="pill" variant="secondary" onClick={() => void resume()}><Play size={17} aria-hidden="true" /> Retomar</Button> : null}
-          {session && ["Recording", "Paused"].includes(status) ? <Button shape="pill" onClick={() => void finish()}><Square size={17} aria-hidden="true" /> Finalizar consulta</Button> : null}
-          {status === "Completed" ? <StatusBadge tone="success" icon={Check} className={styles.completedBadge}>Consulta finalizada</StatusBadge> : null}
+          {inProgress && canWriteClinicalRecord ? (
+            <Button shape="pill" onClick={() => { setFinishError(null); setFinishOpen(true); }}>
+              <Check size={17} aria-hidden="true" />
+              Finalizar atendimento
+            </Button>
+          ) : null}
+          {completed ? <StatusBadge tone="success" icon={Check} className={styles.completedBadge}>Atendimento finalizado</StatusBadge> : null}
         </>
       }
     />
     <div className={styles.contentGrid}>
-      <section className={styles.transcriptPanel} aria-labelledby="transcript-title">
+      <section className={styles.transcriptPanel} aria-labelledby="record-title">
         <div className={styles.panelHeading}>
-          <div><h1 id="transcript-title">Transcrição da consulta</h1><p>{appointmentTypeLabels[appointment.data.type]} · {appointmentDate}</p></div>
-          <div className={styles.status} data-state={statusState} role="status" aria-live="polite">
-            {statusState === "completed" ? <Check aria-hidden="true" /> : statusState === "failed" ? <AlertCircle aria-hidden="true" /> : <Circle fill="currentColor" aria-hidden="true" />}
-            <strong>{statusCopy}</strong>{session ? <time>{formatTime(elapsed)}</time> : null}
-            {statusState === "recording" ? <span className={styles.equalizer} aria-hidden="true">{[0, 1, 2, 3, 4].map((bar) => <i key={bar} />)}</span> : null}
+          <div><h1 id="record-title">Registro do atendimento</h1><p>{appointmentTypeLabels[current.type]} · {appointmentDate}</p></div>
+        </div>
+        <div className={styles.recordTabs} role="tablist" aria-label="Forma de registro">
+          <button
+            type="button"
+            role="tab"
+            id="record-tab-ai"
+            aria-controls="record-panel-ai"
+            aria-selected={activeTab === "ai"}
+            className={styles.recordTab}
+            onClick={() => setTab("ai")}
+          >
+            <Sparkles size={17} aria-hidden="true" />
+            Transcrição por IA
+            {hasTranscript ? <span className={styles.tabDot} aria-label="com conteúdo" /> : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="record-tab-manual"
+            aria-controls="record-panel-manual"
+            aria-selected={activeTab === "manual"}
+            className={styles.recordTab}
+            onClick={() => setTab("manual")}
+          >
+            <PenLine size={17} aria-hidden="true" />
+            Relato manual
+            {hasManualText ? <span className={styles.tabDot} aria-label="com conteúdo" /> : null}
+          </button>
+        </div>
+
+        <div className={styles.tabPanel} role="tabpanel" id="record-panel-ai" aria-labelledby="record-tab-ai" hidden={activeTab !== "ai"}>
+          {!aiAvailable ? (
+            <div className={styles.unavailable} role="status">
+              <AlertCircle aria-hidden="true" />
+              <div>
+                <strong>Transcrição por IA indisponível</strong>
+                <p>O serviço de transcrição não está disponível agora. Registre pelo relato manual; o atendimento segue igual.</p>
+                <Button type="button" variant="secondary" onClick={() => setTab("manual")}>
+                  <PenLine size={17} aria-hidden="true" />
+                  Escrever o relato
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {aiAvailable || session ? <div className={styles.recorder}>
+            <div className={styles.status} data-state={statusState} role="status" aria-live="polite">
+              {statusState === "completed" ? <Check aria-hidden="true" /> : statusState === "failed" ? <AlertCircle aria-hidden="true" /> : <Circle fill="currentColor" aria-hidden="true" />}
+              <strong>{statusCopy}</strong>{session ? <time>{formatTime(elapsed)}</time> : null}
+              {statusState === "recording" ? <span className={styles.equalizer} aria-hidden="true">{[0, 1, 2, 3, 4].map((bar) => <i key={bar} />)}</span> : null}
+            </div>
+            {canRecord ? (
+              <div className={styles.recorderActions}>
+                {!session || status === "Failed" ? <Button onClick={() => void startRecording()}><Mic size={17} aria-hidden="true" /> Gravar</Button> : null}
+                {status === "Recording" ? <Button variant="secondary" onClick={() => void pause()}><Pause size={17} aria-hidden="true" /> Pausar</Button> : null}
+                {status === "Paused" ? <Button onClick={() => void resume()}><Play size={17} aria-hidden="true" /> Retomar</Button> : null}
+              </div>
+            ) : null}
+          </div> : null}
+          {status === "Paused" ? <p className={styles.pauseNotice}><Pause aria-hidden="true" />Gravação pausada: o áudio da consulta não está sendo capturado.</p> : null}
+          {error ? <p className={styles.error} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}
+          {voices.length > 0 ? (
+            <section className={styles.voiceStrip} aria-labelledby="voices-title">
+              <div className={styles.voiceHeading}>
+                <h2 id="voices-title">Identificação das vozes</h2>
+                <span>{voices.length}</span>
+                <p>A IA separa as vozes; você indica quem é quem. Vale para todas as falas do mesmo bloco de gravação.</p>
+              </div>
+              <div className={styles.voiceList}>
+                {voices.map((voice, index) => {
+                  const voiceName = displayNameFor(voice.role, voice.streamNumber, voice.speakerTag);
+                  return <div className={styles.voiceItem} data-role={voice.role.toLowerCase()} key={voice.key}>
+                    <div className={styles.voiceIdentity}><span className={styles.voiceAvatar} aria-hidden="true">{voice.role === "Unknown" ? `V${index + 1}` : initials(voiceName)}</span>
+                      <span><strong>{voiceName}</strong><small>Voz {index + 1} · {voice.segmentCount} {voice.segmentCount === 1 ? "fala" : "falas"}</small></span></div>
+                    <div className={styles.roleChoices} aria-label={`Identificar voz ${index + 1}`}>
+                      <button type="button" aria-label={`Identificar voz ${index + 1} como Médico`} aria-pressed={voice.role === "Doctor"} disabled={correctingSpeaker === voice.key}
+                        onClick={() => voice.role === "Doctor" ? undefined : void correctSpeaker(voice.streamNumber, voice.speakerTag, "Doctor")}>Médico</button>
+                      <button type="button" aria-label={`Identificar voz ${index + 1} como Paciente`} aria-pressed={voice.role === "Patient"} disabled={correctingSpeaker === voice.key}
+                        onClick={() => voice.role === "Patient" ? undefined : void correctSpeaker(voice.streamNumber, voice.speakerTag, "Patient")}>Paciente</button>
+                    </div>
+                  </div>;
+                })}
+              </div>
+            </section>
+          ) : null}
+          {display.length > 0 ? (
+            <div className={styles.legend} aria-label="Participantes da transcrição">
+              <span><i data-role="doctor" />{doctorName} — médico</span>
+              <span><i data-role="patient" />{current.patientName} — paciente</span>
+              {voices.some((voice) => voice.role === "Unknown") ? <span><i data-role="unknown" />voz a identificar</span> : null}
+            </div>
+          ) : null}
+          <div className={styles.transcript} ref={transcriptRef} role="region" aria-label="Falas transcritas" onScroll={(event) => { const element = event.currentTarget; autoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80; }}>
+            {display.length === 0 ? <div className={styles.empty}><Mic aria-hidden="true" /><h2>A conversa aparecerá aqui</h2><p>{completed ? "Nada foi gravado neste atendimento." : "Clique em “Gravar” quando médico e paciente estiverem prontos."}</p></div> : display.map((item) => {
+              const name = displayNameFor(item.speakerRole, item.providerStreamNumber, item.providerSpeakerTag);
+              const voiceNumber = item.providerSpeakerTag === null ? null : voiceNumberByKey.get(speakerKey(item.providerStreamNumber, item.providerSpeakerTag));
+              const avatarText = item.speakerRole === "Unknown" && voiceNumber ? `V${voiceNumber}` : initials(name);
+              const itemEvidence = item.id === "partial"
+                ? []
+                : activeEvidence?.evidence.filter((evidence) => evidence.segmentId === item.id) ?? [];
+              const evidenceRanges = mergeEvidenceRanges(item.text, itemEvidence);
+              return <article
+                className={item.id === "partial" ? styles.partial : styles.segment}
+                data-role={item.speakerRole.toLowerCase()}
+                data-segment-id={item.id === "partial" ? undefined : item.id}
+                data-evidence-active={itemEvidence.length > 0 ? "true" : undefined}
+                tabIndex={item.id === "partial" ? undefined : -1}
+                ref={item.id === "partial" ? undefined : segmentRefs.get(item.id)}
+                key={item.id}
+              >
+                <span className={styles.avatar} aria-hidden="true">{avatarText}</span>
+                <div className={styles.segmentBody}><header><strong>{name}</strong><time>{formatTime(item.startTimeMs)}</time></header><p>{renderTranscriptText(item.text, evidenceRanges)}</p>
+                  {item.id === "partial" ? <small><span aria-hidden="true"><i /><i /><i /></span>Transcrevendo…</small> : null}</div>
+              </article>;
+            })}
           </div>
         </div>
-        <div className={styles.legend} aria-label="Participantes da transcrição">
-          <span><i data-role="doctor" />{doctorName} — médico</span>
-          <span><i data-role="patient" />{appointment.data.patientName} — paciente</span>
-          {voices.some((voice) => voice.role === "Unknown") ? <span><i data-role="unknown" />voz a identificar</span> : null}
-        </div>
-        {status === "Paused" ? <p className={styles.pauseNotice}><Pause aria-hidden="true" />Transcrição pausada — o áudio da consulta não está sendo capturado.</p> : null}
-        {error ? <p className={styles.error} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}
-        <div className={styles.transcript} ref={transcriptRef} role="region" aria-label="Falas transcritas" onScroll={(event) => { const element = event.currentTarget; autoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80; }}>
-          {display.length === 0 ? <div className={styles.empty}><Mic aria-hidden="true" /><h2>A conversa aparecerá aqui</h2><p>Inicie a gravação quando médico e paciente estiverem prontos.</p></div> : display.map((item) => {
-            const name = displayNameFor(item.speakerRole, item.providerStreamNumber, item.providerSpeakerTag);
-            const voiceNumber = item.providerSpeakerTag === null ? null : voiceNumberByKey.get(speakerKey(item.providerStreamNumber, item.providerSpeakerTag));
-            const avatarText = item.speakerRole === "Unknown" && voiceNumber ? `V${voiceNumber}` : initials(name);
-            const itemEvidence = item.id === "partial"
-              ? []
-              : activeEvidence?.evidence.filter((evidence) => evidence.segmentId === item.id) ?? [];
-            const evidenceRanges = mergeEvidenceRanges(item.text, itemEvidence);
-            return <article
-              className={item.id === "partial" ? styles.partial : styles.segment}
-              data-role={item.speakerRole.toLowerCase()}
-              data-segment-id={item.id === "partial" ? undefined : item.id}
-              data-evidence-active={itemEvidence.length > 0 ? "true" : undefined}
-              tabIndex={item.id === "partial" ? undefined : -1}
-              ref={item.id === "partial" ? undefined : segmentRefs.get(item.id)}
-              key={item.id}
-            >
-              <span className={styles.avatar} aria-hidden="true">{avatarText}</span>
-              <div className={styles.segmentBody}><header><strong>{name}</strong><time>{formatTime(item.startTimeMs)}</time></header><p>{renderTranscriptText(item.text, evidenceRanges)}</p>
-                {item.id === "partial" ? <small><span aria-hidden="true"><i /><i /><i /></span>Transcrevendo…</small> : null}</div>
-            </article>;
-          })}
+
+        <div className={styles.tabPanel} role="tabpanel" id="record-panel-manual" aria-labelledby="record-tab-manual" hidden={activeTab !== "manual"}>
+          <div className={styles.manualPanel}>
+            {status === "Recording" ? (
+              <p className={styles.recordingBanner}>
+                <Mic aria-hidden="true" />
+                A gravação por IA continua enquanto você escreve · {formatTime(elapsed)}
+              </p>
+            ) : null}
+            <label htmlFor="manual-record">Relato do atendimento</label>
+            <p id="manual-record-hint" className={styles.manualHint}>
+              {canEditManual
+                ? "Escreva com suas palavras: queixa, história, exame físico, hipóteses e conduta."
+                : completed
+                  ? "O atendimento foi finalizado: o relato fica como foi registrado."
+                  : "Inicie o atendimento para escrever o relato."}
+            </p>
+            {!canReadRecord ? null : record.isLoading ? (
+              <LoadingBlock label="Carregando o relato…" />
+            ) : record.isError ? (
+              <ErrorBlock message="Não foi possível carregar o relato." retry={() => void record.refetch()} />
+            ) : canEditManual ? (
+              <>
+                <textarea
+                  id="manual-record"
+                  className={styles.manualText}
+                  value={manual.text}
+                  aria-describedby="manual-record-hint manual-record-status"
+                  placeholder="Queixa: …"
+                  onChange={(event) => manual.setText(event.target.value)}
+                  onBlur={() => void manual.flush().catch(() => undefined)}
+                />
+                <p id="manual-record-status" className={styles.saveState} role="status">
+                  {saveCopy ?? (
+                    <>
+                      <span className={styles.saveError}>Não foi possível salvar o relato.</span>
+                      <Button type="button" variant="ghost" onClick={() => void manual.flush().catch(() => undefined)}>
+                        Tentar de novo
+                      </Button>
+                    </>
+                  )}
+                </p>
+              </>
+            ) : (
+              <p id="manual-record" className={styles.manualReadOnly}>
+                {manual.text.trim() || "Nenhum relato escrito neste atendimento."}
+              </p>
+            )}
+          </div>
         </div>
       </section>
 
-      <aside className={styles.sideColumn} aria-label="Contexto da transcrição">
+      <aside className={styles.sideColumn} aria-label="Notas e contexto do atendimento">
+        {canReadRecord ? (
+          record.isLoading ? (
+            <section className={styles.notesCard}><LoadingBlock label="Carregando as notas…" /></section>
+          ) : record.isError ? (
+            <section className={styles.notesCard}><ErrorBlock message="Não foi possível carregar as notas." retry={() => void record.refetch()} /></section>
+          ) : record.data ? (
+            <ConsultationNotesPanel
+              className={styles.notesCard}
+              appointmentId={appointmentId}
+              notes={record.data.notes}
+              canAddNotes={record.data.capabilities.canAddNotes}
+              completed={completed}
+              order="newest"
+              composer={completed ? "collapsed" : "open"}
+            />
+          ) : null
+        ) : null}
         {canWriteClinicalRecord ? <div className={styles.pointsSlot}>
           <ImportantPointsPanel
             appointmentId={appointmentId}
@@ -372,38 +673,54 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
             onNavigateToEvidence={navigateToEvidence}
           />
         </div> : null}
-        <section className={styles.voicePanel} aria-labelledby="voices-title">
-          <div className={styles.sideHeading}><h2 id="voices-title">Identificação das vozes</h2><span>{voices.length}</span></div>
-          <p className={styles.sideDescription}>Associe cada voz detectada ao participante correto. A alteração vale para todas as falas do mesmo bloco de gravação.</p>
-          {voices.length === 0 ? <div className={styles.voiceEmpty}><strong>Nenhuma voz detectada ainda</strong><span>As vozes aparecerão aqui conforme a conversa for transcrita.</span></div> : <div className={styles.voiceList}>
-            {voices.map((voice, index) => {
-              const voiceName = displayNameFor(voice.role, voice.streamNumber, voice.speakerTag);
-              return <div className={styles.voiceItem} data-role={voice.role.toLowerCase()} key={voice.key}>
-                <div className={styles.voiceIdentity}><span className={styles.voiceAvatar} aria-hidden="true">{voice.role === "Unknown" ? `V${index + 1}` : initials(voiceName)}</span>
-                  <span><strong>{voiceName}</strong><small>Voz {index + 1} · {voice.segmentCount} {voice.segmentCount === 1 ? "fala" : "falas"}</small></span></div>
-                <div className={styles.roleChoices} aria-label={`Identificar voz ${index + 1}`}>
-                  <button type="button" aria-label={`Identificar voz ${index + 1} como Médico`} aria-pressed={voice.role === "Doctor"} disabled={correctingSpeaker === voice.key}
-                    onClick={() => voice.role === "Doctor" ? undefined : void correctSpeaker(voice.streamNumber, voice.speakerTag, "Doctor")}>Médico</button>
-                  <button type="button" aria-label={`Identificar voz ${index + 1} como Paciente`} aria-pressed={voice.role === "Patient"} disabled={correctingSpeaker === voice.key}
-                    onClick={() => voice.role === "Patient" ? undefined : void correctSpeaker(voice.streamNumber, voice.speakerTag, "Patient")}>Paciente</button>
-                </div>
-              </div>;
-            })}
-          </div>}
-          <p className={styles.speakerNote}><AlertCircle aria-hidden="true" />A diarização separa as vozes, mas não identifica automaticamente quem é médico ou paciente.</p>
-        </section>
-
         <section className={styles.detailsPanel} aria-labelledby="details-title">
           <h2 id="details-title">Dados da consulta</h2>
-          <dl><dt>Paciente</dt><dd>{appointment.data.patientName}</dd>
-            <dt>Tipo</dt><dd>{appointmentTypeLabels[appointment.data.type]}</dd>
+          <dl><dt>Paciente</dt><dd>{current.patientName}</dd>
+            <dt>Tipo</dt><dd>{appointmentTypeLabels[current.type]}</dd>
             <dt>Início agendado</dt><dd>{appointmentDate}</dd>
             <dt>Duração prevista</dt><dd>{plannedMinutes} min</dd>
-            {appointment.data.actualStartUtc ? <><dt>Início efetivo</dt><dd>{formatAppointmentDate(appointment.data.actualStartUtc, timeZone)}</dd></> : null}
-            {appointment.data.actualEndUtc ? <><dt>Término efetivo</dt><dd>{formatAppointmentDate(appointment.data.actualEndUtc, timeZone)}</dd></> : null}
+            {current.actualStartUtc ? <><dt>Início efetivo</dt><dd>{formatAppointmentDate(current.actualStartUtc, timeZone)}</dd></> : null}
+            {current.actualEndUtc ? <><dt>Término efetivo</dt><dd>{formatAppointmentDate(current.actualEndUtc, timeZone)}</dd></> : null}
             {actualMinutes !== null ? <><dt>Duração efetiva</dt><dd>{actualMinutes} min</dd></> : null}</dl>
         </section>
       </aside>
     </div>
+
+    {finishOpen ? (
+      <Dialog
+        title="Finalizar atendimento?"
+        description="O horário de término fica registrado e o registro deixa de ser editável. Ainda dá para acrescentar notas depois."
+        dismissible={!finishing}
+        onClose={() => { if (!finishing) setFinishOpen(false); }}
+        footer={
+          <>
+            <Button type="button" variant="secondary" disabled={finishing} onClick={() => setFinishOpen(false)}>
+              Voltar ao atendimento
+            </Button>
+            <Button type="button" loading={finishing} loadingLabel="Finalizando…" onClick={() => void finishConsultation()}>
+              Finalizar atendimento
+            </Button>
+          </>
+        }
+      >
+        <div className={styles.finishNotes}>
+          {recordingLive ? (
+            <p><Mic aria-hidden="true" />A gravação será encerrada e a transcrição, concluída.</p>
+          ) : null}
+          {draftPointCount > 0 ? (
+            <p>
+              <Sparkles aria-hidden="true" />
+              {draftPointCount === 1
+                ? "1 ponto importante sugerido ainda não foi revisado e não entra no registro."
+                : `${draftPointCount} pontos importantes sugeridos ainda não foram revisados e não entram no registro.`}
+            </p>
+          ) : null}
+          {!hasTranscript && !hasManualText && !recordingLive ? (
+            <p data-tone="warning"><AlertCircle aria-hidden="true" />O registro está vazio: nada foi gravado nem escrito neste atendimento.</p>
+          ) : null}
+          {finishError ? <InlineError>{finishError}</InlineError> : null}
+        </div>
+      </Dialog>
+    ) : null}
   </div>;
 }

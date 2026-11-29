@@ -136,6 +136,9 @@ export function requiredCapabilityForAppPath(
   if (/^\/app\/pacientes\/[^/]+\/receitas$/i.test(pathname)) {
     return "ReadPrescriptions";
   }
+  if (/^\/app\/pacientes\/[^/]+\/atendimentos$/i.test(pathname)) {
+    return "ReadClinicalRecord";
+  }
   if (/^\/app\/pacientes\/[^/]+$/i.test(pathname)) {
     return "ReadClinicalRecord";
   }

@@ -2,7 +2,12 @@ import clsx from "clsx";
 import { Link } from "../../app/navigation";
 import styles from "./PatientSectionNav.module.css";
 
-type PatientSection = "overview" | "assessments" | "exams" | "prescriptions";
+export type PatientSection =
+  | "overview"
+  | "consultations"
+  | "assessments"
+  | "exams"
+  | "prescriptions";
 
 export function PatientSectionNav({
   patientId,
@@ -13,6 +18,11 @@ export function PatientSectionNav({
 }) {
   const sections: Array<{ key: PatientSection; label: string; to: string }> = [
     { key: "overview", label: "Visão geral", to: `/app/pacientes/${patientId}` },
+    {
+      key: "consultations",
+      label: "Atendimentos",
+      to: `/app/pacientes/${patientId}/atendimentos`,
+    },
     {
       key: "assessments",
       label: "Avaliações físicas",

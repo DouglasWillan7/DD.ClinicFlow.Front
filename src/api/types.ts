@@ -415,6 +415,68 @@ export interface TranscriptSegment {
   speakerRole: TranscriptSpeakerRole; startTimeMs: number; endTimeMs: number; text: string;
 }
 export interface ConsultationTranscript { session: TranscriptionSession | null; segments: TranscriptSegment[]; }
+
+/** Quem lê a nota além de quem a escreveu; nenhuma das duas chega à secretaria ou à enfermagem. */
+export type ConsultationNoteVisibility = "Public" | "Private";
+
+/**
+ * Consulta como aparece na aba Atendimentos (GET /consultations/patients/{id}). As próprias vêm em
+ * qualquer estado; as de colegas, só depois de realizadas. Traz o que o detalhe mostra porque a
+ * consulta de um colega não é alcançável por GET /appointments/{id}.
+ */
+export interface PatientConsultation {
+  appointmentId: string;
+  patientId: string;
+  doctorUserId: string;
+  doctorName: string;
+  isOwn: boolean;
+  startUtc: string;
+  endUtc: string;
+  type: AppointmentType;
+  status: AppointmentStatus;
+  healthcarePlanName: string | null;
+  schedulingNotes: string | null;
+  checkInAtUtc: string | null;
+  actualStartUtc: string | null;
+  actualEndUtc: string | null;
+}
+
+export interface PatientConsultationList {
+  items: PatientConsultation[];
+}
+
+export interface ConsultationNote {
+  id: string;
+  authorUserId: string;
+  visibility: ConsultationNoteVisibility;
+  text: string;
+  /** Escrita depois de o atendimento ser finalizado; não pode ser alterada. */
+  addedAfterCompletion: boolean;
+  createdAtUtc: string;
+  updatedAtUtc: string | null;
+  canEdit: boolean;
+}
+
+/** GET /consultations/{appointmentId}/record: relato manual e as notas que quem pede pode ler. */
+export interface ConsultationRecord {
+  appointmentId: string;
+  manualText: string;
+  manualTextUpdatedAtUtc: string | null;
+  notes: ConsultationNote[];
+  capabilities: {
+    canEditRecord: boolean;
+    canAddNotes: boolean;
+  };
+}
+
+export interface SaveConsultationNoteRequest {
+  text: string;
+  visibility: ConsultationNoteVisibility;
+}
+
+export interface TranscriptionAvailability {
+  available: boolean;
+}
 export interface TranscriptionEvent {
   sessionId: string; segmentId: string | null; sequence: number; streamNumber: number; speakerTag: number | null;
   speakerRole: TranscriptSpeakerRole; startTimeMs: number; endTimeMs: number; text: string; isFinal: boolean;

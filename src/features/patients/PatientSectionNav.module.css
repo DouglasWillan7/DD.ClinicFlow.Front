@@ -60,22 +60,14 @@
 }
 
 /*
- * Com quatro seções os rótulos não cabem numa linha a 390px. Os destinos
- * dividem a largura por igual e o rótulo longo quebra em duas linhas; o item
- * nunca fica mais estreito que a maior palavra (`min-width: auto` do flex),
- * então nenhum texto se sobrepõe ao vizinho.
+ * Com cinco seções a soma das palavras mais longas passa de 390px, então quebrar
+ * o rótulo já não basta: no celular cada destino fica numa linha só e a barra
+ * rola na horizontal dentro de `.scroller`, com a borda inferior acompanhando.
  */
 @media (max-width: 639px) {
-  .links {
-    width: 100%;
-  }
-
   .link {
-    flex: 1 1 0;
-    padding-inline: var(--space-2);
-    line-height: 1.25;
-    text-align: center;
-    white-space: normal;
+    flex: 1 0 auto;
+    padding-inline: var(--space-3);
   }
 }
 
