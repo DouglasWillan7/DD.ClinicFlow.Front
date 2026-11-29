@@ -11,10 +11,6 @@ export function getOnboardingProgress(status: OnboardingStatus) {
   return Math.round((status.completedCount / status.totalCount) * 100);
 }
 
-export function getNextOnboardingStep(status: OnboardingStatus) {
-  return status.steps.find((step) => !step.completed && !step.blocked);
-}
-
 // As abas da clínica são rotas da web: o destino dessas etapas é decidido aqui. Um caminho
 // antigo vindo da API ("/app/configuracoes/clinica") abriria a própria lista de etapas.
 const clinicStepPaths: Record<string, string> = {

@@ -975,7 +975,7 @@ test("secretária não configura agenda, mas pode agendar", async ({ page }) => 
   ).toBeEnabled();
 });
 
-test("mantém calendário, detalhe e onboarding no contexto em desktop", async ({
+test("mantém calendário e detalhe no contexto em desktop", async ({
   page,
 }) => {
   await mockClinicFlow(page);
