@@ -120,23 +120,31 @@
   color: var(--color-text-muted);
 }
 
+/*
+ * As colunas são da lista, não de cada linha: as linhas usam subgrid. Assim a coluna de
+ * ações tem a largura da maior ("Reenviar convite" + "Editar") e as marcas ficam alinhadas
+ * em todas as linhas, com ou sem o botão de reenviar. As marcas ocupam o que a maior linha
+ * precisa (só quebram se faltar espaço); o nome fica com o resto.
+ */
 .memberList {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
   padding: 0;
   margin: 0;
+  column-gap: 14px;
+  grid-template-columns: auto minmax(180px, 1fr) auto auto;
   list-style: none;
+  row-gap: 2px;
 }
 
 .memberList > li {
   display: grid;
   min-height: 82px;
   align-items: center;
-  gap: 14px;
   padding: 14px 10px;
   border-top: 1px solid var(--color-border-hairline);
-  grid-template-columns: auto minmax(180px, 1.25fr) minmax(220px, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  row-gap: 14px;
 }
 
 .memberList > li:first-child {
@@ -451,7 +459,7 @@
 }
 
 @media (max-width: 959px) {
-  .memberList > li {
+  .memberList {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
@@ -477,9 +485,12 @@
     padding: var(--space-5);
   }
 
+  .memberList {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
   .memberList > li {
     align-items: start;
-    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .membershipBadges,
