@@ -1019,10 +1019,25 @@ export interface DoctorScheduleInterval {
   endLocal: string;
 }
 
+/**
+ * Ausência do médico numa data. Sem horário (`null`), vale o dia inteiro; com horário, bloqueia
+ * só [startLocal, endLocal), em hora local da clínica ("HH:mm:ss"). Os campos são opcionais
+ * porque API e web implantam separadamente: uma API anterior não os envia.
+ */
 export interface DoctorScheduleBlock {
   id: string;
   date: string;
+  startLocal?: string | null;
+  endLocal?: string | null;
   reason: string | null;
+}
+
+export interface CreateDoctorScheduleBlockRequest {
+  date: string;
+  reason: string | null;
+  /** "HH:mm"; omitidos, bloqueiam o dia inteiro. */
+  startLocal?: string;
+  endLocal?: string;
 }
 
 export interface DoctorSchedule {
@@ -1047,10 +1062,18 @@ export interface AvailabilitySlot {
   label: string;
 }
 
+/** Trecho bloqueado de um dia com agenda, em hora local da clínica ("HH:mm:ss"), sem o motivo. */
+export interface AvailabilityBlockedPeriod {
+  startLocal: string;
+  endLocal: string;
+}
+
 export interface AvailabilityDay {
   date: string;
   status: AvailabilityDayStatus;
   slots: AvailabilitySlot[];
+  /** Opcional pelo mesmo motivo de `DoctorScheduleBlock.startLocal`. */
+  blockedPeriods?: AvailabilityBlockedPeriod[];
 }
 
 export interface DoctorAvailability {

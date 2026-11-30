@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { formatInTimeZone } from "date-fns-tz";
-import { Plus, ShieldCheck, Video } from "lucide-react";
+import { CalendarOff, Plus, ShieldCheck, Video } from "lucide-react";
 import type { Appointment, AvailabilitySlot, Member } from "../../api/types";
 import { appointmentTypeLabels, getInitials } from "./appointmentLabels";
 import {
@@ -19,6 +19,8 @@ export interface DayTimelineProps {
   freeSlots: number;
   rows: TimelineRow[];
   emptyMessage: string;
+  /** Dia inteiro bloqueado: a faixa no topo explica por que não há horário livre. */
+  dayBlocked?: boolean;
   personal?: boolean;
   canOpenConsultation?: boolean;
   canManagePatientAction?: boolean;
@@ -40,6 +42,7 @@ export function DayTimeline({
   freeSlots,
   rows,
   emptyMessage,
+  dayBlocked = false,
   personal = false,
   canOpenConsultation = false,
   canManagePatientAction = false,
@@ -82,6 +85,13 @@ export function DayTimeline({
           </span>
         </header>
       )}
+
+      {dayBlocked ? (
+        <p className={clsx(styles.blockedBand, styles.dayBlockedBand)} role="status">
+          <CalendarOff size={16} aria-hidden="true" />
+          Dia inteiro bloqueado na agenda do médico.
+        </p>
+      ) : null}
 
       {rows.length ? (
         <ul className={styles.timeline}>
@@ -151,6 +161,18 @@ export function DayTimeline({
               );
             }
 
+            if (row.kind === "blocked") {
+              return (
+                <li key={row.key} className={styles.timelineRow}>
+                  <span className={styles.rowTime}>{row.start}</span>
+                  <div className={styles.blockedBand}>
+                    <CalendarOff size={16} aria-hidden="true" />
+                    Bloqueado · {row.start} – {row.end}
+                  </div>
+                </li>
+              );
+            }
+
             if (row.kind === "break") {
               return (
                 <li key={row.key} className={styles.timelineRow}>
@@ -180,7 +202,7 @@ export function DayTimeline({
         </ul>
       ) : null}
 
-      {hasAppointments ? null : (
+      {hasAppointments || dayBlocked ? null : (
         <p className={styles.emptyMessage} role="status">
           {emptyMessage}
         </p>

@@ -203,7 +203,13 @@ async function mockClinicFlow(
     isAdmin: (options.roles ?? session.roles).includes("Admin"),
   };
   const appointmentStore = [...appointments];
-  const blockStore: Array<{ id: string; date: string; reason: string | null }> = [];
+  const blockStore: Array<{
+    id: string;
+    date: string;
+    startLocal: string | null;
+    endLocal: string | null;
+    reason: string | null;
+  }> = [];
   let capturedBlock: unknown;
   let capturedCreatePayload: unknown;
   let availabilityRequestCount = 0;
@@ -321,6 +327,13 @@ async function mockClinicFlow(
       url.pathname === `/doctors/${members[0].userId}/availability`
     ) {
       availabilityRequestCount += 1;
+      // Como a API: período bloqueado sai dos horários livres e volta em blockedPeriods.
+      const blockedPeriods = blockStore
+        .filter((block) => block.date === "2026-08-10" && block.startLocal)
+        .map((block) => ({
+          startLocal: block.startLocal!,
+          endLocal: block.endLocal!,
+        }));
       const slots = [
         {
           startUtc: "2026-08-10T12:00:00Z",
@@ -341,10 +354,18 @@ async function mockClinicFlow(
           {
             date: "2026-08-10",
             status: "Available",
-            slots:
-              options.appointmentConflict && availabilityRequestCount > 1
-                ? slots.slice(1)
-                : slots,
+            slots: (options.appointmentConflict && availabilityRequestCount > 1
+              ? slots.slice(1)
+              : slots
+            ).filter(
+              (slot) =>
+                !blockedPeriods.some(
+                  (period) =>
+                    period.startLocal <= `${slot.label}:00` &&
+                    `${slot.label}:00` < period.endLocal,
+                ),
+            ),
+            blockedPeriods,
           },
           { date: "2026-08-11", status: "Full", slots: [] },
           { date: "2026-08-12", status: "Blocked", slots: [] },
@@ -366,8 +387,10 @@ async function mockClinicFlow(
       const payload = route.request().postDataJSON();
       capturedBlock = payload;
       blockStore.push({
-        id: "40000000-0000-4000-8000-000000000001",
+        id: `40000000-0000-4000-8000-00000000000${blockStore.length + 1}`,
         date: payload.date,
+        startLocal: payload.startLocal ? `${payload.startLocal}:00` : null,
+        endLocal: payload.endLocal ? `${payload.endLocal}:00` : null,
         reason: payload.reason,
       });
       body = blockStore.at(-1);
@@ -1202,6 +1225,7 @@ test("recepção bloqueia o dia aberto direto na agenda", async ({ page }) => {
   const blocks = page.getByRole("region", { name: "Ausências" });
   await expect(blocks.getByText("Nenhuma data futura bloqueada.")).toBeVisible();
 
+  await blocks.getByText("Dia inteiro", { exact: true }).click();
   await blocks.getByPlaceholder("Motivo (opcional)").fill("Congresso médico");
   await blocks.getByRole("button", { name: "Bloquear dia" }).click();
 
@@ -1218,6 +1242,53 @@ test("recepção bloqueia o dia aberto direto na agenda", async ({ page }) => {
     path: "/private/tmp/clinicflow-agenda-blocks.png",
     fullPage: true,
   });
+});
+
+test("bloqueia só um horário do dia e a agenda mostra a faixa sem recarregar", async ({
+  page,
+}) => {
+  const mock = await mockClinicFlow(page, { roles: ["Admin", "Secretary"] });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/app/agenda?date=2026-08-10");
+
+  const blocks = page.getByRole("region", { name: "Ausências" });
+  const timeline = page.locator("section", {
+    has: page.getByRole("heading", { name: "Dra. Helena Costa" }),
+  });
+  await expect(
+    timeline.getByRole("button", { name: "09:00, disponível — agendar" }),
+  ).toBeVisible();
+  await expect(blocks.getByRole("radio", { name: /Manhã/ })).toBeEnabled();
+
+  await blocks.getByText("Outro horário").click();
+  await blocks.getByLabel("Das").fill("09:00");
+  await blocks.getByLabel("Às").fill("09:30");
+  await blocks.getByPlaceholder("Motivo (opcional)").fill("Reunião clínica");
+  await blocks.getByRole("button", { name: "Bloquear horário" }).click();
+
+  await expect.poll(() => mock.blockPayload).toEqual({
+    date: "2026-08-10",
+    reason: "Reunião clínica",
+    startLocal: "09:00",
+    endLocal: "09:30",
+  });
+  await expect(timeline.getByText("Bloqueado · 09:00 – 09:30")).toBeVisible();
+  await expect(
+    timeline.getByRole("button", { name: "09:00, disponível — agendar" }),
+  ).toHaveCount(0);
+  await expect(
+    timeline.getByRole("button", { name: "09:30, disponível — agendar" }),
+  ).toBeVisible();
+  await expect(blocks.getByRole("radio", { name: /Dia inteiro/ })).toBeDisabled();
+  await expect(blocks.getByRole("radio", { name: /Manhã/ })).toBeDisabled();
+  await expect(blocks.getByText("Reunião clínica", { exact: true })).toBeVisible();
+
+  await page.screenshot({
+    path: "/private/tmp/clinicflow-agenda-block-period.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await blocks.screenshot({ path: "/private/tmp/clinicflow-agenda-block-period-390.png" });
 });
 
 test("secretária não bloqueia datas, mas enxerga as ausências", async ({

@@ -34,12 +34,18 @@ export function getCalendarAvailabilityState({
   clinicToday,
   selectedDate,
   pastDatesSelectable = false,
+  keepSelection = false,
 }: {
   date: string;
   availability: AvailabilityDay | undefined;
   clinicToday: string | null;
   selectedDate: string | null;
   pastDatesSelectable?: boolean;
+  /**
+   * Marca o dia escolhido mesmo indisponível. Na Agenda ele é o dia aberto na tela, e
+   * continua sendo depois de bloqueado; no agendamento só um dia com horário vale.
+   */
+  keepSelection?: boolean;
 }): CalendarAvailabilityState {
   const past = clinicToday !== null && date < clinicToday;
   const hasRealSlots = Boolean(availability?.slots.length);
@@ -62,7 +68,7 @@ export function getCalendarAvailabilityState({
 
   return {
     available,
-    selected: available && date === selectedDate,
+    selected: (available || keepSelection) && date === selectedDate,
     withoutSlots,
     status,
   };

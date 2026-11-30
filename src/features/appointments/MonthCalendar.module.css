@@ -163,6 +163,13 @@
   text-decoration: line-through;
 }
 
+/* Dia aberto na Agenda que ficou indisponível (bloqueado, lotado): segue marcado como atual. */
+.calendarDay[aria-pressed="true"]:disabled .dayCircle {
+  color: var(--color-surface);
+  background: var(--color-primary);
+  text-decoration: none;
+}
+
 .dayMark {
   position: absolute;
   bottom: 4px;

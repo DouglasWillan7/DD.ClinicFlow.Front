@@ -35,6 +35,8 @@ export interface MonthCalendarProps {
   countByDate?: Map<string, number>;
   /** Permite abrir dias passados que tenham consultas (Agenda). */
   pastDatesSelectable?: boolean;
+  /** Destaca o dia escolhido mesmo indisponível (Agenda: é o dia aberto na tela). */
+  keepSelection?: boolean;
   /**
    * Largura mínima de cada coluna. O padrão é o alvo de toque (44px); o
    * agendamento usa 48px para os dias não encostarem na coluna larga.
@@ -77,6 +79,7 @@ export function MonthCalendar({
   selectedDate,
   countByDate,
   pastDatesSelectable = false,
+  keepSelection = false,
   columnMinWidth = 44,
   onMonthChange,
   onDateChange,
@@ -177,6 +180,7 @@ export function MonthCalendar({
                     clinicToday,
                     selectedDate,
                     pastDatesSelectable: pastDatesSelectable && count > 0,
+                    keepSelection,
                   });
                 const accessibleName = [
                   formatDateOnlyLong(key),

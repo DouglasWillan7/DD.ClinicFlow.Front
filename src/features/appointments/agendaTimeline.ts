@@ -3,6 +3,7 @@ import type {
   Appointment,
   AppointmentStatus,
   AppointmentType,
+  AvailabilityBlockedPeriod,
   AvailabilitySlot,
 } from "../../api/types";
 import {
@@ -44,6 +45,8 @@ export type TimelineRow =
   /** Consulta escondida pelo filtro de tipo: o horário segue ocupado. */
   | (TimelineBase & { kind: "hidden"; type: AppointmentType })
   | (TimelineBase & { kind: "free"; slot: AvailabilitySlot })
+  /** Período bloqueado na agenda do médico (ausência parcial do dia). */
+  | (TimelineBase & { kind: "blocked" })
   | (TimelineBase & { kind: "break" });
 
 function toMinutes(time: string) {
@@ -74,7 +77,10 @@ function byStart(first: TimelineRow, second: TimelineRow) {
   if (first.startMinutes !== second.startMinutes) {
     return first.startMinutes - second.startMinutes;
   }
-  return first.kind === "free" || first.kind === "break" ? 1 : -1;
+  // No mesmo horário, a consulta vem antes da faixa que a contém.
+  return first.kind === "free" || first.kind === "break" || first.kind === "blocked"
+    ? 1
+    : -1;
 }
 
 /**
@@ -82,16 +88,22 @@ function byStart(first: TimelineRow, second: TimelineRow) {
  * livres do médico. Lacunas entre um item e o seguinte viram um intervalo.
  *
  * O filtro de tipo nunca apaga o horário: a consulta escondida vira uma faixa
- * "ocupado", para o dia não parecer mais vago do que é.
+ * "ocupado", para o dia não parecer mais vago do que é. Período bloqueado vira
+ * uma faixa própria; consulta marcada antes do bloqueio continua aparecendo.
  */
 export function buildDayTimeline({
   appointments,
   slots,
+  blockedPeriods = [],
+  dayBlocked = false,
   timeZone,
   typeFilter = "all",
 }: {
   appointments: Appointment[];
   slots: AvailabilitySlot[];
+  blockedPeriods?: AvailabilityBlockedPeriod[];
+  /** Dia inteiro bloqueado: as lacunas entre consultas não são intervalo de atendimento. */
+  dayBlocked?: boolean;
   timeZone: string;
   typeFilter?: TypeFilter;
 }): TimelineRow[] {
@@ -143,23 +155,44 @@ export function buildDayTimeline({
         !appointmentRows.some((appointment) => overlaps(appointment, row)),
     );
 
-  const rows = [...appointmentRows, ...freeRows].sort(byStart);
+  const blockedRows = blockedPeriods
+    .map((period): TimelineRow => {
+      const start = period.startLocal.slice(0, 5);
+      const end = period.endLocal.slice(0, 5);
+      const startMinutes = toMinutes(start);
+      const endMinutes = Math.max(toMinutes(end), startMinutes);
+      return {
+        kind: "blocked",
+        key: `blocked-${start}-${end}`,
+        start,
+        end,
+        startMinutes,
+        endMinutes,
+        durationMinutes: endMinutes - startMinutes,
+      };
+    })
+    .filter((row) => Number.isFinite(row.startMinutes));
 
+  const rows = [...appointmentRows, ...blockedRows, ...freeRows].sort(byStart);
+
+  // Intervalo é a lacuna depois do fim mais tardio até aqui, não do item anterior: uma
+  // consulta dentro de uma faixa bloqueada não pode abrir um "intervalo" no meio dela.
   const withBreaks: TimelineRow[] = [];
+  let coveredUntil = Number.NEGATIVE_INFINITY;
   for (const row of rows) {
-    const previous = withBreaks[withBreaks.length - 1];
-    if (previous && row.startMinutes > previous.endMinutes) {
+    if (!dayBlocked && withBreaks.length > 0 && row.startMinutes > coveredUntil) {
       withBreaks.push({
         kind: "break",
-        key: `break-${previous.endMinutes}-${row.startMinutes}`,
-        start: formatMinutes(previous.endMinutes),
+        key: `break-${coveredUntil}-${row.startMinutes}`,
+        start: formatMinutes(coveredUntil),
         end: formatMinutes(row.startMinutes),
-        startMinutes: previous.endMinutes,
+        startMinutes: coveredUntil,
         endMinutes: row.startMinutes,
-        durationMinutes: row.startMinutes - previous.endMinutes,
+        durationMinutes: row.startMinutes - coveredUntil,
       });
     }
     withBreaks.push(row);
+    coveredUntil = Math.max(coveredUntil, row.endMinutes);
   }
 
   return withBreaks;

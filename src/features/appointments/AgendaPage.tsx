@@ -251,15 +251,30 @@ export function AgendaPage({
     (entry) => entry.date === day,
   );
 
+  // Dia inteiro bloqueado chega sem períodos; períodos que cobrem toda a grade chegam como
+  // "Blocked" com as faixas, e aí os intervalos entre elas continuam valendo.
+  const dayBlocked =
+    availabilityDay?.status === "Blocked" &&
+    !availabilityDay.blockedPeriods?.length;
+
   const rows = useMemo(
     () =>
       buildDayTimeline({
         appointments: dayAppointments,
         slots: availabilityDay?.slots ?? [],
+        blockedPeriods: availabilityDay?.blockedPeriods,
+        dayBlocked,
         timeZone,
         typeFilter,
       }),
-    [availabilityDay?.slots, dayAppointments, timeZone, typeFilter],
+    [
+      availabilityDay?.blockedPeriods,
+      dayBlocked,
+      availabilityDay?.slots,
+      dayAppointments,
+      timeZone,
+      typeFilter,
+    ],
   );
 
   const stats = getDayStats(dayAppointments);
@@ -550,6 +565,8 @@ export function AgendaPage({
               doctorId={doctor.userId}
               doctorName={getDoctorName(doctor)}
               selectedDate={day}
+              dayAppointments={dayAppointments}
+              timeZone={timeZone}
               canEdit={
                 can(session, "ManageClinicMemberships") ||
                 (can(session, "ReadClinicalRecord") &&
@@ -602,6 +619,7 @@ export function AgendaPage({
             freeSlots={freeSlots}
             rows={rows}
             emptyMessage={emptyMessage}
+            dayBlocked={dayBlocked}
             personal={personalAgenda}
             canOpenConsultation={can(session, "ReadTranscription")}
             canManagePatientAction={can(

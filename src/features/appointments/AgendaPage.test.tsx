@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PropsWithChildren } from "react";
 import type {
@@ -7,6 +14,8 @@ import type {
   AuthResponse,
   Clinic,
   DoctorAvailability,
+  DoctorSchedule,
+  DoctorScheduleBlock,
   Member,
 } from "../../api/types";
 import { AgendaPage } from "./AgendaPage";
@@ -763,7 +772,8 @@ test("mantém datas indisponíveis sem consultar disponibilidade quando não há
 
   expect(
     await screen.findByRole("button", {
-      name: "10 de agosto de 2000, data passada, sem consultas",
+      // O dia aberto segue destacado mesmo sem poder ser escolhido de novo.
+      name: "10 de agosto de 2000, data passada, sem consultas, selecionado",
     }),
   ).toBeDisabled();
   expect(
@@ -1014,4 +1024,304 @@ test("recupera falha da agenda com nova tentativa", async () => {
   const timeline = await findTimeline();
   expect(await within(timeline).findByText("Marina Oliveira")).toBeVisible();
   expect(attempts).toBe(2);
+});
+
+describe("ausências na agenda", () => {
+  const doctorSession: AuthResponse = {
+    ...session,
+    userId: doctorId,
+    userClinicId: "uc-doctor-1",
+    clinicRole: "Doctor",
+    roles: ["Doctor"],
+    name: "Dra. Helena Costa",
+  };
+
+  /** API com estado: o bloqueio criado passa a valer na disponibilidade seguinte. */
+  function mockAgendaWithBlocks() {
+    const blocks: DoctorScheduleBlock[] = [];
+    const posted: unknown[] = [];
+    requestMock = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/clinics/current") return clinic;
+      if (path === `/clinics/${clinicId}/members/summary`) return members;
+      if (path.startsWith("/appointments?")) return [];
+      if (path === `/doctors/${doctorId}/schedule`) {
+        return {
+          doctorUserId: doctorId,
+          slotDurationMinutes: 60,
+          intervals: [
+            { id: "manha", dayOfWeek: "Monday", startLocal: "08:00:00", endLocal: "12:00:00" },
+            { id: "tarde", dayOfWeek: "Monday", startLocal: "14:00:00", endLocal: "18:00:00" },
+          ],
+          blocks,
+        } satisfies DoctorSchedule;
+      }
+      if (path === `/doctors/${doctorId}/schedule/blocks` && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as {
+          date: string;
+          reason: string | null;
+          startLocal?: string;
+          endLocal?: string;
+        };
+        posted.push(body);
+        const created: DoctorScheduleBlock = {
+          id: `block-${blocks.length + 1}`,
+          date: body.date,
+          startLocal: body.startLocal ? `${body.startLocal}:00` : null,
+          endLocal: body.endLocal ? `${body.endLocal}:00` : null,
+          reason: body.reason,
+        };
+        blocks.push(created);
+        return created;
+      }
+      if (path.startsWith(`/doctors/${doctorId}/availability`)) {
+        const fullDay = blocks.some((block) => !block.startLocal);
+        const periods = blocks
+          .filter((block) => block.startLocal)
+          .map((block) => ({ startLocal: block.startLocal!, endLocal: block.endLocal! }));
+        const hours = ["08", "09", "10", "11", "14", "15", "16", "17"].filter(
+          (hour) => !periods.some((period) => period.startLocal <= `${hour}:00:00` && `${hour}:00:00` < period.endLocal),
+        );
+        return {
+          doctorUserId: doctorId,
+          timeZoneId: "America/Sao_Paulo",
+          slotDurationMinutes: 60,
+          days: [
+            {
+              date: "2099-08-10",
+              status: fullDay ? "Blocked" : "Available",
+              slots: fullDay
+                ? []
+                : hours.map((hour) => ({
+                    startUtc: `2099-08-10T${String(Number(hour) + 3).padStart(2, "0")}:00:00Z`,
+                    endUtc: `2099-08-10T${String(Number(hour) + 4).padStart(2, "0")}:00:00Z`,
+                    label: `${hour}:00`,
+                  })),
+              blockedPeriods: periods,
+            },
+          ],
+        } satisfies DoctorAvailability;
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    return { posted };
+  }
+
+  beforeEach(() => {
+    activeSession = doctorSession;
+    window.history.replaceState({}, "", "/app/agenda?date=2099-08-10");
+  });
+
+  test("bloquear o dia atualiza o calendário e os horários sem recarregar a página", async () => {
+    const { posted } = mockAgendaWithBlocks();
+    const user = userEvent.setup();
+    render(
+      <QueryHarness>
+        <AgendaPage />
+      </QueryHarness>,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: /^10 de agosto de 2099, disponível/ }),
+    ).toBeVisible();
+    const absences = screen.getByRole("region", { name: "Ausências" });
+    expect(within(absences).getByRole("button", { name: "Escolha o que bloquear" })).toBeDisabled();
+    await user.click(await within(absences).findByRole("radio", { name: /Dia inteiro/ }));
+    await user.type(within(absences).getByPlaceholderText("Motivo (opcional)"), "Congresso");
+    await user.click(within(absences).getByRole("button", { name: "Bloquear dia" }));
+
+    expect(posted).toEqual([{ date: "2099-08-10", reason: "Congresso" }]);
+    expect(
+      await screen.findByRole("button", {
+        name: "10 de agosto de 2099, bloqueado, sem consultas, selecionado",
+      }),
+    ).toBeDisabled();
+    expect(await screen.findByText("Dia inteiro bloqueado na agenda do médico.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "08:00, disponível — agendar" })).not.toBeInTheDocument();
+    expect(within(absences).getByText(/10\/08\/2099 está bloqueado · Congresso/)).toBeVisible();
+  });
+
+  test("bloquear só a tarde tira os horários dela e mostra a faixa bloqueada", async () => {
+    const { posted } = mockAgendaWithBlocks();
+    const user = userEvent.setup();
+    render(
+      <QueryHarness>
+        <AgendaPage />
+      </QueryHarness>,
+    );
+
+    const absences = await screen.findByRole("region", { name: "Ausências" });
+    await user.click(await within(absences).findByRole("radio", { name: /Tarde/ }));
+    await user.click(within(absences).getByRole("button", { name: "Bloquear tarde" }));
+
+    expect(posted).toEqual([
+      { date: "2099-08-10", reason: null, startLocal: "14:00", endLocal: "18:00" },
+    ]);
+    const timeline = await findTimeline();
+    expect(await within(timeline).findByText("Bloqueado · 14:00 – 18:00")).toBeVisible();
+    expect(within(timeline).getByRole("button", { name: "08:00, disponível — agendar" })).toBeVisible();
+    expect(
+      within(timeline).queryByRole("button", { name: "14:00, disponível — agendar" }),
+    ).not.toBeInTheDocument();
+    // O dia segue agendável de manhã; a tarde fica indisponível para um segundo bloqueio.
+    expect(screen.getByRole("button", { name: /^10 de agosto de 2099, disponível/ })).toBeEnabled();
+    expect(within(absences).getByRole("radio", { name: /Tarde/ })).toBeDisabled();
+    expect(within(absences).getByRole("radio", { name: /Dia inteiro/ })).toBeDisabled();
+    // Nada de pular para "Manhã": um segundo clique não pode bloquear outro turno por engano.
+    expect(within(absences).getByRole("radio", { name: /Manhã/ })).not.toBeChecked();
+    expect(within(absences).getByRole("button", { name: "Escolha o que bloquear" })).toBeDisabled();
+    expect(within(absences).getByRole("listitem")).toHaveTextContent("10/08/2099 · 14:00–18:00");
+    expect(
+      within(absences).getByRole("button", {
+        name: "Remover bloqueio de 10/08/2099 (14:00–18:00) de Dra. Helena Costa",
+      }),
+    ).toBeVisible();
+  });
+
+  test("outro horário pede início e fim válidos antes de enviar", async () => {
+    const { posted } = mockAgendaWithBlocks();
+    const user = userEvent.setup();
+    render(
+      <QueryHarness>
+        <AgendaPage />
+      </QueryHarness>,
+    );
+
+    const absences = await screen.findByRole("region", { name: "Ausências" });
+    await user.click(await within(absences).findByRole("radio", { name: /Outro horário/ }));
+    await user.click(within(absences).getByRole("button", { name: "Bloquear horário" }));
+
+    expect(within(absences).getByRole("alert")).toHaveTextContent(
+      "Informe o início e o fim do período.",
+    );
+    expect(posted).toEqual([]);
+
+    fireEvent.change(within(absences).getByLabelText("Das"), { target: { value: "16:30" } });
+    fireEvent.change(within(absences).getByLabelText("Às"), { target: { value: "15:00" } });
+    await user.click(within(absences).getByRole("button", { name: "Bloquear horário" }));
+    expect(within(absences).getByRole("alert")).toHaveTextContent(
+      "O fim do período deve ser depois do início.",
+    );
+    expect(posted).toEqual([]);
+
+    fireEvent.change(within(absences).getByLabelText("Às"), { target: { value: "17:00" } });
+    expect(within(absences).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(absences).getByLabelText("Às")).not.toHaveAttribute("aria-invalid");
+    await user.click(within(absences).getByRole("button", { name: "Bloquear horário" }));
+
+    await waitFor(() =>
+      expect(posted).toEqual([
+        { date: "2099-08-10", reason: null, startLocal: "16:30", endLocal: "17:00" },
+      ]),
+    );
+    expect(await within(await findTimeline()).findByText("Bloqueado · 16:30 – 17:00")).toBeVisible();
+  });
+
+  test("avisa quantas consultas ficam dentro do que vai ser bloqueado", async () => {
+    // 09:00 e 14:30 no horário da clínica; a cancelada não conta.
+    const morning: Appointment = {
+      ...appointment,
+      id: "40000000-0000-4000-8000-000000000101",
+      startUtc: "2099-08-10T12:00:00Z",
+      endUtc: "2099-08-10T12:30:00Z",
+      status: "Confirmed",
+    };
+    const afternoon: Appointment = {
+      ...appointment,
+      id: "40000000-0000-4000-8000-000000000102",
+      patientName: "Carlos Souza",
+      startUtc: "2099-08-10T17:30:00Z",
+      endUtc: "2099-08-10T18:00:00Z",
+      status: "AwaitingPatientAction",
+    };
+    const cancelled: Appointment = {
+      ...appointment,
+      id: "40000000-0000-4000-8000-000000000103",
+      patientName: "Paula Ramos",
+      startUtc: "2099-08-10T18:00:00Z",
+      endUtc: "2099-08-10T18:30:00Z",
+      status: "Cancelled",
+    };
+    mockAgendaWithBlocks();
+    const withBlocks = requestMock;
+    requestMock = vi.fn(async (path: string, init?: RequestInit) =>
+      path.startsWith("/appointments?")
+        ? [morning, afternoon, cancelled]
+        : withBlocks(path, init),
+    );
+    const user = userEvent.setup();
+    render(
+      <QueryHarness>
+        <AgendaPage />
+      </QueryHarness>,
+    );
+
+    const absences = await screen.findByRole("region", { name: "Ausências" });
+    await within(absences).findByRole("radio", { name: /Dia inteiro/ });
+    // Sem escolha, não há aviso: o cartão não alarma quem só está olhando a agenda.
+    expect(within(absences).queryByText(/continua.? na agenda/)).not.toBeInTheDocument();
+
+    await user.click(within(absences).getByRole("radio", { name: /Dia inteiro/ }));
+    expect(
+      within(absences).getByText(
+        "2 consultas marcadas neste dia continuam na agenda. Remarque ou cancele com os pacientes.",
+      ),
+    ).toBeVisible();
+
+    await user.click(within(absences).getByRole("radio", { name: /Tarde/ }));
+    expect(
+      within(absences).getByText(
+        "1 consulta marcada neste período continua na agenda. Remarque ou cancele com o paciente.",
+      ),
+    ).toBeVisible();
+
+    await user.click(within(absences).getByRole("radio", { name: /Outro horário/ }));
+    fireEvent.change(within(absences).getByLabelText("Das"), { target: { value: "10:00" } });
+    fireEvent.change(within(absences).getByLabelText("Às"), { target: { value: "11:00" } });
+    expect(within(absences).queryByText(/continua.? na agenda/)).not.toBeInTheDocument();
+  });
+
+  test("dia inteiro bloqueado com consultas mostra a faixa e não inventa intervalo", async () => {
+    const morning: Appointment = {
+      ...appointment,
+      id: "40000000-0000-4000-8000-000000000101",
+      startUtc: "2099-08-10T12:00:00Z",
+      endUtc: "2099-08-10T12:30:00Z",
+      status: "Confirmed",
+    };
+    const afternoon: Appointment = {
+      ...morning,
+      id: "40000000-0000-4000-8000-000000000102",
+      patientName: "Carlos Souza",
+      startUtc: "2099-08-10T17:30:00Z",
+      endUtc: "2099-08-10T18:00:00Z",
+    };
+    mockAgendaWithBlocks();
+    const withBlocks = requestMock;
+    requestMock = vi.fn(async (path: string, init?: RequestInit) =>
+      path.startsWith("/appointments?") ? [morning, afternoon] : withBlocks(path, init),
+    );
+    const user = userEvent.setup();
+    render(
+      <QueryHarness>
+        <AgendaPage />
+      </QueryHarness>,
+    );
+
+    const absences = await screen.findByRole("region", { name: "Ausências" });
+    await user.click(await within(absences).findByRole("radio", { name: /Dia inteiro/ }));
+    await user.click(within(absences).getByRole("button", { name: "Bloquear dia" }));
+
+    const timeline = await findTimeline();
+    expect(
+      await within(timeline).findByText("Dia inteiro bloqueado na agenda do médico."),
+    ).toBeVisible();
+    expect(within(timeline).getByText("Marina Oliveira")).toBeVisible();
+    expect(within(timeline).getByText("Carlos Souza")).toBeVisible();
+    expect(within(timeline).queryByText(/^Intervalo/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "10 de agosto de 2099, bloqueado, 2 consultas, selecionado",
+      }),
+    ).toBeDisabled();
+  });
 });

@@ -632,6 +632,26 @@
   text-align: center;
 }
 
+/* Ausência parcial do médico: o horário existe na grade, mas não recebe consulta. */
+.blockedBand {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 18px;
+  border: 1.5px dashed var(--color-border-control);
+  border-radius: var(--radius-control);
+  color: var(--color-text-body);
+  background: var(--neutral-soft);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.dayBlockedBand {
+  margin: 0 0 var(--space-3);
+}
+
 /* O filtro de tipo esconde a consulta, mas o horário continua ocupado. */
 .busyBand {
   display: flex;

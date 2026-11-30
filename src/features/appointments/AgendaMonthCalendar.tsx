@@ -14,5 +14,5 @@ export interface AgendaMonthCalendarProps {
 
 /** Calendário da Agenda: marca os dias com consultas e abre dias passados que as tenham. */
 export function AgendaMonthCalendar(props: AgendaMonthCalendarProps) {
-  return <MonthCalendar titleId="agenda-month-title" {...props} />;
+  return <MonthCalendar titleId="agenda-month-title" keepSelection {...props} />;
 }
