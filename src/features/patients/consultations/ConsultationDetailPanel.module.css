@@ -22,10 +22,23 @@
 .callout p,
 .actionsHint,
 .muted,
-.subTitle,
+.excerpt,
 .manualText,
-.sectionHead h3 {
+.block h3 {
   margin: 0;
+}
+
+.heading {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+/* Estado e ação principal juntos, no alto: é o que a pessoa procura ao abrir a consulta. */
+.headerSide {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
 }
 
 .header h2 {
@@ -93,7 +106,8 @@
 }
 
 .actionsHint {
-  flex-basis: 100%;
+  min-width: 0;
+  flex: 1 1 320px;
   max-width: 72ch;
   color: var(--color-text-muted);
   font-size: 13px;
@@ -133,24 +147,129 @@
   font-weight: 400;
 }
 
-.section {
-  display: grid;
-  gap: var(--space-3);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--color-border-hairline);
+/* Abas do registro: resumo, relato, transcrição e notas. Rolam na horizontal se faltar largura. */
+.tabs {
+  display: flex;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border-hairline);
+  scrollbar-width: none;
 }
 
-.sectionHead {
-  display: flex;
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  min-height: 44px;
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  color: var(--color-text-body);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--transition-fast),
+    background var(--transition-fast);
 }
 
-.sectionHead h3 {
-  margin-right: auto;
+.tab:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-subtle);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--color-primary);
+}
+
+.tab[aria-selected="true"]::after {
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  content: "";
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.tabPanel {
+  min-width: 0;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5) var(--space-7);
+}
+
+.block {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.block > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.block h3 {
   font-size: 16px;
   line-height: 1.4;
+}
+
+.excerpt {
+  max-width: 72ch;
+  color: var(--color-text-body);
+  overflow-wrap: anywhere;
+}
+
+.lastNote {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+
+/* Link de texto com a área de toque de 44px. */
+.textLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-block: -10px;
+  padding: 0;
+  border: 0;
+  color: var(--color-primary);
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.textLink:hover {
+  text-decoration: underline;
+}
+
+.textLink:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--space-1);
 }
 
 .count {
@@ -169,28 +288,11 @@
   color: var(--color-text-muted);
 }
 
-.subTitle {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .manualText {
   max-width: 72ch;
   color: var(--color-text-body);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.transcript {
-  max-height: 340px;
-  overflow-y: auto;
-  padding-right: var(--space-2);
-}
-
-.transcript:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
 }
 
 .transcript ol {
@@ -205,6 +307,10 @@
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+.transcript li > div {
+  max-width: 72ch;
 }
 
 .transcript li p {
@@ -253,26 +359,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-.points {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+@media (max-width: 1279px) {
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-.points li {
-  display: grid;
-  gap: 2px;
-  color: var(--color-text-body);
-}
-
-.points li span {
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    transition: none;
+  }
 }
 
 @media (max-width: 639px) {

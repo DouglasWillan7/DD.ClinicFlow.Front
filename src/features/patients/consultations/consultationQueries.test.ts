@@ -1,12 +1,14 @@
 import { describe, expect, test } from "vitest";
 import type { AppointmentStatus, PatientConsultation } from "../../../api/types";
 import {
+  consultationDayParts,
   consultationWhenLabel,
   consultationsPath,
   countConsultationsByFilter,
   groupConsultations,
   matchesConsultationFilter,
   minutesBetween,
+  pickDefaultConsultation,
 } from "./consultationQueries";
 
 function consultation(id: string, status: AppointmentStatus, startUtc: string): PatientConsultation {
@@ -25,6 +27,10 @@ function consultation(id: string, status: AppointmentStatus, startUtc: string): 
     checkInAtUtc: null,
     actualStartUtc: null,
     actualEndUtc: null,
+    hasTranscript: false,
+    hasManualRecord: false,
+    savedPointsCount: 0,
+    notesCount: 0,
   };
 }
 
@@ -49,6 +55,32 @@ describe("aba Atendimentos", () => {
       "antiga",
       "faltou",
     ]);
+  });
+
+  test("abre sozinha o atendimento em andamento, depois o de hoje, depois o último realizado", () => {
+    const zone = "America/Sao_Paulo";
+    const now = new Date("2026-11-29T15:00:00Z");
+    const without = (...ids: string[]) => items.filter((item) => !ids.includes(item.appointmentId));
+
+    expect(pickDefaultConsultation(items, zone, now)).toBe("andamento");
+    expect(pickDefaultConsultation(without("andamento"), zone, now)).toBe("hoje");
+    // Sem nada para hoje, vale reler o último atendimento realizado, não a consulta futura.
+    expect(pickDefaultConsultation(without("andamento", "hoje"), zone, now)).toBe("realizada");
+    expect(pickDefaultConsultation(without("andamento", "hoje", "realizada", "antiga"), zone, now))
+      .toBe("futura");
+    expect(pickDefaultConsultation([items[5]], zone, now)).toBe("cancelada");
+    expect(pickDefaultConsultation([], zone, now)).toBeNull();
+  });
+
+  test("bloco de data mostra dia e mês, hoje no dia corrente e o ano só quando é outro", () => {
+    const zone = "America/Sao_Paulo";
+    const now = new Date("2026-11-29T15:00:00Z");
+
+    expect(consultationDayParts("2026-11-29T17:00:00Z", zone, now)).toEqual({ day: "29", label: "hoje", isToday: true });
+    expect(consultationDayParts("2026-10-22T19:00:00Z", zone, now)).toEqual({ day: "22", label: "out", isToday: false });
+    expect(consultationDayParts("2025-03-05T13:00:00Z", zone, now)).toEqual({ day: "05", label: "mar/25", isToday: false });
+    // 01:30 UTC ainda é o dia anterior em São Paulo.
+    expect(consultationDayParts("2026-11-30T01:30:00Z", zone, now).isToday).toBe(true);
   });
 
   test("filtra e conta por filtro", () => {

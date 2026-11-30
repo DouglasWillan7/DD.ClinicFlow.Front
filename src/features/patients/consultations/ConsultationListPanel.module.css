@@ -127,8 +127,8 @@
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  grid-template-columns: 40px minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
   gap: var(--space-3);
   padding: var(--space-3);
   border: 0;
@@ -151,19 +151,37 @@
   outline-offset: 2px;
 }
 
-.icon {
+/* Bloco de data: o dia é o que a pessoa procura ao correr a lista. */
+.day {
   display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  color: var(--color-primary);
+  justify-items: center;
+  padding: 6px 0;
+  border-radius: 14px;
   background: var(--color-primary-subtle);
 }
 
-.row:hover .icon,
-.rowSelected .icon {
+.row:hover .day,
+.rowSelected .day {
   background: var(--color-surface);
+}
+
+.day strong {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.day span {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.today span {
+  color: var(--color-primary);
 }
 
 .copy {
@@ -172,10 +190,32 @@
   gap: 2px;
 }
 
-.copy strong {
+/* O estado fica ao lado do horário e desce para a linha de baixo quando não cabe. */
+.top {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  flex-wrap: wrap;
+}
+
+.top strong {
   font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/*
+ * Na linha o estado vai sem a pílula: rótulo, ícone e cor continuam, e sobra largura para ele
+ * ficar ao lado do horário em vez de quebrar de um jeito em cada linha.
+ */
+.top .badge {
+  max-width: 100%;
+  padding: 0;
+  background: transparent;
+  white-space: normal;
 }
 
 .meta {
@@ -186,11 +226,20 @@
   white-space: nowrap;
 }
 
-/* "Aguardando confirmação do paciente" não cabe em 340px numa linha só. */
-.badge {
-  max-width: 100%;
-  margin-top: var(--space-1);
-  white-space: normal;
+.marks {
+  display: flex;
+  gap: var(--space-1) var(--space-3);
+  flex-wrap: wrap;
+  margin-top: 2px;
+  color: var(--color-text-body);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.marks span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 @media (prefers-reduced-motion: reduce) {

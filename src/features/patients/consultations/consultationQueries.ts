@@ -1,4 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
+import { ptBR } from "date-fns/locale";
 import type {
   AppointmentStatus,
   ConsultationNoteVisibility,
@@ -80,6 +81,39 @@ export function groupConsultations(items: PatientConsultation[]) {
     .filter((item) => !isOpenConsultation(item.status))
     .sort((left, right) => startTime(right) - startTime(left));
   return { open, past };
+}
+
+/**
+ * Atendimento que a aba abre sozinha quando o link não escolhe um: o que está em andamento, o de
+ * hoje, o último realizado (para reler antes do próximo) e, na falta deles, o primeiro da lista.
+ */
+export function pickDefaultConsultation(
+  items: PatientConsultation[],
+  timeZone: string,
+  now = new Date(),
+) {
+  const { open, past } = groupConsultations(items);
+  const today = formatInTimeZone(now, timeZone, "yyyy-MM-dd");
+  const current = open.find((item) =>
+    item.status === "InProgress" || formatInTimeZone(item.startUtc, timeZone, "yyyy-MM-dd") === today);
+  const picked = current ?? past.find((item) => item.status === "Completed") ?? open[0] ?? past[0];
+  return picked?.appointmentId ?? null;
+}
+
+/**
+ * Dia e mês para o bloco de data da linha. O ano só aparece quando não é o corrente, e o dia de
+ * hoje troca o mês por "hoje".
+ */
+export function consultationDayParts(startUtc: string, timeZone: string, now = new Date()) {
+  const isToday =
+    formatInTimeZone(startUtc, timeZone, "yyyy-MM-dd") === formatInTimeZone(now, timeZone, "yyyy-MM-dd");
+  const sameYear = formatInTimeZone(startUtc, timeZone, "yyyy") === formatInTimeZone(now, timeZone, "yyyy");
+  const month = formatInTimeZone(startUtc, timeZone, "MMM", { locale: ptBR }).replace(".", "");
+  return {
+    day: formatInTimeZone(startUtc, timeZone, "dd"),
+    label: isToday ? "hoje" : sameYear ? month : `${month}/${formatInTimeZone(startUtc, timeZone, "yy")}`,
+    isToday,
+  };
 }
 
 /** "Hoje · 14:00" no dia corrente da clínica; nos demais, "dd/MM/yyyy · HH:mm". */

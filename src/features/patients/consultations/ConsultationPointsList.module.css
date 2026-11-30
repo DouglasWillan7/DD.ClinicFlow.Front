@@ -1,0 +1,52 @@
+.points {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--color-primary);
+  background: var(--color-primary-subtle);
+}
+
+.copy {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  color: var(--color-text-body);
+}
+
+.copy strong {
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.copy span {
+  overflow-wrap: anywhere;
+}
+
+.alert .icon {
+  color: var(--color-warning-text);
+  background: var(--color-warning-tint);
+}
+
+.alert .copy strong {
+  color: var(--color-warning-text);
+}

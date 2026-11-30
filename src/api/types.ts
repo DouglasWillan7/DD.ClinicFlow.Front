@@ -444,6 +444,12 @@ export interface PatientConsultation {
   checkInAtUtc: string | null;
   actualStartUtc: string | null;
   actualEndUtc: string | null;
+  /** Resumo do registro, para a lista dizer o que ficou sem abrir cada atendimento. */
+  hasTranscript: boolean;
+  hasManualRecord: boolean;
+  savedPointsCount: number;
+  /** Só as notas que quem pede pode ler: as públicas e as próprias privadas. */
+  notesCount: number;
 }
 
 export interface PatientConsultationList {
