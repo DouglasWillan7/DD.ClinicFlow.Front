@@ -790,7 +790,8 @@ test("trocar de aba com o vínculo alterado pede confirmação antes de descarta
   mockTeamWithSchedule();
   render(<Harness><TeamPage /></Harness>);
   await user.click(await screen.findByRole("button", { name: "Editar vínculo de Ana Martins" }));
-  await user.type(screen.getByLabelText("Áreas de atuação"), "Endoscopia");
+  await user.selectOptions(screen.getByLabelText("Áreas de atuação"), "Endoscopia digestiva");
+  await user.click(screen.getByRole("button", { name: "Adicionar" }));
 
   const tabs = within(screen.getByRole("navigation", { name: "Seções do perfil" }));
   await user.click(tabs.getByRole("link", { name: "Disponibilidade" }));
@@ -798,7 +799,11 @@ test("trocar de aba com o vínculo alterado pede confirmação antes de descarta
   expect(screen.getByRole("dialog", { name: "Descartar alterações?" })).toBeVisible();
   expect(window.location.pathname).toBe("/app/equipe/owner-membership");
   await user.click(screen.getByRole("button", { name: "Continuar editando" }));
-  expect(screen.getByLabelText("Áreas de atuação")).toHaveValue("Endoscopia");
+  expect(
+    within(screen.getByRole("list", { name: "Áreas de atuação escolhidas" })).getByText(
+      "Endoscopia digestiva",
+    ),
+  ).toBeVisible();
 });
 
 test("quem não é médico não tem abas e volta ao vínculo ao abrir a disponibilidade", async () => {

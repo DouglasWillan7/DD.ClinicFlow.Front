@@ -4,6 +4,7 @@ import type {
   ClinicRole,
   DoctorMembershipProfile,
 } from "../../api/types";
+import { practiceAreasMaxLength } from "./practiceAreas";
 
 const phonePattern = /^\+[1-9]\d{7,14}$/;
 
@@ -145,7 +146,12 @@ export function createClinicMemberSchema(mode: "create" | "edit") {
       professionalRegistrationRegion: z.string(),
       professionalRegistrationCountryCode: z.string(),
       specialty: z.string(),
-      practiceAreas: z.string(),
+      practiceAreas: z
+        .string()
+        .max(
+          practiceAreasMaxLength,
+          "As áreas de atuação passam do limite de 500 caracteres. Remova alguma.",
+        ),
       bio: z.string(),
       defaultAppointmentDurationMinutes: z.string(),
     })
