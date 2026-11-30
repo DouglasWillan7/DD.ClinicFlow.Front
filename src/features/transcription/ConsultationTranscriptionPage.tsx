@@ -13,7 +13,7 @@ import {
   Stethoscope,
   Video,
 } from "lucide-react";
-import { createRef, useEffect, useMemo, useRef, useState } from "react";
+import { createRef, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Appointment,
   ConsultationRecord,
@@ -53,6 +53,7 @@ import {
 } from "./importantPoints";
 import { MicrophoneCaptureService, type CaptureConnectionState } from "./MicrophoneCaptureService";
 import { mergeEvidenceRanges, renderTranscriptText, selectFirstEvidence } from "./transcriptEvidence";
+import { groupTranscriptTurns } from "./transcriptTurns";
 import { useManualRecordAutosave } from "./useManualRecordAutosave";
 import styles from "./ConsultationTranscriptionPage.module.css";
 
@@ -212,6 +213,8 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     }
     return [...detected.values()].sort((a, b) => a.streamNumber - b.streamNumber || a.speakerTag - b.speakerTag);
   }, [display]);
+  // Falas seguidas da mesma pessoa viram um bloco, com nome e horário uma vez só.
+  const turns = useMemo(() => groupTranscriptTurns(display), [display]);
   useEffect(() => {
     if (!auth || !clinicalContentAllowed) return;
     const hub = new HubConnectionBuilder().withUrl(getApiUrl("/hubs/transcription"), { accessTokenFactory: () => auth.tokens.accessToken })
@@ -684,26 +687,35 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
             </div>
           ) : null}
           <div className={styles.transcript} ref={transcriptRef} role="region" aria-label="Falas transcritas" onScroll={(event) => { const element = event.currentTarget; autoScrollRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80; }}>
-            {display.length === 0 ? <div className={styles.empty}><Mic aria-hidden="true" /><h2>A conversa aparecerá aqui</h2><p>{completed ? "Nada foi gravado neste atendimento." : "Clique em “Gravar” quando médico e paciente estiverem prontos."}</p></div> : display.map((item) => {
-              const name = displayNameFor(item.speakerRole, item.providerStreamNumber, item.providerSpeakerTag);
-              const voiceNumber = item.providerSpeakerTag === null ? null : voiceNumberByKey.get(speakerKey(item.providerStreamNumber, item.providerSpeakerTag));
-              const avatarText = item.speakerRole === "Unknown" && voiceNumber ? `V${voiceNumber}` : initials(name);
-              const itemEvidence = item.id === "partial"
-                ? []
-                : activeEvidence?.evidence.filter((evidence) => evidence.segmentId === item.id) ?? [];
-              const evidenceRanges = mergeEvidenceRanges(item.text, itemEvidence);
+            {display.length === 0 ? <div className={styles.empty}><Mic aria-hidden="true" /><h2>A conversa aparecerá aqui</h2><p>{completed ? "Nada foi gravado neste atendimento." : "Clique em “Gravar” quando médico e paciente estiverem prontos."}</p></div> : turns.map((turn) => {
+              const name = displayNameFor(turn.role, turn.streamNumber, turn.speakerTag);
+              const voiceNumber = turn.speakerTag === null ? null : voiceNumberByKey.get(speakerKey(turn.streamNumber, turn.speakerTag));
+              const avatarText = turn.role === "Unknown" && voiceNumber ? `V${voiceNumber}` : initials(name);
+              const live = turn.items.some((item) => item.id === "partial");
+              const evidenceActive = turn.items.some((item) =>
+                activeEvidence?.evidence.some((evidence) => evidence.segmentId === item.id));
               return <article
-                className={item.id === "partial" ? styles.partial : styles.segment}
-                data-role={item.speakerRole.toLowerCase()}
-                data-segment-id={item.id === "partial" ? undefined : item.id}
-                data-evidence-active={itemEvidence.length > 0 ? "true" : undefined}
-                tabIndex={item.id === "partial" ? undefined : -1}
-                ref={item.id === "partial" ? undefined : segmentRefs.get(item.id)}
-                key={item.id}
+                className={turn.items.every((item) => item.id === "partial") ? styles.partial : styles.segment}
+                data-role={turn.role.toLowerCase()}
+                data-evidence-active={evidenceActive ? "true" : undefined}
+                key={turn.key}
               >
                 <span className={styles.avatar} aria-hidden="true">{avatarText}</span>
-                <div className={styles.segmentBody}><header><strong>{name}</strong><time>{formatTime(item.startTimeMs)}</time></header><p>{renderTranscriptText(item.text, evidenceRanges)}</p>
-                  {item.id === "partial" ? <small><span aria-hidden="true"><i /><i /><i /></span>Transcrevendo…</small> : null}</div>
+                <div className={styles.segmentBody}><header><strong>{name}</strong><time>{formatTime(turn.startTimeMs)}</time></header>
+                  <p>{turn.items.map((item, index) => {
+                    const separator = index > 0 ? " " : null;
+                    if (item.id === "partial") return <Fragment key="partial">{separator}<span className={styles.partialText}>{item.text}</span></Fragment>;
+                    // Cada trecho é o alvo da evidência de um ponto importante: foco, rolagem e destaque.
+                    const itemEvidence = activeEvidence?.evidence.filter((evidence) => evidence.segmentId === item.id) ?? [];
+                    return <Fragment key={item.id}>{separator}<span
+                      className={styles.fragment}
+                      data-segment-id={item.id}
+                      data-evidence-active={itemEvidence.length > 0 ? "true" : undefined}
+                      tabIndex={-1}
+                      ref={segmentRefs.get(item.id)}
+                    >{renderTranscriptText(item.text, mergeEvidenceRanges(item.text, itemEvidence))}</span></Fragment>;
+                  })}</p>
+                  {live ? <small className={styles.typing}><span aria-hidden="true"><i /><i /><i /></span>Transcrevendo…</small> : null}</div>
               </article>;
             })}
           </div>

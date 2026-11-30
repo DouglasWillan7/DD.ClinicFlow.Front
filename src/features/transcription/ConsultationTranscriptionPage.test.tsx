@@ -207,11 +207,12 @@ test("identifica uma voz e atualiza todas as falas do mesmo stream", async () =>
 
   const actions = await screen.findAllByRole("button", { name: "Identificar voz 1 como Médico" });
   expect(actions).toHaveLength(1);
-  expect(screen.getAllByText(/não identificada/)).toHaveLength(4);
+  // Voz 1 na identificação e no bloco das suas duas falas seguidas; o trecho sem voz fica à parte.
+  expect(screen.getAllByText(/não identificada/)).toHaveLength(3);
   await user.click(actions[0]);
 
   await waitFor(() => expect(screen.getAllByText("Voz não identificada")).toHaveLength(1));
-  expect(screen.getAllByText("Dra. Ana Martins")).toHaveLength(3);
+  expect(screen.getAllByText("Dra. Ana Martins")).toHaveLength(2);
   expect(requestMock).toHaveBeenCalledWith(`/transcription-sessions/${sessionId}/speaker`, {
     method: "PUT",
     body: JSON.stringify({ providerStreamNumber: 1, providerSpeakerTag: 0, role: "Doctor" }),
@@ -514,7 +515,7 @@ test("usa segmentId real no evento final e não duplica o mesmo segmento", async
 
   const liveSegments = screen.getAllByText("Novo trecho confirmado.");
   expect(liveSegments).toHaveLength(1);
-  expect(liveSegments[0].closest("article")).toHaveAttribute("data-segment-id", "live-segment-id");
+  expect(liveSegments[0].closest("[data-segment-id]")).toHaveAttribute("data-segment-id", "live-segment-id");
 });
 
 test("refaz a consulta REST quando um evento final não traz segmentId", async () => {
@@ -548,7 +549,8 @@ test("leva foco ao segmento, rola somente a transcrição e marca o literal", as
 
   const evidenceButton = await screen.findByRole("button", { name: /Ir ao trecho de Sintoma/ });
   const transcriptRegion = screen.getByRole("region", { name: "Falas transcritas" });
-  const segment = screen.getByText("Sentiu alguma dor?").closest("article")!;
+  // O alvo é o trecho citado, dentro do bloco das falas seguidas da mesma voz.
+  const segment = screen.getByText("Sentiu alguma dor?").closest<HTMLElement>("[data-segment-id]")!;
   const transcriptScroll = vi.mocked(transcriptRegion.scrollTo);
   transcriptScroll.mockClear();
   await user.click(evidenceButton);
@@ -846,4 +848,27 @@ test("na teleconsulta gravada com a chamada, as falas já têm papel e não há 
   expect(await screen.findByText("Faz três dias.")).toBeVisible();
   expect(screen.getByText("Desde quando dói?")).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Identificação das vozes" })).not.toBeInTheDocument();
+});
+
+test("junta as falas seguidas da mesma pessoa num bloco, com nome e horário uma vez só", async () => {
+  transcriptPayload = {
+    session: { id: sessionId, appointmentId, startedAtUtc: "2026-08-12T12:00:00Z", endedAtUtc: "2026-08-12T12:10:00Z",
+      status: "Completed", lastAudioSequence: 30, isDegraded: false },
+    segments: [
+      { id: "d1", sequence: 1, providerStreamNumber: 1, providerSpeakerTag: 0, speakerRole: "Doctor", startTimeMs: 73_200, endTimeMs: 75_120, text: "É com todos esses relatos," },
+      { id: "d2", sequence: 2, providerStreamNumber: 1, providerSpeakerTag: 0, speakerRole: "Doctor", startTimeMs: 76_060, endTimeMs: 80_380, text: "eu entendo que precisa de tratamento" },
+      { id: "p1", sequence: 3, providerStreamNumber: 1, providerSpeakerTag: 1, speakerRole: "Patient", startTimeMs: 81_000, endTimeMs: 82_000, text: "Entendi, doutor." },
+    ],
+  };
+  renderPage();
+
+  const transcript = await screen.findByRole("region", { name: "Falas transcritas" });
+  const blocks = within(transcript).getAllByRole("article");
+  expect(blocks).toHaveLength(2);
+  expect(within(blocks[0]).getByText("Dra. Ana Martins")).toBeVisible();
+  expect(within(blocks[0]).getByText("01:13")).toBeVisible();
+  expect(blocks[0]).toHaveTextContent("É com todos esses relatos, eu entendo que precisa de tratamento");
+  expect(within(blocks[1]).getByText("Marina Oliveira")).toBeVisible();
+  // Cada fala continua sendo um alvo próprio para a evidência dos pontos.
+  expect(blocks[0].querySelectorAll("[data-segment-id]")).toHaveLength(2);
 });

@@ -32,6 +32,7 @@ import {
   getConsultationImportantPoints,
   getConsultationPointCategoryLabel,
 } from "../../transcription/importantPoints";
+import { groupTranscriptTurns } from "../../transcription/transcriptTurns";
 import { ConsultationNotesPanel } from "./ConsultationNotesPanel";
 import { consultationKeys, consultationWhenLabel, minutesBetween } from "./consultationQueries";
 import styles from "./ConsultationDetailPanel.module.css";
@@ -138,19 +139,20 @@ function ConsultationRecordSummary({
                 {manualText ? <p className={styles.subTitle}>Transcrição</p> : null}
                 <div className={styles.transcript} role="region" aria-label="Transcrição do atendimento" tabIndex={0}>
                   <ol>
-                    {segments.map((segment) => {
-                      const name = speakerName(segment.speakerRole);
+                    {/* Falas seguidas da mesma pessoa viram um bloco, com nome e horário uma vez só. */}
+                    {groupTranscriptTurns(segments).map((turn) => {
+                      const name = speakerName(turn.role);
                       return (
-                        <li key={segment.id} data-role={segment.speakerRole.toLowerCase()}>
+                        <li key={turn.key} data-role={turn.role.toLowerCase()}>
                           <span className={styles.avatar} aria-hidden="true">
-                            {segment.speakerRole === "Unknown" ? "?" : getInitials(name.replace(/^Dra?\.\s+/, ""))}
+                            {turn.role === "Unknown" ? "?" : getInitials(name.replace(/^Dra?\.\s+/, ""))}
                           </span>
                           <div>
                             <p className={styles.speaker}>
                               <strong>{name}</strong>
-                              <time>{formatTime(segment.startTimeMs)}</time>
+                              <time>{formatTime(turn.startTimeMs)}</time>
                             </p>
-                            <p>{segment.text}</p>
+                            <p>{turn.items.map((segment) => segment.text).join(" ")}</p>
                           </div>
                         </li>
                       );
