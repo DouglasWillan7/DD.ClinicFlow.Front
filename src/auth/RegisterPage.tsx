@@ -11,6 +11,7 @@ import {
   documentTypesFor,
   recoveryIdentitySchema,
 } from "./documentIdentity";
+import { medicalSpecialties } from "./medicalSpecialties";
 import { validPassword } from "./passwordPolicy";
 import { Button } from "../components/Button";
 import { InlineError } from "../components/Feedback";
@@ -18,16 +19,6 @@ import { PublicLayout } from "../components/PublicLayout";
 import styles from "./RegisterPage.module.css";
 
 const termsVersion = "clinicflow-terms-v1";
-
-const specialties = [
-  "Gastroenterologia",
-  "Clínica médica",
-  "Endoscopia digestiva",
-  "Hepatologia",
-  "Cirurgia digestiva",
-  "Nutrologia",
-  "Coloproctologia",
-];
 
 const clinicRegistrationTypes: Record<string, Array<{ code: string; label: string }>> = {
   BR: [{ code: "CNPJ", label: "CNPJ" }],
@@ -402,7 +393,7 @@ export function RegisterPage() {
                 className={values.specialty ? undefined : styles.placeholderSelect}
               >
                 <option value="">Selecione, se aplicável</option>
-                {specialties.map((specialty) => (
+                {medicalSpecialties.map((specialty) => (
                   <option key={specialty} value={specialty}>{specialty}</option>
                 ))}
               </select>
