@@ -211,3 +211,38 @@ test("erro na listagem oferece tentar novamente", async () => {
     screen.getByRole("button", { name: /Tentar novamente/ }),
   ).toBeVisible();
 });
+
+test("médico vê quem ainda não compartilhou os dados com ele", async () => {
+  requestMock.mockImplementation((path: string) => {
+    if (path.startsWith("/clinics/current")) return Promise.resolve(clinic);
+    if (path.startsWith("/patients")) {
+      return Promise.resolve([
+        makePatient({ name: "Ana Souza", sharingStatus: "AwaitingPatient" }),
+        makePatient({ name: "Bruno Lima", sharingStatus: "NotShared" }),
+        makePatient({ name: "Carla Dias", sharingStatus: "Shared" }),
+      ]);
+    }
+    return Promise.reject(new Error(`rota inesperada: ${path}`));
+  });
+  renderPage();
+
+  // Na linha só aparece o ícone: o estado vai no nome acessível e no tooltip.
+  const awaiting = await screen.findByRole("button", {
+    name: "Abrir detalhes de Ana Souza, aguardando autorização",
+  });
+  expect(within(awaiting).getByText("Aguardando autorização")).toBeInTheDocument();
+  expect(
+    within(awaiting).getByText(/paciente ainda não respondeu/),
+  ).toBeInTheDocument();
+
+  const notShared = screen.getByRole("button", {
+    name: "Abrir detalhes de Bruno Lima, sem compartilhamento",
+  });
+  expect(within(notShared).getByText("Sem compartilhamento")).toBeInTheDocument();
+
+  // Compartilhamento concedido não leva marca.
+  const shared = screen.getByRole("button", {
+    name: "Abrir detalhes de Carla Dias",
+  });
+  expect(within(shared).queryByText(/autorização|compartilhamento/)).toBeNull();
+});

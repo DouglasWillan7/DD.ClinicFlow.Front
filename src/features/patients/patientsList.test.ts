@@ -3,6 +3,7 @@ import type { PatientListItem } from "../../api/types";
 import {
   countBySituation,
   filterPatients,
+  getSharingMark,
   matchesSearch,
 } from "./patientsList";
 
@@ -66,5 +67,22 @@ describe("filterPatients", () => {
       NovoPaciente: 1,
       Inativo: 1,
     });
+  });
+});
+
+describe("getSharingMark", () => {
+  test("marca só quem ainda não compartilhou com o médico logado", () => {
+    expect(getSharingMark(makePatient({ sharingStatus: "AwaitingPatient" }))).toBe(
+      "AwaitingPatient",
+    );
+    expect(getSharingMark(makePatient({ sharingStatus: "NotShared" }))).toBe(
+      "NotShared",
+    );
+    expect(getSharingMark(makePatient({ sharingStatus: "Shared" }))).toBeNull();
+  });
+
+  test("sem o campo (sessão que não é de médico) não há marca", () => {
+    expect(getSharingMark(makePatient({ sharingStatus: null }))).toBeNull();
+    expect(getSharingMark(makePatient({}))).toBeNull();
   });
 });

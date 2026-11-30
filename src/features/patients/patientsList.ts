@@ -1,10 +1,39 @@
-import type { PatientListItem, PatientSituation } from "../../api/types";
+import type {
+  PatientListItem,
+  PatientSharingStatus,
+  PatientSituation,
+} from "../../api/types";
 
 export const situationLabels: Record<PatientSituation, string> = {
   EmAcompanhamento: "Em acompanhamento",
   NovoPaciente: "Novo paciente",
   Inativo: "Inativo",
 };
+
+export type SharingMark = Exclude<PatientSharingStatus, "Shared">;
+
+export const sharingLabels: Record<SharingMark, string> = {
+  AwaitingPatient: "Aguardando autorização",
+  NotShared: "Sem compartilhamento",
+};
+
+export const sharingDescriptions: Record<SharingMark, string> = {
+  AwaitingPatient:
+    "O pedido de compartilhamento foi enviado e o paciente ainda não respondeu.",
+  NotShared:
+    "O paciente não compartilhou os dados com você e não há pedido em aberto.",
+};
+
+/**
+ * Marca da linha quando o médico logado ainda não tem os dados do paciente. Com o
+ * compartilhamento concedido, ou fora de sessão de médico (campo nulo), não há marca.
+ */
+export function getSharingMark(patient: PatientListItem): SharingMark | null {
+  const status = patient.sharingStatus;
+  return status === "AwaitingPatient" || status === "NotShared"
+    ? status
+    : null;
+}
 
 export type SituationFilter = "todos" | PatientSituation;
 

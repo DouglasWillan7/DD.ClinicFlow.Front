@@ -3,6 +3,8 @@ import { formatInTimeZone } from "date-fns-tz";
 import {
   ChevronRight,
   CircleOff,
+  Hourglass,
+  LockKeyhole,
   Plus,
   Search,
   Stethoscope,
@@ -26,8 +28,12 @@ import { getAge } from "./patientFormatters";
 import {
   countBySituation,
   filterPatients,
+  getSharingMark,
+  sharingDescriptions,
+  sharingLabels,
   situationFilters,
   situationLabels,
+  type SharingMark,
   type SituationFilter,
 } from "./patientsList";
 import styles from "./PatientsPage.module.css";
@@ -41,6 +47,30 @@ const situationBadge: Record<
   NovoPaciente: { tone: "success", icon: UserRoundPlus },
   Inativo: { tone: "neutral", icon: CircleOff },
 };
+
+// Âmbar é espera (o pedido foi feito e depende do paciente); sem pedido é neutro.
+// Na linha aparece só o ícone: o texto fica no tooltip e no nome acessível da linha.
+const sharingMark: Record<
+  SharingMark,
+  { tone: "warning" | "neutral"; icon: LucideIcon }
+> = {
+  AwaitingPatient: { tone: "warning", icon: Hourglass },
+  NotShared: { tone: "neutral", icon: LockKeyhole },
+};
+
+function SharingIcon({ mark }: { mark: SharingMark }) {
+  const { tone, icon: Icon } = sharingMark[mark];
+  return (
+    <span className={styles.sharing} data-tone={tone}>
+      <Icon size={14} aria-hidden="true" />
+      {/* O nome acessível da linha já traz o estado; o tooltip é só visual. */}
+      <span className={styles.sharingTip} aria-hidden="true">
+        <strong>{sharingLabels[mark]}</strong>
+        {sharingDescriptions[mark]}
+      </span>
+    </span>
+  );
+}
 
 export function PatientsPage() {
   const { request, session } = useAuth();
@@ -159,6 +189,7 @@ export function PatientsPage() {
           <ul className={styles.rows}>
             {rows.map((patient) => {
               const age = getAge(patient.birthDate);
+              const sharing = getSharingMark(patient);
               return (
                 <li key={patient.id}>
                   <button
@@ -169,7 +200,7 @@ export function PatientsPage() {
                         `/app/pacientes/${patient.id}${canReadClinicalRecord ? "" : "/editar"}`,
                       )
                     }
-                    aria-label={`${canReadClinicalRecord ? "Abrir detalhes" : "Editar dados"} de ${patient.name}`}
+                    aria-label={`${canReadClinicalRecord ? "Abrir detalhes" : "Editar dados"} de ${patient.name}${sharing ? `, ${sharingLabels[sharing].toLocaleLowerCase("pt-BR")}` : ""}`}
                   >
                     <span className={styles.identity}>
                       <span className={styles.avatar} aria-hidden="true">
@@ -177,6 +208,9 @@ export function PatientsPage() {
                       </span>
                       <span className={styles.identityCopy}>
                         <span className={styles.name}>{patient.name}</span>
+                        {sharing ? (
+                          <SharingIcon mark={sharing} />
+                        ) : null}
                       </span>
                     </span>
                     <span className={styles.cell} data-label="Idade">
