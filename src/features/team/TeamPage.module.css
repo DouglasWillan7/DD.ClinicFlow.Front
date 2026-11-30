@@ -45,36 +45,6 @@
   gap: var(--space-5);
 }
 
-.invitationEditNote {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px 18px;
-  border-radius: var(--radius-control);
-  color: var(--color-text-body);
-  background: var(--color-primary-soft);
-}
-
-.invitationEditNote > svg {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 auto;
-  margin-top: 1px;
-  color: var(--color-primary);
-}
-
-.invitationEditNote strong {
-  color: var(--color-ink);
-  font-size: 14px;
-}
-
-.invitationEditNote p {
-  max-width: 72ch;
-  margin: 4px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 .lifecycle {
   display: flex;
   align-items: center;
@@ -192,14 +162,23 @@
   flex-direction: column;
 }
 
-.memberIdentity > strong,
+.memberName > strong,
 .memberIdentity > small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.memberIdentity > strong {
+/* Nome e o ícone de "Aguardando confirmação" na mesma linha; o nome encurta antes. */
+.memberName {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.memberName > strong {
+  min-width: 0;
   font-size: 15px;
 }
 
@@ -209,33 +188,99 @@
   font-size: 12px;
 }
 
-.contactState,
-.contactState > span,
+/*
+ * Aguardando confirmação: só o ícone na linha, o estado do convite no tooltip. Âmbar quando
+ * o convite não chega mais e é preciso reenviar.
+ */
+.waiting {
+  position: relative;
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  place-items: center;
+  border-radius: 50%;
+  outline: 0;
+  color: var(--color-text-body);
+  background: var(--color-neutral-tint);
+}
+
+.waiting[data-tone="warning"] {
+  color: var(--color-warning-text);
+  background: var(--color-warning-tint);
+}
+
+.waiting > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.waiting:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.waitingTip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: var(--z-tooltip);
+  display: grid;
+  width: max-content;
+  max-width: 260px;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--color-text-body);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 4px);
+  transition:
+    opacity var(--transition-fast),
+    transform var(--transition-fast),
+    visibility var(--transition-fast);
+}
+
+.waitingTip strong {
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Mouse sobre o ícone ou foco nele, inclusive pelo toque no celular. */
+.waiting:hover .waitingTip,
+.waiting:focus .waitingTip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waitingTip {
+    transition: none;
+  }
+}
+
 .membershipBadges {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-}
-
-.contactState {
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.contactState > span {
-  gap: 4px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-.contactState svg {
-  width: 13px;
-  height: 13px;
-}
-
-.membershipBadges {
-  flex-wrap: wrap;
   gap: 6px;
+}
+
+/* Reenviar convite e Editar: mesmo botão, lado a lado. */
+.memberActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .editMember {
@@ -256,24 +301,34 @@
   font-weight: 600;
 }
 
-.editMember:hover {
+.editMember:hover:not(:disabled) {
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
 
-.invitationPanel,
-.invitationConfirmation {
+.editMember:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.rowError {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: 13px;
   grid-column: 2 / -1;
 }
 
+/* Convite no perfil do integrante pendente: estado, reenviar e cancelar. */
 .invitationPanel {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: var(--radius-control);
-  background: var(--color-app-background);
+  gap: 12px 16px;
+  padding: 20px 24px;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .invitationIcon {
@@ -428,19 +483,19 @@
   }
 
   .membershipBadges,
-  .editMember {
+  .memberActions {
     grid-column: 2;
   }
 
-  .editMember {
-    width: 100%;
+  .memberActions {
+    display: grid;
+    grid-template-columns: 1fr;
   }
 
   .invitationPanel,
   .invitationConfirmation {
     align-items: stretch;
     flex-direction: column;
-    grid-column: 1 / -1;
   }
 
   .invitationActions,

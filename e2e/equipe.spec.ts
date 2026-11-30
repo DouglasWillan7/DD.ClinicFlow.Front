@@ -441,9 +441,11 @@ test("administração cria médico por documento com contato e duração context
   await expect(page.getByRole("listitem", { name: "Dra. Helena Martins" })).toContainText(
     "Pendente",
   );
-  await expect(page.getByText("Envio aguardando")).toBeVisible();
-  await expect(page.getByText("he***@centro.test")).toBeVisible();
-  await expect(page.getByText(/convite foi enfileirado/i)).toBeVisible();
+  // O convite sai junto com o cadastro; na lista ele é só o ícone de aguardando confirmação.
+  await expect(
+    page.getByRole("img", { name: /Convite sendo enviado para he\*\*\*@centro\.test/ }),
+  ).toBeVisible();
+  await expect(page.getByText(/O convite está sendo enviado para /)).toBeVisible();
 });
 
 test("troca de médico para secretaria exige confirmação e remove o perfil", async ({
@@ -487,9 +489,23 @@ test("falha de entrega mantém estado seguro e não expõe detalhes internos", a
 
   await page.goto("/app/equipe");
 
-  await expect(page.getByText("Falha na entrega")).toBeVisible();
-  await expect(page.getByText("he***@centro.test")).toBeVisible();
-  await expect(page.getByText(/30 de agosto de 2099/)).toBeVisible();
+  const waiting = page.getByRole("img", { name: /Aguardando confirmação/ });
+  await expect(waiting).toHaveAttribute("data-tone", "warning");
+  await expect(waiting).toHaveAccessibleName(/A entrega do convite para he\*\*\*@centro\.test falhou/);
+  // O tooltip abre no mouse.
+  await waiting.hover();
+  await expect(page.getByText(/Reenvie o convite\./)).toBeVisible();
+  await page.screenshot({
+    path: "/private/tmp/clinicflow-team-invitation-tooltip.png",
+    fullPage: true,
+  });
+
+  await page
+    .getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" })
+    .click();
+  const panel = page.getByRole("region", { name: "Falha na entrega" });
+  await expect(panel).toContainText("he***@centro.test");
+  await expect(panel).toContainText(/30 de agosto de 2099/);
   await expect(page.getByText("raw-invitation-secret")).toHaveCount(0);
   await expect(page.getByText("provider-internal-detail")).toHaveCount(0);
   await page.screenshot({
@@ -498,18 +514,25 @@ test("falha de entrega mantém estado seguro e não expõe detalhes internos", a
   });
 });
 
-test("reenvia convite com falha e atualiza a tentativa na lista", async ({
+test("reenvia convite com falha pela lista e o perfil mostra a nova tentativa", async ({
   page,
 }) => {
   await authenticate(page);
   const state = await mockInvitationTeam(page, pendingDoctor("Failed"));
   await page.goto("/app/equipe");
 
-  await page.getByRole("button", { name: "Reenviar convite" }).click();
+  await page.getByRole("button", { name: "Reenviar convite para Dra. Helena Martins" }).click();
 
-  await expect(page.getByText("Novo convite enfileirado para envio.")).toBeVisible();
-  await expect(page.getByText("Envio aguardando")).toBeVisible();
-  await expect(page.getByText("Tentativa 3")).toBeVisible();
+  await expect(page.getByText("Novo convite enviado para he***@centro.test.")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /Convite sendo enviado/ }),
+  ).toHaveAttribute("data-tone", "neutral");
+  await page
+    .getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" })
+    .click();
+  await expect(page.getByRole("region", { name: "Envio aguardando" })).toContainText(
+    "Tentativa 3",
+  );
   expect(state.reissueRequests).toBe(1);
 });
 
@@ -526,7 +549,7 @@ test("cooldown usa Retry-After e impede reenvio imediato", async ({ page }) => {
     "Aguarde 12 segundos antes de reenviar.",
   );
   await expect(
-    page.getByRole("button", { name: "Reenviar em 12s" }),
+    page.getByRole("button", { name: "Reenviar convite para Dra. Helena Martins em 12s" }),
   ).toBeDisabled();
   expect(state.reissueRequests).toBe(1);
 });
@@ -537,6 +560,11 @@ test("cancelamento exige confirmação e preserva vínculo pendente", async ({
   await authenticate(page);
   const state = await mockInvitationTeam(page, pendingDoctor("Sent"));
   await page.goto("/app/equipe");
+  // Cancelar fica só no perfil.
+  await expect(page.getByRole("button", { name: "Cancelar convite" })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" })
+    .click();
 
   await page.getByRole("button", { name: "Cancelar convite" }).click();
   const confirmation = page.getByRole("alertdialog", {
@@ -549,10 +577,8 @@ test("cancelamento exige confirmação e preserva vínculo pendente", async ({
     .click();
 
   await expect(page.getByText("Convite cancelado.")).toBeVisible();
-  await expect(page.getByText("Convite cancelado", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("listitem", { name: "Dra. Helena Martins" }),
-  ).toContainText("Pendente");
+  await expect(page.getByRole("region", { name: "Convite cancelado" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancelar convite" })).toHaveCount(0);
   expect(state.cancelRequests).toBe(1);
 });
 
@@ -577,11 +603,13 @@ test("alterar e-mail pendente invalida o convite e exige reenvio explícito", as
     .getByRole("link", { name: "Equipe" })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("Convite cancelado", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /O convite foi cancelado/ }),
+  ).toHaveAttribute("data-tone", "warning");
   expect(state.updateRequests).toBe(1);
   expect(state.reissueRequests).toBe(0);
   await page.getByRole("button", { name: "Reenviar convite" }).click();
-  await expect(page.getByText("Novo convite enfileirado para envio.")).toBeVisible();
+  await expect(page.getByText("Novo convite enviado para he***@centro.test.")).toBeVisible();
   expect(state.reissueRequests).toBe(1);
 });
 
@@ -593,7 +621,7 @@ test("controles de convite permanecem íntegros no mobile", async ({ page }) => 
 
   for (const action of [
     page.getByRole("button", { name: "Reenviar convite" }),
-    page.getByRole("button", { name: "Cancelar convite" }),
+    page.getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" }),
   ]) {
     await expect(action).toBeVisible();
     expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -603,6 +631,18 @@ test("controles de convite permanecem íntegros no mobile", async ({ page }) => 
     path: "/private/tmp/clinicflow-team-invitation-mobile.png",
     fullPage: true,
   });
+
+  await page
+    .getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" })
+    .click();
+  for (const action of [
+    page.getByRole("button", { name: "Reenviar convite" }),
+    page.getByRole("button", { name: "Cancelar convite" }),
+  ]) {
+    await expect(action).toBeVisible();
+    expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
 });
 
 test("reenvio pode ser concluído somente com teclado", async ({ page }) => {
@@ -615,8 +655,8 @@ test("reenvio pode ser concluído somente com teclado", async ({ page }) => {
   await expect(reissue).toBeFocused();
   await page.keyboard.press("Enter");
 
-  await expect(page.getByText("Novo convite enfileirado para envio.")).toBeVisible();
-  await expect(page.getByText("Envio aguardando")).toBeVisible();
+  await expect(page.getByText("Novo convite enviado para he***@centro.test.")).toBeVisible();
+  await expect(page.getByRole("img", { name: /Convite sendo enviado/ })).toBeVisible();
   expect(state.reissueRequests).toBe(1);
 });
 
@@ -630,7 +670,7 @@ test("cadastro mostra só o formulário e o menu Equipe confirma antes de descar
     .getByRole("navigation", { name: "Navegação principal" })
     .getByRole("link", { name: "Equipe" });
   const createMember = page.getByRole("button", { name: "Novo integrante" });
-  const directory = page.getByRole("heading", { name: "Pessoas da clínica" });
+  const directory = page.getByRole("heading", { level: 2, name: "Equipe" });
 
   await createMember.click();
   await expect(page.getByRole("heading", { name: "Adicionar integrante" })).toBeVisible();
