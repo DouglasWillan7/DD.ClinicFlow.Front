@@ -11,7 +11,7 @@ import {
   documentTypesFor,
   recoveryIdentitySchema,
 } from "./documentIdentity";
-import { medicalSpecialties } from "./medicalSpecialties";
+import { medicalSpecialties } from "../components/medicalSpecialties";
 import { validPassword } from "./passwordPolicy";
 import { Button } from "../components/Button";
 import { InlineError } from "../components/Feedback";

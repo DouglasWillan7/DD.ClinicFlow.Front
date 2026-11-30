@@ -377,3 +377,34 @@ test("falha ao carregar os convênios não impede cadastrar o médico", async ()
   await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
   expect(onSubmit.mock.calls[0][2]).toBeUndefined();
 });
+
+test("especialidade sai da lista do CFM e a gravada fora dela aparece até ser trocada", async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  const legacy: ClinicMember = {
+    ...doctor,
+    doctorProfile: { ...doctor.doctorProfile!, specialty: "Hepatologia" },
+  };
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={legacy}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={onSubmit}
+    />,
+  );
+
+  const specialty = screen.getByLabelText("Especialidade");
+  expect(specialty).toHaveValue("Hepatologia");
+  expect(within(specialty).getByRole("option", { name: "Sem especialidade" })).toBeInTheDocument();
+  expect(within(specialty).getAllByRole("option")).toHaveLength(57);
+
+  await user.selectOptions(specialty, "Gastroenterologia");
+  await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
+
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+  expect(onSubmit.mock.calls[0][0].doctorProfile).toMatchObject({
+    specialty: "Gastroenterologia",
+  });
+});

@@ -147,6 +147,33 @@ test("a conta segue o formulário da aba Vínculo: título, seções em cartão 
   expect(screen.getByRole("button", { name: "Salvar conta" })).toBeVisible();
 });
 
+test("a especialidade é uma lista do CFM e a gravada fora dela não se perde ao salvar", async () => {
+  const user = userEvent.setup();
+  profile = { ...profile, specialty: "Hepatologia" };
+  requestMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === "/users/me" && init?.method === "PUT") {
+      return { ...profile, ...JSON.parse(String(init.body)) };
+    }
+    if (path === "/users/me") return profile;
+    throw new Error(`Rota inesperada: ${path}`);
+  });
+  render(<Harness><ProfileSettingsPage /></Harness>);
+
+  const specialty = await screen.findByLabelText("Especialidade");
+  await waitFor(() => expect(specialty).toHaveValue("Hepatologia"));
+  expect(within(specialty).getByRole("option", { name: "Cardiologia" })).toBeInTheDocument();
+
+  await user.type(screen.getByLabelText("Nome"), " Silva");
+  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
+  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+
+  const save = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({
+    name: "Dra. Marina Lopes Silva",
+    specialty: "Hepatologia",
+  });
+});
+
 test("o cabeçalho é o mesmo nas três abas e a aba atual acompanha o endereço", async () => {
   window.history.replaceState({}, "", "/app/configuracoes/perfil/convenios");
   render(<Harness><ProfilePlansPage /></Harness>);
