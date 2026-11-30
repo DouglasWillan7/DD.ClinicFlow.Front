@@ -59,6 +59,7 @@ const members: ClinicMember[] = [
       professionalRegistrationRegion: "SP",
       professionalRegistrationCountryCode: "BR",
       specialty: "Clínica médica",
+      rqe: null,
       practiceAreas: null,
       bio: null,
       defaultAppointmentDurationMinutes: 30,

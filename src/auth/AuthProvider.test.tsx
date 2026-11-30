@@ -137,6 +137,7 @@ function Controls() {
             professionalRegistrationRegion: "SP",
             professionalRegistrationCountryCode: "BR",
             specialty: "Gastroenterologia",
+            rqe: null,
             defaultAppointmentDurationMinutes: 30,
             termsAccepted: true,
             termsVersion: "clinicflow-terms-v1",

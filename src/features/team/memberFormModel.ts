@@ -4,6 +4,7 @@ import type {
   ClinicRole,
   DoctorMembershipProfile,
 } from "../../api/types";
+import { rqeWithoutSpecialtyMessage } from "../../components/rqe";
 import { practiceAreasMaxLength } from "./practiceAreas";
 
 const phonePattern = /^\+[1-9]\d{7,14}$/;
@@ -22,6 +23,7 @@ export interface ClinicMemberFormValue {
   professionalRegistrationRegion: string;
   professionalRegistrationCountryCode: string;
   specialty: string;
+  rqe: string;
   practiceAreas: string;
   bio: string;
   defaultAppointmentDurationMinutes: string;
@@ -66,6 +68,7 @@ export const emptyClinicMemberForm: ClinicMemberFormValue = {
   professionalRegistrationRegion: "",
   professionalRegistrationCountryCode: "BR",
   specialty: "",
+  rqe: "",
   practiceAreas: "",
   bio: "",
   defaultAppointmentDurationMinutes: "",
@@ -79,6 +82,7 @@ export function hasDoctorData(value: ClinicMemberFormValue) {
     value.professionalRegistrationNumber,
     value.professionalRegistrationRegion,
     value.specialty,
+    value.rqe,
     value.practiceAreas,
     value.bio,
     value.defaultAppointmentDurationMinutes,
@@ -97,6 +101,7 @@ export function clearDoctorData(
     professionalRegistrationRegion: "",
     professionalRegistrationCountryCode: "BR",
     specialty: "",
+    rqe: "",
     practiceAreas: "",
     bio: "",
     defaultAppointmentDurationMinutes: "",
@@ -123,6 +128,7 @@ export function toClinicMemberFormValue(
     professionalRegistrationCountryCode:
       profile?.professionalRegistrationCountryCode ?? "BR",
     specialty: profile?.specialty ?? "",
+    rqe: profile?.rqe ?? "",
     practiceAreas: profile?.practiceAreas ?? "",
     bio: profile?.bio ?? "",
     defaultAppointmentDurationMinutes:
@@ -146,6 +152,7 @@ export function createClinicMemberSchema(mode: "create" | "edit") {
       professionalRegistrationRegion: z.string(),
       professionalRegistrationCountryCode: z.string(),
       specialty: z.string(),
+      rqe: z.string(),
       practiceAreas: z
         .string()
         .max(
@@ -171,6 +178,9 @@ export function createClinicMemberSchema(mode: "create" | "edit") {
         }
       }
       if (value.role === "Doctor") {
+        if (value.rqe.trim() && !value.specialty.trim()) {
+          context.addIssue({ code: "custom", path: ["rqe"], message: rqeWithoutSpecialtyMessage });
+        }
         const duration = Number(value.defaultAppointmentDurationMinutes);
         if (!value.defaultAppointmentDurationMinutes) {
           context.addIssue({
@@ -203,6 +213,7 @@ function doctorProfile(value: ClinicMemberFormValue): DoctorMembershipProfile | 
       value.professionalRegistrationCountryCode,
     ),
     specialty: nullableText(value.specialty),
+    rqe: nullableText(value.rqe),
     practiceAreas: nullableText(value.practiceAreas),
     bio: nullableText(value.bio),
     defaultAppointmentDurationMinutes: Number(

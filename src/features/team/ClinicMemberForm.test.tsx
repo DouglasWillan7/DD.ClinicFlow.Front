@@ -49,6 +49,7 @@ const doctor: ClinicMember = {
     professionalRegistrationRegion: "SP",
     professionalRegistrationCountryCode: "BR",
     specialty: "Gastroenterologia",
+    rqe: "54321",
     practiceAreas: "Endoscopia",
     bio: "Atendimento clínico e cirúrgico.",
     defaultAppointmentDurationMinutes: 30,
@@ -408,6 +409,44 @@ test("especialidade sai da lista do CFM e a gravada fora dela aparece até ser t
   expect(onSubmit.mock.calls[0][0].doctorProfile).toMatchObject({
     specialty: "Gastroenterologia",
   });
+});
+
+test("RQE do médico aceita só números, vai no perfil do vínculo e exige a especialidade", async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={doctor}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={onSubmit}
+    />,
+  );
+
+  const rqe = screen.getByLabelText("RQE");
+  expect(rqe).toHaveValue("54321");
+  await user.clear(rqe);
+  await user.type(rqe, "RQE nº 98.765");
+  expect(rqe).toHaveValue("98765");
+
+  await user.selectOptions(screen.getByLabelText("Especialidade"), "");
+  await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
+  expect(await screen.findByText("Selecione a especialidade a que o RQE se refere.")).toBeVisible();
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  await user.selectOptions(screen.getByLabelText("Especialidade"), "Gastroenterologia");
+  await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+  expect(onSubmit.mock.calls[0][0].doctorProfile).toMatchObject({
+    specialty: "Gastroenterologia",
+    rqe: "98765",
+  });
+
+  await user.clear(rqe);
+  await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+  expect(onSubmit.mock.calls[1][0].doctorProfile).toMatchObject({ rqe: null });
 });
 
 test("áreas de atuação saem da lista do CFM e o texto livre antigo continua até ser removido", async () => {

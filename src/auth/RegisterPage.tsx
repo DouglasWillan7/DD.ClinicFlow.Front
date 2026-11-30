@@ -12,6 +12,7 @@ import {
   recoveryIdentitySchema,
 } from "./documentIdentity";
 import { medicalSpecialties } from "../components/medicalSpecialties";
+import { normalizeRqe, rqeWithoutSpecialtyMessage } from "../components/rqe";
 import { validPassword } from "./passwordPolicy";
 import { Button } from "../components/Button";
 import { InlineError } from "../components/Feedback";
@@ -42,6 +43,7 @@ interface RegisterValues {
   professionalRegistrationRegion: string;
   professionalRegistrationCountryCode: string;
   specialty: string;
+  rqe: string;
   defaultAppointmentDurationMinutes: string;
   clinicName: string;
   clinicRegistrationCountryCode: string;
@@ -64,6 +66,7 @@ const initialValues: RegisterValues = {
   professionalRegistrationRegion: "",
   professionalRegistrationCountryCode: "BR",
   specialty: "",
+  rqe: "",
   defaultAppointmentDurationMinutes: "30",
   clinicName: "",
   clinicRegistrationCountryCode: "BR",
@@ -170,6 +173,10 @@ export function RegisterPage() {
         setError("Informe a autoridade, o número e o país do registro profissional.");
         return;
       }
+      if (values.rqe && !values.specialty) {
+        setError(rqeWithoutSpecialtyMessage);
+        return;
+      }
       if (!Number.isInteger(duration) || duration < 5 || duration > 480) {
         setError("A duração padrão deve ficar entre 5 e 480 minutos.");
         return;
@@ -206,6 +213,7 @@ export function RegisterPage() {
       professionalRegistrationRegion: values.professionalRegistrationRegion.trim() || null,
       professionalRegistrationCountryCode: values.professionalRegistrationCountryCode,
       specialty: values.specialty || null,
+      rqe: values.rqe || null,
       defaultAppointmentDurationMinutes: Number(values.defaultAppointmentDurationMinutes),
       termsAccepted,
       termsVersion,
@@ -386,18 +394,33 @@ export function RegisterPage() {
                 />
               </Field>
             </div>
-            <Field label="Especialidade">
-              <select
-                value={values.specialty}
-                onChange={update("specialty")}
-                className={values.specialty ? undefined : styles.placeholderSelect}
-              >
-                <option value="">Selecione, se aplicável</option>
-                {medicalSpecialties.map((specialty) => (
-                  <option key={specialty} value={specialty}>{specialty}</option>
-                ))}
-              </select>
-            </Field>
+            <div className={styles.splitFields}>
+              <Field label="Especialidade">
+                <select
+                  value={values.specialty}
+                  onChange={update("specialty")}
+                  className={values.specialty ? undefined : styles.placeholderSelect}
+                >
+                  <option value="">Selecione, se aplicável</option>
+                  {medicalSpecialties.map((specialty) => (
+                    <option key={specialty} value={specialty}>{specialty}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="RQE, se tiver">
+                <input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="54321"
+                  value={values.rqe}
+                  onChange={(event) => {
+                    const rqe = normalizeRqe(event.target.value);
+                    setValues((current) => ({ ...current, rqe }));
+                    setError("");
+                  }}
+                />
+              </Field>
+            </div>
             <Field label="Duração padrão da consulta (minutos)">
               <input
                 type="number"
