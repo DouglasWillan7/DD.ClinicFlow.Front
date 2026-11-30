@@ -1,0 +1,112 @@
+/* Menu do botão direito no calendário: mesma superfície do menu "Nova consulta". */
+.container {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  display: flex;
+  width: max-content;
+  min-width: 240px;
+  max-width: min(300px, calc(100vw - 16px));
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+}
+
+.title {
+  margin: 0;
+  padding: 6px 10px 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.item {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition:
+    color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.item svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--color-text-body);
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible {
+  color: var(--color-primary);
+  background: var(--color-primary-subtle);
+  outline: none;
+}
+
+.item:hover:not(:disabled) svg,
+.item:focus-visible svg {
+  color: var(--color-primary);
+}
+
+.item:disabled {
+  cursor: progress;
+  opacity: 0.58;
+}
+
+.copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.copy small {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copy .warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-warning-text);
+}
+
+.separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--color-border-hairline);
+}
+
+.error {
+  margin: 4px 10px 2px;
+  color: var(--color-danger-text);
+  font-size: 13px;
+}

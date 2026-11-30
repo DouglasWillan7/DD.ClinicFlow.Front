@@ -65,7 +65,8 @@ test("aplica disponibilidade compartilhada sem perder contagem de consultas", ()
     screen.getByRole("button", {
       name: "11 de agosto de 2026, bloqueado, sem consultas",
     }),
-  ).toBeDisabled();
+    // Na Agenda o dia bloqueado abre, para ver quem ficou marcado e liberar o bloqueio.
+  ).toBeEnabled();
   expect(
     screen.getByRole("button", {
       name: "12 de agosto de 2026, sem horários, 1 consulta",

@@ -11,6 +11,7 @@ import {
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { MouseEvent, ReactNode } from "react";
 import type { AvailabilityDay } from "../../api/types";
 import { formatDateOnlyLong } from "./appointmentLabels";
 import {
@@ -37,6 +38,18 @@ export interface MonthCalendarProps {
   pastDatesSelectable?: boolean;
   /** Destaca o dia escolhido mesmo indisponível (Agenda: é o dia aberto na tela). */
   keepSelection?: boolean;
+  /**
+   * Botão direito (ou tecla de menu) num dia do mês, inclusive indisponível. Quem trata
+   * decide se abre o próprio menu e chama `preventDefault`; senão vale o menu do navegador.
+   */
+  onDayContextMenu?(date: string, event: MouseEvent<HTMLElement>): void;
+  /**
+   * Agenda: dia bloqueado abre e ganha marca própria (inteiro ou parcial), com legenda. No
+   * agendamento ele segue só indisponível.
+   */
+  showBlocks?: boolean;
+  /** Conteúdo ao pé do cartão, depois da legenda (próximas ausências, na Agenda). */
+  footer?: ReactNode;
   /**
    * Largura mínima de cada coluna. O padrão é o alvo de toque (44px); o
    * agendamento usa 48px para os dias não encostarem na coluna larga.
@@ -81,6 +94,9 @@ export function MonthCalendar({
   pastDatesSelectable = false,
   keepSelection = false,
   columnMinWidth = 44,
+  onDayContextMenu,
+  showBlocks = false,
+  footer,
   onMonthChange,
   onDateChange,
 }: MonthCalendarProps) {
@@ -173,18 +189,26 @@ export function MonthCalendar({
                 }
 
                 const count = countByDate?.get(key) ?? 0;
-                const { available, selected, withoutSlots, status } =
-                  getCalendarAvailabilityState({
+                const {
+                  available,
+                  selected,
+                  withoutSlots,
+                  status,
+                  blocked,
+                  partiallyBlocked,
+                } = getCalendarAvailabilityState({
                     date: key,
                     availability: availabilityByDate.get(key),
                     clinicToday,
                     selectedDate,
                     pastDatesSelectable: pastDatesSelectable && count > 0,
                     keepSelection,
+                    blockedSelectable: showBlocks,
                   });
                 const accessibleName = [
                   formatDateOnlyLong(key),
                   status,
+                  showBlocks && partiallyBlocked ? "bloqueio parcial" : null,
                   countByDate ? appointmentCountSummary(count) : null,
                   selected ? "selecionado" : null,
                 ]
@@ -192,12 +216,22 @@ export function MonthCalendar({
                   .join(", ");
 
                 return (
-                  <td key={key} className={styles.calendarCell}>
+                  <td
+                    key={key}
+                    className={styles.calendarCell}
+                    onContextMenu={
+                      onDayContextMenu
+                        ? (event) => onDayContextMenu(key, event)
+                        : undefined
+                    }
+                  >
                     <button
                       type="button"
                       className={clsx(
                         styles.calendarDay,
                         withoutSlots && styles.busyDay,
+                        showBlocks && blocked && styles.blockedDay,
+                        showBlocks && partiallyBlocked && styles.partialDay,
                       )}
                       aria-label={accessibleName}
                       aria-pressed={selected}
@@ -240,6 +274,24 @@ export function MonthCalendar({
           />{" "}
           indisponível
         </span>
+        {showBlocks ? (
+          <>
+            <span>
+              <span
+                className={`${styles.legendDot} ${styles.legendBlocked}`}
+                aria-hidden="true"
+              />{" "}
+              bloqueado
+            </span>
+            <span>
+              <span
+                className={`${styles.legendDot} ${styles.legendPartial}`}
+                aria-hidden="true"
+              />{" "}
+              bloqueio parcial
+            </span>
+          </>
+        ) : null}
         {countByDate ? (
           <span>
             <span className={styles.legendMark} aria-hidden="true" /> dias com
@@ -247,6 +299,7 @@ export function MonthCalendar({
           </span>
         ) : null}
       </p>
+      {footer}
     </section>
   );
 }
