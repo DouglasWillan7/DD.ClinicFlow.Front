@@ -1,19 +1,44 @@
 import { getApiUrl } from "../../api/client";
+import { CallLeakDetector, levelDb } from "./callAudioLeak";
 
 export type CaptureConnectionState = "connecting" | "connected" | "degraded" | "closed";
 export interface MicrophoneCaptureCallbacks {
   onConnectionState?(state: CaptureConnectionState): void;
   onDeviceLost?(): void;
   onError?(error: Error): void;
+  /** Teleconsulta: o compartilhamento da chamada terminou (barra do navegador, aba fechada). */
+  onCallLost?(): void;
+  /** Teleconsulta: o microfone está captando o som da chamada (alto-falante sem fone). */
+  onCallLeak?(): void;
+}
+export interface MicrophoneCaptureOptions {
+  /**
+   * Áudio da videochamada. Com ele a captura é estéreo durante toda a sessão: microfone do médico
+   * no canal 0 e chamada no canal 1, e a API atribui os papéis pelo canal. Se a chamada cair, o
+   * canal 1 segue em silêncio até `attachCall`.
+   */
+  call?: MediaStream | null;
 }
 
 interface BufferedFrame { sequence: number; bytes: ArrayBuffer }
+
+const leakSampleMs = 100;
 
 export class MicrophoneCaptureService {
   private stream: MediaStream | null = null;
   private context: AudioContext | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private worklet: AudioWorkletNode | null = null;
+  private merger: ChannelMergerNode | null = null;
+  private micInput: GainNode | null = null;
+  private micAnalyser: AnalyserNode | null = null;
+  private callStream: MediaStream | null;
+  private callSource: MediaStreamAudioSourceNode | null = null;
+  private callInput: GainNode | null = null;
+  private callAnalyser: AnalyserNode | null = null;
+  private leakTimer: number | null = null;
+  private readonly leak = new CallLeakDetector();
+  private readonly channels: 1 | 2;
   private socket: WebSocket | null = null;
   private sequence = 0;
   private startedAt = 0;
@@ -29,7 +54,11 @@ export class MicrophoneCaptureService {
     private readonly sessionId: string,
     private readonly accessToken: () => string,
     private readonly callbacks: MicrophoneCaptureCallbacks = {},
-  ) {}
+    options: MicrophoneCaptureOptions = {},
+  ) {
+    this.callStream = options.call ?? null;
+    this.channels = this.callStream ? 2 : 1;
+  }
 
   async start() {
     this.stopping = false;
@@ -45,16 +74,84 @@ export class MicrophoneCaptureService {
     this.context = new AudioContext();
     await this.context.audioWorklet.addModule("/transcription-audio-worklet.js");
     this.source = this.context.createMediaStreamSource(this.stream);
-    this.worklet = new AudioWorkletNode(this.context, "clinicflow-pcm16", { processorOptions: { chunkMilliseconds: 100 } });
+    this.worklet = this.channels === 2
+      ? new AudioWorkletNode(this.context, "clinicflow-pcm16", {
+        channelCount: 2, channelCountMode: "explicit", channelInterpretation: "discrete",
+        processorOptions: { chunkMilliseconds: 100, channels: 2 },
+      })
+      : new AudioWorkletNode(this.context, "clinicflow-pcm16", { processorOptions: { chunkMilliseconds: 100 } });
     this.worklet.port.onmessage = (event: MessageEvent<ArrayBuffer>) => this.sendAudio(event.data);
-    this.source.connect(this.worklet);
+    if (this.channels === 2) {
+      this.merger = this.context.createChannelMerger(2);
+      this.micInput = this.monoInput();
+      this.micAnalyser = this.context.createAnalyser();
+      this.source.connect(this.micInput);
+      this.micInput.connect(this.merger, 0, 0);
+      this.micInput.connect(this.micAnalyser);
+      this.merger.connect(this.worklet);
+      if (this.callStream) this.connectCall(this.callStream);
+      this.leakTimer = window.setInterval(() => this.sampleLeak(), leakSampleMs);
+    } else {
+      this.source.connect(this.worklet);
+    }
     this.stream.getAudioTracks().forEach((track) => { track.onended = () => this.callbacks.onDeviceLost?.(); });
     this.startedAt = performance.now();
     await this.connect();
   }
 
+  /** Reconecta a chamada numa captura estéreo, depois de `onCallLost`. */
+  attachCall(stream: MediaStream) {
+    if (this.channels !== 2 || !this.context || !this.merger) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw new Error("Esta gravação não captura o áudio da chamada.");
+    }
+    this.detachCall();
+    this.callStream = stream;
+    this.connectCall(stream);
+  }
+
   async pause() { if (this.context?.state === "running") { await this.context.suspend(); this.pausedAt = performance.now(); } }
   async resume() { if (this.context?.state === "suspended") { this.pausedDuration += performance.now() - this.pausedAt; await this.context.resume(); } }
+
+  private monoInput() {
+    const gain = this.context!.createGain();
+    gain.channelCount = 1;
+    gain.channelCountMode = "explicit";
+    gain.channelInterpretation = "speakers";
+    return gain;
+  }
+
+  private connectCall(stream: MediaStream) {
+    this.callSource = this.context!.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    this.callInput = this.monoInput();
+    this.callAnalyser = this.context!.createAnalyser();
+    this.callSource.connect(this.callInput);
+    this.callInput.connect(this.merger!, 0, 1);
+    this.callInput.connect(this.callAnalyser);
+    const onEnded = () => {
+      if (this.stopping || this.callStream !== stream) return;
+      this.detachCall();
+      this.callbacks.onCallLost?.();
+    };
+    // O vídeo e o áudio terminam juntos quando o médico para o compartilhamento.
+    stream.getTracks().forEach((track) => track.addEventListener("ended", onEnded));
+  }
+
+  private detachCall() {
+    this.callSource?.disconnect();
+    this.callInput?.disconnect();
+    this.callStream?.getTracks().forEach((track) => track.stop());
+    this.callSource = null; this.callInput = null; this.callAnalyser = null; this.callStream = null;
+  }
+
+  private readonly micSamples = new Float32Array(2048);
+  private readonly callSamples = new Float32Array(2048);
+  private sampleLeak() {
+    if (!this.micAnalyser || !this.callAnalyser || this.context?.state !== "running") return;
+    this.micAnalyser.getFloatTimeDomainData(this.micSamples);
+    this.callAnalyser.getFloatTimeDomainData(this.callSamples);
+    if (this.leak.push(levelDb(this.micSamples), levelDb(this.callSamples))) this.callbacks.onCallLeak?.();
+  }
 
   private async connect() {
     this.callbacks.onConnectionState?.("connecting");
@@ -66,7 +163,7 @@ export class MicrophoneCaptureService {
     this.socket = socket;
     await new Promise<void>((resolve, reject) => {
       socket.onopen = () => {
-        socket.send(JSON.stringify({ type: "audio.config", encoding: "linear16", sampleRate: this.context!.sampleRate, channels: 1 }));
+        socket.send(JSON.stringify({ type: "audio.config", encoding: "linear16", sampleRate: this.context!.sampleRate, channels: this.channels }));
         for (const frame of this.unacknowledged) socket.send(frame.bytes);
         this.callbacks.onConnectionState?.("connected"); resolve();
       };
@@ -117,12 +214,15 @@ export class MicrophoneCaptureService {
   async stop() {
     this.stopping = true;
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = null;
+    if (this.leakTimer !== null) window.clearInterval(this.leakTimer);
+    this.reconnectTimer = null; this.leakTimer = null;
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.close(1000, "capture finished");
-    this.worklet?.disconnect(); this.source?.disconnect();
+    this.detachCall();
+    this.worklet?.disconnect(); this.source?.disconnect(); this.micInput?.disconnect(); this.merger?.disconnect();
     this.stream?.getTracks().forEach((track) => track.stop());
     if (this.context && this.context.state !== "closed") await this.context.close();
     this.socket = null; this.worklet = null; this.source = null; this.stream = null; this.context = null;
+    this.micInput = null; this.micAnalyser = null; this.merger = null;
     this.callbacks.onConnectionState?.("closed");
   }
 }

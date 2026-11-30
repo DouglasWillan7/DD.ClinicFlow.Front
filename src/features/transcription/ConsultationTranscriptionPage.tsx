@@ -4,12 +4,14 @@ import {
   AlertCircle,
   Check,
   Circle,
+  Headphones,
   Mic,
   Pause,
   PenLine,
   Play,
   Sparkles,
   Stethoscope,
+  Video,
 } from "lucide-react";
 import { createRef, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -41,6 +43,7 @@ import {
 import { formatDateTimeInZone, useClinicTimeZone } from "../clinic/clinicTimeZone";
 import { ConsultationNotesPanel } from "../patients/consultations/ConsultationNotesPanel";
 import { consultationKeys, consultationsPath } from "../patients/consultations/consultationQueries";
+import { type CallSurface, callSurfaceLabels, pickCallAudio } from "./callAudioCapture";
 import { ImportantPointsPanel } from "./ImportantPointsPanel";
 import {
   type ConsultationImportantPoint,
@@ -93,6 +96,32 @@ interface VoiceSummary {
   segmentCount: number;
 }
 
+/** Teleconsulta: o que aconteceu com a captura da videochamada e pede uma ação do médico. */
+type CallNotice =
+  | { kind: "cancelled" }
+  | { kind: "unsupported" }
+  | { kind: "noAudio"; surface: CallSurface | null }
+  | { kind: "lost"; retry?: { surface: CallSurface | null } }
+  | { kind: "leak" };
+
+function noAudioCopy(surface: CallSurface | null) {
+  if (surface === "browser") return "A aba foi compartilhada sem som. Escolha de novo e deixe ligado o compartilhamento de áudio da guia.";
+  if (surface === "window") return "A janela foi compartilhada sem som: este navegador não capta o áudio de janelas. Escolha a aba da chamada ou a tela inteira com o áudio do sistema.";
+  return "A tela foi compartilhada sem som. Escolha de novo e ligue o áudio do sistema no seletor.";
+}
+
+function callNoticeCopy(notice: CallNotice) {
+  switch (notice.kind) {
+    case "cancelled": return "Nenhuma chamada foi escolhida. Para gravar a teleconsulta, escolha a aba ou a janela da videochamada.";
+    case "unsupported": return "Este navegador não capta o áudio da videochamada. Use o Chrome ou o Edge no computador, ou grave só o microfone.";
+    case "noAudio": return noAudioCopy(notice.surface);
+    case "lost": return notice.retry
+      ? `${noAudioCopy(notice.retry.surface)} Seu microfone continua gravando.`
+      : "A chamada deixou de ser capturada. Seu microfone continua gravando.";
+    case "leak": return "Seu microfone está captando o som da chamada. Com fone de ouvido, a transcrição separa melhor quem falou.";
+  }
+}
+
 /**
  * Tela do atendimento: o registro (transcrição por IA, relato manual ou os dois), as notas do
  * médico, os pontos importantes e os dados da consulta. Chega-se a ela pela aba Atendimentos do
@@ -140,6 +169,9 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
   const [partial, setPartial] = useState<TranscriptionEvent | null>(null);
   const [connection, setConnection] = useState<CaptureConnectionState>("closed");
   const [error, setError] = useState<string | null>(null);
+  const [callNotice, setCallNotice] = useState<CallNotice | null>(null);
+  // Superfície da chamada capturada agora (null quando o navegador não diz qual); undefined sem chamada.
+  const [callSurface, setCallSurface] = useState<CallSurface | null | undefined>(undefined);
   const [correctingSpeaker, setCorrectingSpeaker] = useState<string | null>(null);
   const [now, setNow] = useState(currentTime);
   const [tab, setTab] = useState<RecordTab | null>(null);
@@ -304,20 +336,58 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
       setStarting(false);
     }
   }
-  async function startRecording() {
+  /**
+   * Na teleconsulta a gravação leva o áudio da videochamada junto do microfone, em canais
+   * separados, e a API já sabe quem é o médico e quem é o paciente. `withCall` falso é a saída
+   * do médico que não quer ou não consegue capturar a chamada: grava só o microfone, como presencial.
+   */
+  async function startRecording(withCall = appointment.data?.type === "Teleconsultation") {
     setError(null);
+    setCallNotice(null);
+    if (!appointment.data || !isAppointmentInProgress(appointment.data.status)) return;
+    let call: MediaStream | null = null;
+    if (withCall) {
+      // O seletor de compartilhamento só abre logo depois do clique: nada pode ser aguardado antes.
+      const picked = await pickCallAudio();
+      if (!picked.ok) {
+        setCallNotice(picked.reason === "noAudio" ? { kind: "noAudio", surface: picked.surface } : { kind: picked.reason });
+        return;
+      }
+      call = picked.stream;
+      setCallSurface(picked.surface);
+    }
     try {
-      if (!appointment.data || !isAppointmentInProgress(appointment.data.status)) return;
       const active = await request<TranscriptionSession>(`/consultations/${appointmentId}/transcription/start`, { method: "POST" });
       setSession(active);
       const capture = new MicrophoneCaptureService(active.id, () => auth!.tokens.accessToken, {
         onConnectionState: setConnection,
         onDeviceLost: () => setError("O microfone foi desconectado. Pause a gravação e escolha outro dispositivo."),
         onError: (value) => setError(value.message),
-      });
+        onCallLost: () => { setCallSurface(undefined); setCallNotice({ kind: "lost" }); },
+        onCallLeak: () => setCallNotice((value) => value ?? { kind: "leak" }),
+      }, { call });
       captureRef.current = capture; await capture.start();
       setSession((value) => value ? { ...value, status: "Recording" } : value);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível iniciar a gravação."); await captureRef.current?.stop(); captureRef.current = null; }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível iniciar a gravação.");
+      setCallSurface(undefined);
+      await captureRef.current?.stop(); captureRef.current = null;
+      call?.getTracks().forEach((track) => track.stop());
+    }
+  }
+  async function reconnectCall() {
+    const picked = await pickCallAudio();
+    if (!picked.ok) {
+      if (picked.reason === "noAudio") setCallNotice({ kind: "lost", retry: { surface: picked.surface } });
+      return;
+    }
+    try {
+      captureRef.current?.attachCall(picked.stream);
+      setCallSurface(picked.surface);
+      setCallNotice(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível reconectar a chamada.");
+    }
   }
   async function pause() { if (!session) return; await captureRef.current?.pause(); await request(`/transcription-sessions/${session.id}/pause`, { method: "POST" }); setSession({ ...session, status: "Paused" }); }
   async function resume() { if (!session) return; await request(`/transcription-sessions/${session.id}/resume`, { method: "POST" }); await captureRef.current?.resume(); setSession({ ...session, status: "Recording" }); }
@@ -422,6 +492,10 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
   const voiceNumberByKey = new Map(voices.map((voice, index) => [voice.key, index + 1]));
   const unknownSegmentCount = segments.filter((item) => item.speakerRole === "Unknown").length;
   const canRecord = inProgress && canWriteClinicalRecord && aiAvailable;
+  const teleconsultation = current.type === "Teleconsultation";
+  // Na teleconsulta gravada com a chamada, o canal já diz quem falou: não há voz a identificar.
+  const showVoiceStrip = voices.length > 0 &&
+    !(teleconsultation && voices.every((voice) => voice.role !== "Unknown"));
   const canEditManual = inProgress && (record.data?.capabilities.canEditRecord ?? false);
   const draftPointCount = (points.data?.points ?? []).filter((point) => point.status === "Draft").length;
 
@@ -537,9 +611,48 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
               </div>
             ) : null}
           </div> : null}
+          {canRecord && teleconsultation && !session && !callNotice ? (
+            <p className={styles.callHint}>
+              Ao gravar, escolha a aba ou a janela da videochamada. O áudio dela entra como a fala de {current.patientName}.
+            </p>
+          ) : null}
+          {status === "Recording" && callSurface !== undefined ? (
+            <p className={styles.callLink}>
+              <Video aria-hidden="true" />
+              Videochamada conectada{callSurface ? ` · ${callSurfaceLabels[callSurface]}` : ""}
+            </p>
+          ) : null}
+          {callNotice ? (
+            <div
+              className={styles.callNotice}
+              data-tone={callNotice.kind === "leak" ? "warning" : callNotice.kind === "lost" ? "danger" : "info"}
+              role={callNotice.kind === "leak" ? "status" : "alert"}
+            >
+              {callNotice.kind === "leak" ? <Headphones aria-hidden="true" /> : <Video aria-hidden="true" />}
+              <div>
+                <p>{callNoticeCopy(callNotice)}</p>
+                <div className={styles.callNoticeActions}>
+                  {callNotice.kind === "cancelled" || callNotice.kind === "noAudio" ? (
+                    <Button type="button" onClick={() => void startRecording(true)}>Escolher a chamada</Button>
+                  ) : null}
+                  {callNotice.kind === "cancelled" || callNotice.kind === "noAudio" || callNotice.kind === "unsupported" ? (
+                    <Button type="button" variant="secondary" onClick={() => void startRecording(false)}>
+                      <Mic size={17} aria-hidden="true" /> Gravar só o microfone
+                    </Button>
+                  ) : null}
+                  {callNotice.kind === "lost" ? (
+                    <Button type="button" onClick={() => void reconnectCall()}>Reconectar chamada</Button>
+                  ) : null}
+                  {callNotice.kind === "leak" ? (
+                    <Button type="button" variant="secondary" onClick={() => setCallNotice(null)}>Entendi</Button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : null}
           {status === "Paused" ? <p className={styles.pauseNotice}><Pause aria-hidden="true" />Gravação pausada: o áudio da consulta não está sendo capturado.</p> : null}
           {error ? <p className={styles.error} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}
-          {voices.length > 0 ? (
+          {showVoiceStrip ? (
             <section className={styles.voiceStrip} aria-labelledby="voices-title">
               <div className={styles.voiceHeading}>
                 <h2 id="voices-title">Identificação das vozes</h2>

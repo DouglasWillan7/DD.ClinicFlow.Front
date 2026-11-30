@@ -263,6 +263,73 @@
   margin-top: 1px;
 }
 
+/* Teleconsulta: o que fazer com a chamada (escolher de novo, reconectar, usar fone). */
+.callNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-3) 28px 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.callNotice[data-tone="info"] {
+  color: var(--color-ink);
+  border-color: var(--color-border-control);
+  background: var(--color-primary-subtle);
+}
+
+.callNotice[data-tone="warning"] {
+  color: var(--color-warning-text);
+  border-color: color-mix(in srgb, var(--color-warning) 28%, transparent);
+  background: var(--color-warning-tint);
+}
+
+.callNotice[data-tone="danger"] {
+  color: var(--color-danger-text);
+  border-color: color-mix(in srgb, var(--color-danger) 24%, transparent);
+  background: var(--color-danger-tint);
+}
+
+.callNotice > svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  margin-top: 1px;
+}
+
+.callNotice p {
+  margin: 0;
+}
+
+.callNoticeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.callHint,
+.callLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 28px 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.callLink svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--color-success-text);
+}
+
 .transcript {
   height: clamp(440px, calc(100vh - 350px), 620px);
   min-height: 0;
@@ -967,7 +1034,10 @@
   }
 
   .pauseNotice,
-  .error {
+  .error,
+  .callNotice,
+  .callHint,
+  .callLink {
     margin-inline: var(--space-4);
   }
 

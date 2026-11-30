@@ -4,7 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ConsultationTranscriptionPage } from "./ConsultationTranscriptionPage";
 
-const { authState, requestMock, hubMock } = vi.hoisted(() => ({
+interface CaptureDouble {
+  callbacks: { onCallLost?: () => void; onCallLeak?: () => void };
+  options: { call?: unknown };
+  attachCall: ReturnType<typeof vi.fn>;
+}
+
+const { authState, requestMock, hubMock, captures, pickCallAudioMock } = vi.hoisted(() => ({
+  captures: [] as CaptureDouble[],
+  pickCallAudioMock: vi.fn(),
   authState: {
     session: {
       name: "Dra. Ana Martins",
@@ -40,7 +48,20 @@ vi.mock("./MicrophoneCaptureService", () => ({
     pause = vi.fn(() => Promise.resolve());
     resume = vi.fn(() => Promise.resolve());
     stop = vi.fn(() => Promise.resolve());
+    attachCall = vi.fn();
+    callbacks: CaptureDouble["callbacks"];
+    options: CaptureDouble["options"];
+    constructor(_sessionId: string, _token: () => string, callbacks = {}, options = {}) {
+      this.callbacks = callbacks;
+      this.options = options;
+      captures.push(this);
+    }
   },
+}));
+
+vi.mock("./callAudioCapture", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./callAudioCapture")>(),
+  pickCallAudio: pickCallAudioMock,
 }));
 
 vi.mock("../../auth/AuthProvider", () => ({
@@ -163,6 +184,8 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/app/consultas/" + appointmentId);
   requestMock.mockReset();
   hubMock.on.mockClear(); hubMock.start.mockClear(); hubMock.invoke.mockClear(); hubMock.stop.mockClear();
+  captures.length = 0;
+  pickCallAudioMock.mockReset();
   requestMock.mockImplementation(withRecordRoutes((path: string) => {
     if (path === `/appointments/${appointmentId}`) return Promise.resolve({
       id: appointmentId, patientId: "33333333-3333-4333-8333-333333333333", patientName: "Marina Oliveira",
@@ -324,6 +347,9 @@ test("Iniciar atendimento só abre o atendimento; a gravação começa em Gravar
     ),
   );
   expect(await screen.findByRole("button", { name: "Pausar" })).toBeVisible();
+  // Presencial: só o microfone, sem o seletor de compartilhamento.
+  expect(pickCallAudioMock).not.toHaveBeenCalled();
+  expect(captures[0].options.call).toBeNull();
 });
 
 test("não inicia a transcrição quando o lifecycle detecta perda de acesso", async () => {
@@ -695,4 +721,129 @@ test("avisa ao finalizar quando nada foi gravado nem escrito", async () => {
   expect(within(dialog).getByText(/O registro está vazio/)).toBeVisible();
   await user.click(within(dialog).getByRole("button", { name: "Voltar ao atendimento" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+function fakeCallStream() {
+  const track = { stop: vi.fn() };
+  return { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream;
+}
+
+function mockTeleconsultation() {
+  mockInProgress((path, init) => {
+    if (path === `/appointments/${appointmentId}`) {
+      return Promise.resolve({ ...inProgressAppointment(), type: "Teleconsultation" });
+    }
+    if (path === `/consultations/${appointmentId}/transcription/start` && init?.method === "POST") {
+      return Promise.resolve({
+        id: sessionId, appointmentId, startedAtUtc: "2026-08-12T12:05:00Z", endedAtUtc: null,
+        status: "Recording", lastAudioSequence: 0, isDegraded: false,
+      });
+    }
+    return undefined;
+  });
+}
+
+const transcriptionStart = [`/consultations/${appointmentId}/transcription/start`, { method: "POST" }] as const;
+
+test("na teleconsulta, Gravar pede a chamada antes de abrir a sessão e grava o microfone e a chamada", async () => {
+  mockTeleconsultation();
+  const call = fakeCallStream();
+  pickCallAudioMock.mockResolvedValue({ ok: true, stream: call, surface: "browser" });
+  const user = userEvent.setup();
+  renderPage();
+
+  expect(await screen.findByText(/escolha a aba ou a janela da videochamada/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Gravar" }));
+
+  await waitFor(() => expect(captures).toHaveLength(1));
+  expect(captures[0].options.call).toBe(call);
+  // O seletor só abre logo depois do clique: ele vem antes de qualquer chamada à API.
+  const startIndex = requestMock.mock.calls.findIndex(([path]) => path === transcriptionStart[0]);
+  expect(startIndex).toBeGreaterThanOrEqual(0);
+  expect(pickCallAudioMock.mock.invocationCallOrder[0]).toBeLessThan(requestMock.mock.invocationCallOrder[startIndex]);
+  expect(await screen.findByText("Videochamada conectada · aba")).toBeVisible();
+});
+
+test("na teleconsulta, sem chamada escolhida a gravação não começa e dá para gravar só o microfone", async () => {
+  mockTeleconsultation();
+  pickCallAudioMock.mockResolvedValue({ ok: false, reason: "cancelled" });
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.click(await screen.findByRole("button", { name: "Gravar" }));
+
+  expect(await screen.findByText(/Nenhuma chamada foi escolhida/)).toBeVisible();
+  expect(requestMock).not.toHaveBeenCalledWith(...transcriptionStart);
+  expect(captures).toHaveLength(0);
+
+  await user.click(screen.getByRole("button", { name: "Gravar só o microfone" }));
+
+  await waitFor(() => expect(captures).toHaveLength(1));
+  expect(captures[0].options.call).toBeNull();
+  expect(pickCallAudioMock).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/Nenhuma chamada foi escolhida/)).not.toBeInTheDocument();
+});
+
+test("na teleconsulta, aba compartilhada sem som explica o que ligar e deixa escolher de novo", async () => {
+  mockTeleconsultation();
+  const call = fakeCallStream();
+  pickCallAudioMock
+    .mockResolvedValueOnce({ ok: false, reason: "noAudio", surface: "browser" })
+    .mockResolvedValueOnce({ ok: true, stream: call, surface: "browser" });
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.click(await screen.findByRole("button", { name: "Gravar" }));
+  expect(await screen.findByText(/A aba foi compartilhada sem som/)).toBeVisible();
+  expect(requestMock).not.toHaveBeenCalledWith(...transcriptionStart);
+
+  await user.click(screen.getByRole("button", { name: "Escolher a chamada" }));
+
+  await waitFor(() => expect(captures).toHaveLength(1));
+  expect(captures[0].options.call).toBe(call);
+});
+
+test("na teleconsulta, a chamada perdida pode ser reconectada e o vazamento pede fone uma vez", async () => {
+  mockTeleconsultation();
+  const first = fakeCallStream();
+  const second = fakeCallStream();
+  pickCallAudioMock
+    .mockResolvedValueOnce({ ok: true, stream: first, surface: "browser" })
+    .mockResolvedValueOnce({ ok: true, stream: second, surface: "window" });
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole("button", { name: "Gravar" }));
+  await waitFor(() => expect(captures).toHaveLength(1));
+
+  act(() => captures[0].callbacks.onCallLost?.());
+
+  expect(await screen.findByText(/A chamada deixou de ser capturada. Seu microfone continua gravando./)).toBeVisible();
+  expect(screen.queryByText(/Videochamada conectada/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Reconectar chamada" }));
+
+  await waitFor(() => expect(captures[0].attachCall).toHaveBeenCalledWith(second));
+  expect(await screen.findByText("Videochamada conectada · janela")).toBeVisible();
+  expect(screen.queryByText(/deixou de ser capturada/)).not.toBeInTheDocument();
+
+  act(() => captures[0].callbacks.onCallLeak?.());
+  expect(await screen.findByText(/Seu microfone está captando o som da chamada/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Entendi" }));
+  expect(screen.queryByText(/captando o som da chamada/)).not.toBeInTheDocument();
+});
+
+test("na teleconsulta gravada com a chamada, as falas já têm papel e não há vozes a identificar", async () => {
+  mockTeleconsultation();
+  transcriptPayload = {
+    session: { id: sessionId, appointmentId, startedAtUtc: "2026-08-12T12:05:00Z", endedAtUtc: "2026-08-12T12:20:00Z",
+      status: "Completed", lastAudioSequence: 50, isDegraded: false },
+    segments: [
+      { id: "doctor", sequence: 1, providerStreamNumber: 1, providerSpeakerTag: 0, speakerRole: "Doctor", startTimeMs: 0, endTimeMs: 1_000, text: "Desde quando dói?" },
+      { id: "patient", sequence: 2, providerStreamNumber: 1, providerSpeakerTag: 1, speakerRole: "Patient", startTimeMs: 1_500, endTimeMs: 2_500, text: "Faz três dias." },
+    ],
+  };
+  renderPage();
+
+  expect(await screen.findByText("Faz três dias.")).toBeVisible();
+  expect(screen.getByText("Desde quando dói?")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Identificação das vozes" })).not.toBeInTheDocument();
 });
