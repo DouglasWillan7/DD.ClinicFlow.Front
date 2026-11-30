@@ -49,6 +49,7 @@ import {
   type ClinicMemberPayload,
 } from "./memberFormModel";
 import styles from "./ClinicMemberForm.module.css";
+import { PracticeAreasField } from "./PracticeAreasField";
 
 /**
  * Convênios oferecidos no cadastro de um médico, que parte do padrão da clínica. Sem esta
@@ -397,7 +398,18 @@ export function ClinicMemberForm({
               savedValue={member?.doctorProfile?.specialty}
               {...register("specialty")}
             />
-            <Field className={formStyles.wide} label="Áreas de atuação" {...register("practiceAreas")} />
+            <Controller
+              control={control}
+              name="practiceAreas"
+              render={({ field }) => (
+                <PracticeAreasField
+                  className={formStyles.wide}
+                  value={field.value}
+                  error={errors.practiceAreas?.message}
+                  onChange={field.onChange}
+                />
+              )}
+            />
             <TextAreaField
               className={formStyles.wide}
               label="Biografia profissional"

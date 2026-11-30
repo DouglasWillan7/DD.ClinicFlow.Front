@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import type { ClinicMember } from "../../api/types";
 import { ClinicMemberForm, type MemberPlansSource } from "./ClinicMemberForm";
+import { medicalPracticeAreas } from "./practiceAreas";
 
 const planCatalog = [
   { id: "plan-unimed", name: "Unimed" },
@@ -407,4 +408,75 @@ test("especialidade sai da lista do CFM e a gravada fora dela aparece até ser t
   expect(onSubmit.mock.calls[0][0].doctorProfile).toMatchObject({
     specialty: "Gastroenterologia",
   });
+});
+
+test("áreas de atuação saem da lista do CFM e o texto livre antigo continua até ser removido", async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={doctor}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={onSubmit}
+    />,
+  );
+
+  const chosen = screen.getByRole("list", { name: "Áreas de atuação escolhidas" });
+  expect(within(chosen).getByText("Endoscopia")).toBeVisible();
+  const picker = screen.getByLabelText("Áreas de atuação");
+  expect(within(picker).getAllByRole("option")).toHaveLength(65);
+  expect(screen.getByRole("button", { name: "Adicionar" })).toBeDisabled();
+
+  await user.selectOptions(picker, "Hepatologia");
+  await user.click(screen.getByRole("button", { name: "Adicionar" }));
+  expect(within(chosen).getByText("Hepatologia")).toBeVisible();
+  expect(within(picker).queryByRole("option", { name: "Hepatologia" })).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Hepatologia adicionada.");
+
+  await user.click(screen.getByRole("button", { name: "Remover Endoscopia" }));
+  expect(picker).toHaveFocus();
+
+  // Escolhida e não adicionada: sair do select já adiciona, para não se perder ao salvar.
+  await user.selectOptions(picker, "Medicina do sono");
+  await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
+
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+  expect(onSubmit.mock.calls[0][0].doctorProfile).toMatchObject({
+    practiceAreas: "Hepatologia, Medicina do sono",
+  });
+});
+
+test("áreas de atuação acima de 500 caracteres pedem para remover alguma", async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  const stored: string[] = [];
+  for (const area of medicalPracticeAreas) {
+    if ([...stored, area].join(", ").length > 480) break;
+    stored.push(area);
+  }
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={{
+        ...doctor,
+        doctorProfile: { ...doctor.doctorProfile!, practiceAreas: stored.join(", ") },
+      }}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={onSubmit}
+    />,
+  );
+
+  const picker = screen.getByLabelText("Áreas de atuação");
+  await user.selectOptions(picker, "Estimulação cardíaca eletrônica implantável");
+  await user.click(screen.getByRole("button", { name: "Adicionar" }));
+  await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
+
+  expect(
+    await screen.findByText("As áreas de atuação passam do limite de 500 caracteres. Remova alguma."),
+  ).toBeVisible();
+  expect(picker).toHaveAttribute("aria-invalid", "true");
+  expect(onSubmit).not.toHaveBeenCalled();
 });
