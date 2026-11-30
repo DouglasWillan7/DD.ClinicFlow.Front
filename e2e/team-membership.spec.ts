@@ -94,7 +94,7 @@ test("gestão de equipe usa membership único com teclado e layout mobile", asyn
   );
 
   await page.goto("/app/equipe");
-  await expect(page.getByRole("heading", { name: "Equipe", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Equipe", exact: true })).toBeVisible();
   await expect(page.getByRole("listitem", { name: "Beatriz Lima" })).toContainText("Enfermagem");
   await expect(page.getByText(/convite por e-mail/i)).toHaveCount(0);
 

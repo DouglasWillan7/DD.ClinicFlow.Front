@@ -98,7 +98,6 @@ const statusCases: Array<
   ["Failed", "Falha na entrega", "Expira em"],
   ["Expired", "Convite expirado", "Expirou em"],
   ["Cancelled", "Convite cancelado", "Validade até"],
-  ["Accepted", "Convite aceito", "Validade até"],
 ];
 
 function invitedDoctor(
@@ -166,18 +165,21 @@ beforeEach(() => {
 test("lista vínculos com um papel, administração, status e confirmação de contatos", async () => {
   render(<Harness><TeamPage /></Harness>);
 
-  expect(await screen.findByRole("heading", { name: "Equipe" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Equipe" })).toBeVisible();
   const ownerRow = screen.getByRole("listitem", { name: /Ana Martins/ });
   expect(within(ownerRow).getByText("Médico")).toBeVisible();
   expect(within(ownerRow).getByText("Administração")).toBeVisible();
   expect(within(ownerRow).getByText("Proprietária")).toBeVisible();
   expect(within(ownerRow).getByText("Ativo")).toBeVisible();
-  expect(within(ownerRow).getByText("E-mail confirmado")).toBeVisible();
 
   const nurseRow = screen.getByRole("listitem", { name: /Beatriz Lima/ });
   expect(within(nurseRow).getByText("Enfermagem")).toBeVisible();
   expect(within(nurseRow).queryByText("Administração")).not.toBeInTheDocument();
-  expect(within(nurseRow).getByText("Telefone confirmado")).toBeVisible();
+  // Contato confirmado não aparece; só a falta de confirmação vira ícone.
+  expect(screen.queryByText(/confirmado/i)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("img", { name: /Aguardando confirmação/ }),
+  ).not.toBeInTheDocument();
   expect(requestMock).toHaveBeenCalledWith("/clinics/clinic-1/members");
 });
 
@@ -232,28 +234,55 @@ test("mostra o erro seguro da API sem descartar o formulário", async () => {
   expect(screen.getByRole("heading", { name: "Editar vínculo" })).toBeVisible();
 });
 
+async function openHelenaProfile(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(
+    await screen.findByRole("button", {
+      name: "Editar vínculo de Dra. Helena Martins",
+    }),
+  );
+}
+
 test.each(statusCases)(
-  "mostra o estado seguro %s com destino mascarado e validade",
+  "mostra no perfil o estado seguro %s com destino mascarado e validade",
   async (status, label, timingLabel) => {
-    const member = invitedDoctor(status, {
-      status: status === "Accepted" ? "Active" : "Pending",
-    });
-    requestMock = vi.fn(async () => [member]);
+    const user = userEvent.setup();
+    requestMock = vi.fn(async () => [invitedDoctor(status)]);
 
     render(<Harness><TeamPage /></Harness>);
+    await openHelenaProfile(user);
 
-    const row = await screen.findByRole("listitem", {
-      name: "Dra. Helena Martins",
-    });
-    expect(within(row).getByText(label)).toBeVisible();
-    expect(within(row).getByText("he***@centro.test")).toBeVisible();
-    expect(within(row).getByText(new RegExp(timingLabel))).toHaveTextContent(
+    const panel = screen.getByRole("region", { name: label });
+    expect(within(panel).getByText("he***@centro.test")).toBeVisible();
+    expect(within(panel).getByText(new RegExp(timingLabel))).toHaveTextContent(
       "30 de agosto de 2026",
     );
     expect(screen.queryByText("raw-secret-reference")).not.toBeInTheDocument();
     expect(
       screen.queryByText("provider-internal-message"),
     ).not.toBeInTheDocument();
+  },
+);
+
+test.each<[ClinicMembershipInvitationStatus, RegExp, boolean]>([
+  ["Sent", /Convite enviado para he\*\*\*@centro\.test\. Expira em 30 de agosto de 2026/, false],
+  ["Queued", /Convite sendo enviado para he\*\*\*@centro\.test/, false],
+  ["Failed", /A entrega do convite para he\*\*\*@centro\.test falhou\. Reenvie o convite\./, true],
+  ["Expired", /O convite expirou em 30 de agosto de 2026/, true],
+  ["Cancelled", /O convite foi cancelado/, true],
+])(
+  "na lista, o convite %s vira só o ícone de aguardando confirmação",
+  async (status, detail, needsNewInvitation) => {
+    requestMock = vi.fn(async () => [invitedDoctor(status)]);
+    render(<Harness><TeamPage /></Harness>);
+
+    const row = await screen.findByRole("listitem", { name: "Dra. Helena Martins" });
+    const icon = within(row).getByRole("img", { name: /^Aguardando confirmação\./ });
+    expect(icon).toHaveAccessibleName(detail);
+    expect(icon).toHaveAttribute("data-tone", needsNewInvitation ? "warning" : "neutral");
+    expect(within(row).queryByText("Tentativa 2")).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /Cancelar convite/ })).not.toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Reenviar convite para Dra. Helena Martins" })).toBeEnabled();
+    expect(screen.queryByText("raw-secret-reference")).not.toBeInTheDocument();
   },
 );
 
@@ -277,13 +306,17 @@ test("reenvia o convite pelo endpoint e atualiza a projeção da lista", async (
   render(<Harness><TeamPage /></Harness>);
 
   await user.click(
-    await screen.findByRole("button", { name: "Reenviar convite" }),
+    await screen.findByRole("button", {
+      name: "Reenviar convite para Dra. Helena Martins",
+    }),
   );
 
   expect(
-    await screen.findByText("Novo convite enfileirado para envio."),
+    await screen.findByText("Novo convite enviado para he***@centro.test."),
   ).toBeVisible();
-  expect(await screen.findByText("Envio aguardando")).toBeVisible();
+  expect(
+    await screen.findByRole("img", { name: /Convite sendo enviado para he\*\*\*@centro\.test/ }),
+  ).toBeInTheDocument();
   expect(requestMock).toHaveBeenCalledWith(
     "/clinics/clinic-1/members/doctor-membership/invitation/reissue",
     { method: "POST" },
@@ -309,15 +342,19 @@ test("respeita Retry-After e bloqueia novo reenvio durante o cooldown", async ()
   render(<Harness><TeamPage /></Harness>);
 
   await user.click(
-    await screen.findByRole("button", { name: "Reenviar convite" }),
+    await screen.findByRole("button", {
+      name: "Reenviar convite para Dra. Helena Martins",
+    }),
   );
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Aguarde 12 segundos antes de reenviar.",
   );
-  expect(
-    screen.getByRole("button", { name: "Reenviar em 12s" }),
-  ).toBeDisabled();
+  const waiting = screen.getByRole("button", {
+    name: "Reenviar convite para Dra. Helena Martins em 12s",
+  });
+  expect(waiting).toBeDisabled();
+  expect(waiting).toHaveTextContent("Reenviar em 12s");
   expect(screen.queryByText("rate_limited")).not.toBeInTheDocument();
 });
 
@@ -332,10 +369,9 @@ test("exige confirmação para cancelar e mantém o vínculo pendente", async ()
     return [member];
   });
   render(<Harness><TeamPage /></Harness>);
+  await openHelenaProfile(user);
 
-  await user.click(
-    await screen.findByRole("button", { name: "Cancelar convite" }),
-  );
+  await user.click(screen.getByRole("button", { name: "Cancelar convite" }));
   const confirmation = screen.getByRole("alertdialog", {
     name: "Cancelar convite de Dra. Helena Martins?",
   });
@@ -351,9 +387,12 @@ test("exige confirmação para cancelar e mantém o vínculo pendente", async ()
   );
 
   expect(await screen.findByText("Convite cancelado.")).toBeVisible();
-  const row = screen.getByRole("listitem", { name: "Dra. Helena Martins" });
-  expect(within(row).getByText("Pendente")).toBeVisible();
-  expect(within(row).getByText("Convite cancelado")).toBeVisible();
+  expect(
+    await screen.findByRole("region", { name: "Convite cancelado" }),
+  ).toBeVisible();
+  // Cancelado não pode ser cancelado de novo; reenviar continua disponível.
+  expect(screen.queryByRole("button", { name: "Cancelar convite" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reenviar convite" })).toBeEnabled();
   expect(requestMock).toHaveBeenCalledWith(
     "/clinics/clinic-1/members/doctor-membership/invitation",
     { method: "DELETE" },
@@ -364,10 +403,9 @@ test("permite desistir do cancelamento sem chamar a API", async () => {
   const user = userEvent.setup();
   requestMock = vi.fn(async () => [invitedDoctor("Sent")]);
   render(<Harness><TeamPage /></Harness>);
+  await openHelenaProfile(user);
 
-  await user.click(
-    await screen.findByRole("button", { name: "Cancelar convite" }),
-  );
+  await user.click(screen.getByRole("button", { name: "Cancelar convite" }));
   await user.click(
     screen.getByRole("button", { name: "Manter convite" }),
   );
@@ -404,7 +442,11 @@ test("oculta ações de convite de usuário sem capacidade administrativa", asyn
 
   await screen.findByRole("listitem", { name: "Dra. Helena Martins" });
   expect(
-    screen.queryByRole("button", { name: "Reenviar convite" }),
+    screen.queryByRole("button", { name: /Reenviar convite/ }),
+  ).not.toBeInTheDocument();
+  await openHelenaProfile(userEvent.setup());
+  expect(
+    screen.queryByRole("button", { name: /Reenviar convite/ }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Cancelar convite" }),
@@ -419,27 +461,43 @@ test("oculta ações de convite para proprietário mesmo quando pendente", async
 
   await screen.findByRole("listitem", { name: "Dra. Helena Martins" });
   expect(
-    screen.queryByRole("button", { name: "Reenviar convite" }),
+    screen.queryByRole("button", { name: /Reenviar convite/ }),
+  ).not.toBeInTheDocument();
+  await openHelenaProfile(userEvent.setup());
+  expect(
+    screen.queryByRole("button", { name: /Reenviar convite/ }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Cancelar convite" }),
   ).not.toBeInTheDocument();
 });
 
-test("oculta ações de convite para vínculo não pendente", async () => {
-  requestMock = vi.fn(async () => [
-    invitedDoctor("Accepted", { status: "Active" }),
-  ]);
-  render(<Harness><TeamPage /></Harness>);
+test.each<[ClinicMembershipInvitationStatus, ClinicMember["status"]]>([
+  ["Accepted", "Active"],
+  ["Sent", "Active"],
+  ["Accepted", "Suspended"],
+])(
+  "não mostra o convite %s de vínculo que já saiu de pendente (%s)",
+  async (invitationStatus, memberStatus) => {
+    requestMock = vi.fn(async () => [
+      // Aceitar o convite confirma o e-mail; ativar à mão também exige contato confirmado.
+      invitedDoctor(invitationStatus, {
+        status: memberStatus,
+        emailConfirmedAtUtc: "2026-08-29T13:00:00Z",
+      }),
+    ]);
+    render(<Harness><TeamPage /></Harness>);
 
-  expect(await screen.findByText("Convite aceito")).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Reenviar convite" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "Cancelar convite" }),
-  ).not.toBeInTheDocument();
-});
+    await screen.findByRole("listitem", { name: "Dra. Helena Martins" });
+    expect(screen.queryByText("he***@centro.test")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("img", { name: /Aguardando confirmação/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Reenviar convite/ }),
+    ).not.toBeInTheDocument();
+  },
+);
 
 test("mostra erro seguro de reenvio e preserva as ações", async () => {
   const user = userEvent.setup();
@@ -451,17 +509,16 @@ test("mostra erro seguro de reenvio e preserva as ações", async () => {
   });
   render(<Harness><TeamPage /></Harness>);
 
-  await user.click(
-    await screen.findByRole("button", { name: "Reenviar convite" }),
-  );
+  const reissue = await screen.findByRole("button", {
+    name: "Reenviar convite para Dra. Helena Martins",
+  });
+  await user.click(reissue);
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Não foi possível reenviar o convite.",
   );
   expect(screen.queryByText(/resend-api-key/i)).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("button", { name: "Reenviar convite" }),
-  ).toBeEnabled();
+  expect(reissue).toBeEnabled();
 });
 
 test("mostra erro seguro quando o cancelamento falha", async () => {
@@ -473,10 +530,9 @@ test("mostra erro seguro quando o cancelamento falha", async () => {
     return [invitedDoctor("Sent")];
   });
   render(<Harness><TeamPage /></Harness>);
+  await openHelenaProfile(user);
 
-  await user.click(
-    await screen.findByRole("button", { name: "Cancelar convite" }),
-  );
+  await user.click(screen.getByRole("button", { name: "Cancelar convite" }));
   await user.click(
     screen.getByRole("button", { name: "Confirmar cancelamento" }),
   );
@@ -495,7 +551,7 @@ test("cadastro ocupa a tela sozinho, sem listagem nem botão de novo integrante"
 
   expect(screen.getByRole("heading", { name: "Adicionar integrante" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Novo integrante" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "Pessoas da clínica" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { level: 2, name: "Equipe" })).not.toBeInTheDocument();
   expect(screen.queryByRole("listitem", { name: /Ana Martins/ })).not.toBeInTheDocument();
   expect(window.location.search).toBe("?vinculo=novo");
 });
@@ -506,7 +562,7 @@ test("link Equipe devolve a listagem durante um cadastro sem alterações", asyn
   await user.click(await screen.findByRole("button", { name: "Novo integrante" }));
   await user.click(screen.getByRole("link", { name: "Equipe" }));
 
-  expect(await screen.findByRole("heading", { name: "Pessoas da clínica" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Adicionar integrante" })).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
@@ -518,7 +574,7 @@ test("cancelar sem alterações volta direto para a listagem", async () => {
   await user.click(screen.getByRole("button", { name: "Cancelar" }));
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(await screen.findByRole("heading", { name: "Pessoas da clínica" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
 });
 
 test("cancelar com dados preenchidos pede confirmação antes de descartar", async () => {
@@ -537,7 +593,7 @@ test("cancelar com dados preenchidos pede confirmação antes de descartar", asy
   await user.click(
     within(screen.getByRole("dialog")).getByRole("button", { name: "Descartar alterações" }),
   );
-  expect(await screen.findByRole("heading", { name: "Pessoas da clínica" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
@@ -552,7 +608,7 @@ test("sair pelo link com dados preenchidos também pede confirmação", async ()
   expect(screen.getByRole("heading", { name: "Adicionar integrante" })).toBeVisible();
 
   await user.click(screen.getByRole("button", { name: "Descartar alterações" }));
-  expect(await screen.findByRole("heading", { name: "Pessoas da clínica" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
 });
 
 test("depois de salvar, o formulário deixa de pedir confirmação", async () => {
@@ -568,7 +624,7 @@ test("depois de salvar, o formulário deixa de pedir confirmação", async () =>
 
   await user.click(screen.getByRole("button", { name: "Cancelar" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(await screen.findByRole("heading", { name: "Pessoas da clínica" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
 });
 
 const ownerSchedule: DoctorSchedule = {
@@ -659,7 +715,11 @@ test("cadastra o médico e grava a disponibilidade no usuário recém-criado", a
   await user.click(screen.getByRole("checkbox", { name: /Quarta-feira/ }));
   await user.click(screen.getByRole("button", { name: "Adicionar integrante" }));
 
-  expect(await screen.findByText(/convite foi enfileirado/i)).toBeVisible();
+  expect(
+    await screen.findByText(
+      "Integrante adicionado. O convite está sendo enviado para rui@centro.test.",
+    ),
+  ).toBeVisible();
   expect(writes.map((write) => `${write.method} ${write.path}`)).toEqual([
     "POST /clinics/clinic-1/members",
     "PUT /doctors/new-user/schedule",
@@ -688,7 +748,11 @@ test("cadastra o médico e grava os convênios no vínculo recém-criado", async
   await user.click(screen.getByRole("checkbox", { name: "Amil" }));
   await user.click(screen.getByRole("button", { name: "Adicionar integrante" }));
 
-  expect(await screen.findByText(/convite foi enfileirado/i)).toBeVisible();
+  expect(
+    await screen.findByText(
+      "Integrante adicionado. O convite está sendo enviado para rui@centro.test.",
+    ),
+  ).toBeVisible();
   expect(writes.map((write) => `${write.method} ${write.path}`)).toEqual([
     "POST /clinics/clinic-1/members",
     "PUT /clinics/clinic-1/members/new-membership/healthcare-plans",
@@ -831,7 +895,7 @@ test("o link antigo do editor leva ao perfil e um vínculo inexistente volta à 
 
   window.history.replaceState({}, "", "/app/equipe/vinculo-de-outra-clinica");
   render(<Harness><TeamPage /></Harness>);
-  expect(await screen.findByRole("heading", { name: "Pessoas da clínica" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
   expect(window.location.pathname).toBe("/app/equipe");
 });
 
@@ -912,7 +976,7 @@ test("cadastro com horários que falham abre a aba Disponibilidade do novo médi
     expect(window.location.pathname).toBe("/app/equipe/new-membership/disponibilidade"),
   );
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Integrante adicionado e convite enfileirado, mas os horários não foram salvos. Os intervalos de um mesmo dia não podem se sobrepor. Defina a disponibilidade nas abas do perfil e salve novamente.",
+    "Integrante adicionado e convite enviado por e-mail, mas os horários não foram salvos. Os intervalos de um mesmo dia não podem se sobrepor. Defina a disponibilidade nas abas do perfil e salve novamente.",
   );
   expect(screen.getByRole("heading", { level: 1, name: "Rui Antunes" })).toBeVisible();
   expect(

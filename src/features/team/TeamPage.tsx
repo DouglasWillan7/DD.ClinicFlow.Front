@@ -4,9 +4,7 @@ import {
   Clock3,
   KeyRound,
   Mail,
-  MailCheck,
   Pencil,
-  PhoneCall,
   Plus,
   RefreshCw,
   Search,
@@ -129,6 +127,92 @@ function invitationTiming(invitation: ClinicMembershipInvitationSummary, timeZon
   return `${prefix} ${invitationDate(invitation.expiresAtUtc, timeZone)}`;
 }
 
+interface WaitingConfirmation {
+  /** O convite não chega mais ao integrante: falhou, expirou, foi cancelado ou não existe. */
+  needsNewInvitation: boolean;
+  detail: string;
+}
+
+/**
+ * Nenhum contato confirmado. Na lista isso vira só um ícone; o estado do convite vai no
+ * tooltip, e o ícone muda quando é preciso reenviar.
+ */
+function waitingConfirmation(
+  member: ClinicMember,
+  timeZone: string,
+): WaitingConfirmation | undefined {
+  if (member.emailConfirmedAtUtc || member.phoneConfirmedAtUtc) return undefined;
+  if (member.status !== "Pending") {
+    return { needsNewInvitation: false, detail: "Nenhum contato deste vínculo foi confirmado." };
+  }
+  const invitation = member.invitation;
+  if (!invitation) {
+    return {
+      needsNewInvitation: true,
+      detail: "Nenhum convite emitido. Reenvie o convite para o e-mail atual.",
+    };
+  }
+  const to = invitation.destinationMasked;
+  const expires = invitationDate(invitation.expiresAtUtc, timeZone);
+  switch (invitation.status) {
+    case "Failed":
+      return {
+        needsNewInvitation: true,
+        detail: `A entrega do convite para ${to} falhou. Reenvie o convite.`,
+      };
+    case "Expired":
+      return {
+        needsNewInvitation: true,
+        detail: `O convite expirou em ${expires}. Reenvie o convite.`,
+      };
+    case "Cancelled":
+      return {
+        needsNewInvitation: true,
+        detail: "O convite foi cancelado. Reenvie para mandar um novo link.",
+      };
+    case "Queued":
+      return {
+        needsNewInvitation: false,
+        detail: `Convite sendo enviado para ${to}. Expira em ${expires}.`,
+      };
+    case "Retrying":
+      return {
+        needsNewInvitation: false,
+        detail: `Nova tentativa de envio para ${to} agendada. Expira em ${expires}.`,
+      };
+    case "Accepted":
+      return { needsNewInvitation: false, detail: "Convite aceito." };
+    case "Sent":
+      return {
+        needsNewInvitation: false,
+        detail: `Convite enviado para ${to}. Expira em ${expires}.`,
+      };
+  }
+}
+
+/**
+ * Ícone com tooltip ao lado do nome. O texto vai no nome acessível; o tooltip é só visual e
+ * abre no mouse ou no foco (o toque no celular foca o ícone).
+ */
+function WaitingConfirmationIcon({ needsNewInvitation, detail }: WaitingConfirmation) {
+  const Icon = needsNewInvitation ? TriangleAlert : Clock3;
+  return (
+    <span
+      className={styles.waiting}
+      data-tone={needsNewInvitation ? "warning" : "neutral"}
+      role="img"
+      tabIndex={0}
+      aria-label={`Aguardando confirmação. ${detail}`}
+    >
+      <Icon aria-hidden="true" />
+      <span className={styles.waitingTip} aria-hidden="true">
+        <strong>Aguardando confirmação</strong>
+        {detail}
+      </span>
+    </span>
+  );
+}
+
 function safeInvitationError(error: unknown, action: "reissue" | "cancel") {
   if (error instanceof ApiError && error.status === 429) {
     const seconds = error.retryAfterSeconds ?? 30;
@@ -212,7 +296,7 @@ function partialSaveWarning(failures: SecondarySaveFailures) {
         : "os convênios";
   const reasons = [...new Set([failures.schedule?.reason, failures.plans?.reason])];
   return [
-    `Integrante adicionado e convite enfileirado, mas ${missing} não foram salvos.`,
+    `Integrante adicionado e convite enviado por e-mail, mas ${missing} não foram salvos.`,
     ...reasons,
     `Defina ${target} nas abas do perfil e salve novamente.`,
   ]
@@ -471,7 +555,7 @@ export function TeamPage({
       return { kind: "updated" as const, member, previousRole, sessionRefreshFailed };
     },
     onMutate: () => setPartialWarning(undefined),
-    onSuccess: async (result) => {
+    onSuccess: async (result, variables) => {
       save.reset();
       if (result.kind === "created") {
         if (hasFailure(result.failures)) {
@@ -491,8 +575,9 @@ export function TeamPage({
               : teamPath,
           );
         } else {
+          // A API envia o convite junto com o cadastro: não há passo manual.
           setFeedback(
-            "Integrante adicionado. O convite foi enfileirado para envio por e-mail.",
+            `Integrante adicionado. O convite está sendo enviado para ${variables.payload.email}.`,
           );
           navigate(teamPath);
         }
@@ -560,8 +645,12 @@ export function TeamPage({
         `/clinics/${clinicId}/members/${member.userClinicId}/invitation/reissue`,
         { method: "POST" },
       ),
-    onSuccess: async () => {
-      setFeedback("Novo convite enfileirado para envio.");
+    onSuccess: async (invitation) => {
+      setFeedback(
+        invitation?.destinationMasked
+          ? `Novo convite enviado para ${invitation.destinationMasked}.`
+          : "Novo convite enviado.",
+      );
       setCooldown(undefined);
       await queryClient.invalidateQueries({
         queryKey: clinicMembersKey(clinicId),
@@ -594,6 +683,52 @@ export function TeamPage({
       });
     },
   });
+
+  // Reenviar fica na lista e no perfil; cancelar, só no perfil. As duas ações limpam o
+  // retorno uma da outra.
+  function startReissue(member: ClinicMember) {
+    setFeedback(undefined);
+    setCancelCandidate(undefined);
+    cancelInvitation.reset();
+    reissueInvitation.reset();
+    reissueInvitation.mutate(member);
+  }
+
+  function askToCancel(member: ClinicMember) {
+    setFeedback(undefined);
+    reissueInvitation.reset();
+    cancelInvitation.reset();
+    setCancelCandidate(member.userClinicId);
+  }
+
+  /** Cooldown, envio em curso e erro seguro das ações de convite de um vínculo. */
+  function invitationActionState(member: ClinicMember) {
+    const cooldownSeconds =
+      cooldown?.userClinicId === member.userClinicId
+        ? Math.max(0, Math.ceil((cooldown.until - cooldownClock) / 1000))
+        : 0;
+    const reissuing =
+      reissueInvitation.isPending &&
+      reissueInvitation.variables?.userClinicId === member.userClinicId;
+    const reissueError =
+      reissueInvitation.isError &&
+      reissueInvitation.variables?.userClinicId === member.userClinicId
+        ? reissueInvitation.error
+        : undefined;
+    const cancelError =
+      cancelInvitation.isError &&
+      cancelInvitation.variables?.userClinicId === member.userClinicId
+        ? cancelInvitation.error
+        : undefined;
+    const error =
+      reissueError || cancelError
+        ? safeInvitationError(
+            reissueError ?? cancelError,
+            reissueError ? "reissue" : "cancel",
+          )
+        : undefined;
+    return { cooldownSeconds, reissuing, error };
+  }
 
   const filteredMembers = useMemo(() => {
     const normalized = search.trim().toLocaleLowerCase("pt-BR");
@@ -720,6 +855,121 @@ export function TeamPage({
   // as abas Vínculo, Disponibilidade e Convênios, cada uma com o próprio salvar.
   if (editor?.mode === "edit" && selectedMember) {
     const { section } = editor;
+    const invitation = selectedMember.invitation;
+    const invitationActions = invitationActionState(selectedMember);
+    const canActOnInvitation = canManageInvitations && !selectedMember.isOwner;
+    // O convite completo (estado, reenviar e cancelar) mora no perfil; a lista só avisa.
+    const profileInvitation =
+      selectedMember.status === "Pending" ? (
+        <>
+          <section
+            className={styles.invitationPanel}
+            aria-labelledby="member-invitation-title"
+            data-status={invitation?.status ?? "Missing"}
+          >
+            <span className={styles.invitationIcon} aria-hidden="true">
+              {invitation?.status === "Failed" ? (
+                <TriangleAlert />
+              ) : invitation?.status === "Accepted" ? (
+                <CheckCircle2 />
+              ) : invitation?.status === "Cancelled" ? (
+                <XCircle />
+              ) : (
+                <Mail />
+              )}
+            </span>
+            <span className={styles.invitationIdentity}>
+              <strong id="member-invitation-title">
+                {invitation
+                  ? invitationStatusLabels[invitation.status]
+                  : "Nenhum convite emitido"}
+              </strong>
+              {invitation ? (
+                <small className={styles.invitationMeta}>
+                  <span>{invitation.destinationMasked}</span>
+                  <span>Tentativa {invitation.attemptNumber}</span>
+                  <span>{invitationTiming(invitation, timeZone)}</span>
+                </small>
+              ) : null}
+              <small>
+                O convite acompanha o e-mail deste vínculo: se o e-mail for alterado, o
+                convite atual será invalidado. Depois de salvar, use Reenviar convite para
+                enviar um novo link.
+              </small>
+            </span>
+            {canActOnInvitation ? (
+              <span className={styles.invitationActions}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className={styles.invitationAction}
+                  disabled={invitationActions.cooldownSeconds > 0}
+                  loading={invitationActions.reissuing}
+                  onClick={() => startReissue(selectedMember)}
+                >
+                  <RefreshCw aria-hidden="true" />
+                  {invitationActions.cooldownSeconds > 0
+                    ? `Reenviar em ${invitationActions.cooldownSeconds}s`
+                    : "Reenviar convite"}
+                </Button>
+                {canCancelInvitation(invitation) ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className={styles.invitationAction}
+                    onClick={() => askToCancel(selectedMember)}
+                  >
+                    Cancelar convite
+                  </Button>
+                ) : null}
+              </span>
+            ) : null}
+            {invitationActions.error ? (
+              <p className={styles.invitationError} role="alert">
+                {invitationActions.error}
+              </p>
+            ) : null}
+          </section>
+          {cancelCandidate === selectedMember.userClinicId ? (
+            <section
+              className={styles.invitationConfirmation}
+              role="alertdialog"
+              aria-labelledby="cancel-invitation-title"
+            >
+              <div>
+                <strong id="cancel-invitation-title">
+                  Cancelar convite de {memberName(selectedMember)}?
+                </strong>
+                <p>
+                  O link atual deixará de funcionar. O vínculo continuará pendente e
+                  poderá receber um novo convite depois.
+                </p>
+              </div>
+              <span className={styles.invitationConfirmationActions}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={cancelInvitation.isPending}
+                  onClick={() => {
+                    cancelInvitation.reset();
+                    setCancelCandidate(undefined);
+                  }}
+                >
+                  Manter convite
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={cancelInvitation.isPending}
+                  onClick={() => cancelInvitation.mutate(selectedMember)}
+                >
+                  Confirmar cancelamento
+                </Button>
+              </span>
+            </section>
+          ) : null}
+        </>
+      ) : null;
     return (
       <div className={styles.content}>
         <MemberProfileHeader member={selectedMember} section={section} />
@@ -752,19 +1002,7 @@ export function TeamPage({
           />
         ) : (
           <section className={styles.editorPanel} aria-label="Editor de vínculo">
-            {selectedMember.status === "Pending" ? (
-              <aside className={styles.invitationEditNote}>
-                <Mail aria-hidden="true" />
-                <div>
-                  <strong>O convite acompanha o e-mail deste vínculo</strong>
-                  <p>
-                    Se o e-mail for alterado, o convite atual será invalidado.
-                    Depois de salvar, use Reenviar convite na lista para enviar um
-                    novo link.
-                  </p>
-                </div>
-              </aside>
-            ) : null}
+            {profileInvitation}
             {memberForm}
 
             <section
@@ -874,7 +1112,7 @@ export function TeamPage({
       >
         <div className={styles.directoryHeader}>
           <div>
-            <h2 id="team-directory-title">Pessoas da clínica</h2>
+            <h2 id="team-directory-title">Equipe</h2>
             {/* Os números ficam numa frase só, sem grade de cartões de métrica. */}
             <p>
               {members.length} {members.length === 1 ? "vínculo" : "vínculos"} ·{" "}
@@ -917,55 +1155,28 @@ export function TeamPage({
           <ul className={styles.memberList}>
             {filteredMembers.map((member) => {
               const name = memberName(member);
-              const eligibleForInvitationActions =
+              const waiting = waitingConfirmation(member, timeZone);
+              // Reenviar só enquanto o convite não foi aceito; o resto do convite fica no perfil.
+              const canReissue =
                 canManageInvitations &&
                 member.status === "Pending" &&
                 !member.isOwner;
-              const cooldownSeconds =
-                cooldown?.userClinicId === member.userClinicId
-                  ? Math.max(
-                      0,
-                      Math.ceil((cooldown.until - cooldownClock) / 1000),
-                    )
-                  : 0;
-              const reissueError =
-                reissueInvitation.isError &&
-                reissueInvitation.variables?.userClinicId === member.userClinicId
-                  ? reissueInvitation.error
-                  : undefined;
-              const cancelError =
-                cancelInvitation.isError &&
-                cancelInvitation.variables?.userClinicId === member.userClinicId
-                  ? cancelInvitation.error
-                  : undefined;
+              const { cooldownSeconds, reissuing, error } = canReissue
+                ? invitationActionState(member)
+                : { cooldownSeconds: 0, reissuing: false, error: undefined };
               return (
                 <li key={member.userClinicId} aria-label={name}>
                   <span className={styles.memberAvatar} aria-hidden="true">
                     {memberInitials(member)}
                   </span>
                   <span className={styles.memberIdentity}>
-                    <strong>{name}</strong>
+                    <span className={styles.memberName}>
+                      <strong>{name}</strong>
+                      {waiting ? <WaitingConfirmationIcon {...waiting} /> : null}
+                    </span>
                     <small>
                       {member.email} · {member.phone}
                     </small>
-                    <span className={styles.contactState}>
-                      {member.emailConfirmedAtUtc ? (
-                        <span>
-                          <MailCheck aria-hidden="true" /> E-mail confirmado
-                        </span>
-                      ) : null}
-                      {member.phoneConfirmedAtUtc ? (
-                        <span>
-                          <PhoneCall aria-hidden="true" /> Telefone confirmado
-                        </span>
-                      ) : null}
-                      {!member.emailConfirmedAtUtc &&
-                      !member.phoneConfirmedAtUtc ? (
-                        <span>
-                          <Clock3 aria-hidden="true" /> Aguardando confirmação
-                        </span>
-                      ) : null}
-                    </span>
                   </span>
                   <span className={styles.membershipBadges}>
                     <StatusBadge tone="neutral" icon={roleIcons[member.role]}>
@@ -988,137 +1199,42 @@ export function TeamPage({
                       {statusLabels[member.status]}
                     </StatusBadge>
                   </span>
-                  <button
-                    type="button"
-                    className={styles.editMember}
-                    aria-label={`Editar vínculo de ${name}`}
-                    onClick={() => openEditor(member.userClinicId)}
-                  >
-                    <Pencil size={16} aria-hidden="true" />
-                    Editar
-                  </button>
-                  {member.invitation || member.status === "Pending" ? (
-                    <section
-                      className={styles.invitationPanel}
-                      aria-label={`Convite de ${name}`}
-                      data-status={member.invitation?.status ?? "Missing"}
+                  <span className={styles.memberActions}>
+                    {canReissue ? (
+                      <button
+                        type="button"
+                        className={styles.editMember}
+                        aria-label={
+                          cooldownSeconds > 0
+                            ? `Reenviar convite para ${name} em ${cooldownSeconds}s`
+                            : `Reenviar convite para ${name}`
+                        }
+                        aria-busy={reissuing || undefined}
+                        disabled={cooldownSeconds > 0 || reissuing}
+                        onClick={() => startReissue(member)}
+                      >
+                        <RefreshCw size={16} aria-hidden="true" />
+                        {reissuing
+                          ? "Reenviando…"
+                          : cooldownSeconds > 0
+                            ? `Reenviar em ${cooldownSeconds}s`
+                            : "Reenviar convite"}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={styles.editMember}
+                      aria-label={`Editar vínculo de ${name}`}
+                      onClick={() => openEditor(member.userClinicId)}
                     >
-                      <span className={styles.invitationIcon} aria-hidden="true">
-                        {member.invitation?.status === "Failed" ? (
-                          <TriangleAlert />
-                        ) : member.invitation?.status === "Accepted" ? (
-                          <CheckCircle2 />
-                        ) : member.invitation?.status === "Cancelled" ? (
-                          <XCircle />
-                        ) : (
-                          <Mail />
-                        )}
-                      </span>
-                      <span className={styles.invitationIdentity}>
-                        <strong>
-                          {member.invitation
-                            ? invitationStatusLabels[member.invitation.status]
-                            : "Nenhum convite emitido"}
-                        </strong>
-                        {member.invitation ? (
-                          <small className={styles.invitationMeta}>
-                            <span>{member.invitation.destinationMasked}</span>
-                            <span>Tentativa {member.invitation.attemptNumber}</span>
-                            <span>{invitationTiming(member.invitation, timeZone)}</span>
-                          </small>
-                        ) : (
-                          <small>Envie um novo convite para o e-mail atual.</small>
-                        )}
-                      </span>
-                      {eligibleForInvitationActions ? (
-                        <span className={styles.invitationActions}>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            className={styles.invitationAction}
-                            disabled={cooldownSeconds > 0}
-                            loading={
-                              reissueInvitation.isPending &&
-                              reissueInvitation.variables?.userClinicId ===
-                                member.userClinicId
-                            }
-                            onClick={() => {
-                              setFeedback(undefined);
-                              setCancelCandidate(undefined);
-                              cancelInvitation.reset();
-                              reissueInvitation.reset();
-                              reissueInvitation.mutate(member);
-                            }}
-                          >
-                            <RefreshCw aria-hidden="true" />
-                            {cooldownSeconds > 0
-                              ? `Reenviar em ${cooldownSeconds}s`
-                              : "Reenviar convite"}
-                          </Button>
-                          {canCancelInvitation(member.invitation) ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              className={styles.invitationAction}
-                              onClick={() => {
-                                setFeedback(undefined);
-                                reissueInvitation.reset();
-                                cancelInvitation.reset();
-                                setCancelCandidate(member.userClinicId);
-                              }}
-                            >
-                              Cancelar convite
-                            </Button>
-                          ) : null}
-                        </span>
-                      ) : null}
-                      {reissueError || cancelError ? (
-                        <p className={styles.invitationError} role="alert">
-                          {safeInvitationError(
-                            reissueError ?? cancelError,
-                            reissueError ? "reissue" : "cancel",
-                          )}
-                        </p>
-                      ) : null}
-                    </section>
-                  ) : null}
-                  {cancelCandidate === member.userClinicId ? (
-                    <section
-                      className={styles.invitationConfirmation}
-                      role="alertdialog"
-                      aria-labelledby={`cancel-invitation-${member.userClinicId}`}
-                    >
-                      <div>
-                        <strong id={`cancel-invitation-${member.userClinicId}`}>
-                          Cancelar convite de {name}?
-                        </strong>
-                        <p>
-                          O link atual deixará de funcionar. O vínculo continuará
-                          pendente e poderá receber um novo convite depois.
-                        </p>
-                      </div>
-                      <span className={styles.invitationConfirmationActions}>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          disabled={cancelInvitation.isPending}
-                          onClick={() => {
-                            cancelInvitation.reset();
-                            setCancelCandidate(undefined);
-                          }}
-                        >
-                          Manter convite
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="danger"
-                          loading={cancelInvitation.isPending}
-                          onClick={() => cancelInvitation.mutate(member)}
-                        >
-                          Confirmar cancelamento
-                        </Button>
-                      </span>
-                    </section>
+                      <Pencil size={16} aria-hidden="true" />
+                      Editar
+                    </button>
+                  </span>
+                  {error ? (
+                    <p className={styles.rowError} role="alert">
+                      {error}
+                    </p>
                   ) : null}
                 </li>
               );
