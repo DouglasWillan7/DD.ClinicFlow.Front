@@ -353,13 +353,23 @@
   background: color-mix(in srgb, var(--color-app-background) 58%, var(--color-surface));
 }
 
-.segment:focus {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-}
-
 .segment[data-evidence-active="true"] {
   background: var(--color-primary-subtle);
+}
+
+/* Cada fala dentro do bloco: é ela que recebe o foco quando o médico vai à evidência de um ponto. */
+.fragment {
+  border-radius: 4px;
+}
+
+.fragment:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* O trecho ainda em transcrição, no fim do bloco da mesma pessoa. */
+.partialText {
+  color: var(--color-text-muted);
 }
 
 .segment mark {
@@ -449,7 +459,7 @@
   text-wrap: pretty;
 }
 
-.partial small {
+.typing {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -458,12 +468,12 @@
   font-size: 12px;
 }
 
-.partial small > span {
+.typing > span {
   display: inline-flex;
   gap: 3px;
 }
 
-.partial small i {
+.typing i {
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -471,8 +481,8 @@
   animation: transcriptionDot 1.2s ease-in-out infinite;
 }
 
-.partial small i:nth-child(2) { animation-delay: .2s; }
-.partial small i:nth-child(3) { animation-delay: .4s; }
+.typing i:nth-child(2) { animation-delay: .2s; }
+.typing i:nth-child(3) { animation-delay: .4s; }
 
 .empty {
   display: grid;
@@ -1085,7 +1095,7 @@
 
   .status[data-state="recording"] > svg,
   .equalizer i,
-  .partial small i {
+  .typing i {
     animation: none;
   }
 
