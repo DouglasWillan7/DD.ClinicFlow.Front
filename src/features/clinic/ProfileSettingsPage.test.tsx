@@ -73,6 +73,7 @@ beforeEach(() => {
     medicalLicense: "12345",
     medicalLicenseState: "SP",
     specialty: "Gastroenterologia",
+    rqe: "54321",
   };
   isAdmin = false;
   ownPlans = {
@@ -172,6 +173,46 @@ test("a especialidade é uma lista do CFM e a gravada fora dela não se perde ao
     name: "Dra. Marina Lopes Silva",
     specialty: "Hepatologia",
   });
+});
+
+test("o RQE fica ao lado da especialidade, aceita só números e é salvo com a conta", async () => {
+  const user = userEvent.setup();
+  requestMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === "/users/me" && init?.method === "PUT") {
+      return { ...profile, ...JSON.parse(String(init.body)) };
+    }
+    if (path === "/users/me") return profile;
+    throw new Error(`Rota inesperada: ${path}`);
+  });
+  render(<Harness><ProfileSettingsPage /></Harness>);
+
+  const rqe = await screen.findByLabelText("RQE");
+  await waitFor(() => expect(rqe).toHaveValue("54321"));
+  await user.clear(rqe);
+  await user.type(rqe, "RQE 98.765");
+  expect(rqe).toHaveValue("98765");
+
+  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
+  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  const save = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ rqe: "98765" });
+});
+
+test("RQE sem especialidade não é salvo: pede a especialidade a que ele se refere", async () => {
+  const user = userEvent.setup();
+  requestMock.mockImplementation(async (path: string) => {
+    if (path === "/users/me") return profile;
+    throw new Error(`Rota inesperada: ${path}`);
+  });
+  render(<Harness><ProfileSettingsPage /></Harness>);
+
+  const specialty = await screen.findByLabelText("Especialidade");
+  await waitFor(() => expect(screen.getByLabelText("RQE")).toHaveValue("54321"));
+  await user.selectOptions(specialty, "");
+  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
+
+  expect(await screen.findByText("Selecione a especialidade a que o RQE se refere.")).toBeVisible();
+  expect(requestMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
 });
 
 test("o cabeçalho é o mesmo nas três abas e a aba atual acompanha o endereço", async () => {

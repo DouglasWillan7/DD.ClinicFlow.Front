@@ -13,18 +13,26 @@ import { InlineError, SuccessNote } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
+import { RqeField } from "../../components/RqeField";
+import { rqeMaxLength, rqeWithoutSpecialtyMessage } from "../../components/rqe";
 import { SpecialtySelectField } from "../../components/SpecialtySelectField";
 import { onboardingKey } from "../onboarding/onboarding";
 import { currentUserKey } from "./profileQueries";
 import styles from "./ProfileSettings.module.css";
 import { NoDoctorPracticeNote, ProfileSettingsFrame } from "./ProfileSettingsFrame";
 
-const profileSchema = z.object({
-  name: z.string().trim().min(2, "Informe seu nome.").max(120),
-  medicalLicense: z.string().trim().max(30).nullable(),
-  medicalLicenseState: z.string().trim().max(30).nullable(),
-  specialty: z.string().trim().max(120).nullable(),
-});
+const profileSchema = z
+  .object({
+    name: z.string().trim().min(2, "Informe seu nome.").max(120),
+    medicalLicense: z.string().trim().max(30).nullable(),
+    medicalLicenseState: z.string().trim().max(30).nullable(),
+    specialty: z.string().trim().max(120).nullable(),
+    rqe: z.string().trim().max(rqeMaxLength).nullable(),
+  })
+  .refine((values) => !values.rqe || Boolean(values.specialty), {
+    path: ["rqe"],
+    message: rqeWithoutSpecialtyMessage,
+  });
 
 type ProfileForm = z.infer<typeof profileSchema>;
 
@@ -56,6 +64,7 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
       medicalLicense: null,
       medicalLicenseState: null,
       specialty: null,
+      rqe: null,
     },
   });
   // Com abas, trocar de seção desmonta o formulário: o que foi digitado só some após confirmação.
@@ -67,6 +76,7 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
       medicalLicense: profile.medicalLicense,
       medicalLicenseState: profile.medicalLicenseState,
       specialty: profile.specialty,
+      rqe: profile.rqe ?? null,
     });
   }, [profile, reset]);
 
@@ -79,6 +89,7 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
           medicalLicense: values.medicalLicense || null,
           medicalLicenseState: values.medicalLicenseState || null,
           specialty: values.specialty || null,
+          rqe: values.rqe || null,
         }),
       }),
     onMutate: () => setSaved(false),
@@ -137,10 +148,10 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
             <Field label="Registro profissional" {...register("medicalLicense")} />
             <Field label="Região do registro" {...register("medicalLicenseState")} />
             <SpecialtySelectField
-              className={formStyles.wide}
               savedValue={profile.specialty}
               {...register("specialty")}
             />
+            <RqeField error={errors.rqe?.message} {...register("rqe")} />
           </div>
         </FormSection>
       ) : (

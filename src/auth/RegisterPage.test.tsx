@@ -35,6 +35,7 @@ async function reachClinicStep(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Número do registro"), "123456");
   await user.type(screen.getByLabelText("Região / UF"), "SP");
   await user.selectOptions(screen.getByLabelText("Especialidade"), "Gastroenterologia");
+  await user.type(screen.getByLabelText("RQE, se tiver"), "RQE 54.321");
   await user.click(screen.getByRole("button", { name: "Continuar" }));
 }
 
@@ -68,6 +69,18 @@ describe("RegisterPage", () => {
     expect(screen.getByLabelText("E-mail nesta clínica")).toHaveValue("marina@clinica.com.br");
   });
 
+  test("RQE sem especialidade não avança: pede a especialidade a que ele se refere", async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+    await reachProfessionalStep(user);
+    await user.type(screen.getByLabelText("Número do registro"), "123456");
+    await user.type(screen.getByLabelText("RQE, se tiver"), "54321");
+    await user.click(screen.getByRole("button", { name: "Continuar" }));
+
+    expect(screen.getByText("Selecione a especialidade a que o RQE se refere.")).toBeVisible();
+    expect(screen.getByLabelText("RQE, se tiver")).toHaveValue("54321");
+  });
+
   test("cria a identidade, o perfil médico e a clínica pelo contrato v2", async () => {
     const user = userEvent.setup();
     registerClinicOwnerMock.mockResolvedValue({});
@@ -99,6 +112,7 @@ describe("RegisterPage", () => {
       professionalRegistrationRegion: "SP",
       professionalRegistrationCountryCode: "BR",
       specialty: "Gastroenterologia",
+      rqe: "54321",
       defaultAppointmentDurationMinutes: 30,
       termsAccepted: true,
       termsVersion: "clinicflow-terms-v1",

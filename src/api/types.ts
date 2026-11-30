@@ -70,6 +70,8 @@ export interface RegisterClinicOwnerRequest {
   professionalRegistrationRegion: string | null;
   professionalRegistrationCountryCode: string;
   specialty: string | null;
+  /** Registro de Qualificação de Especialista: só números, opcional. */
+  rqe: string | null;
   defaultAppointmentDurationMinutes: number;
   termsAccepted: boolean;
   termsVersion: string;
@@ -213,6 +215,8 @@ export interface DoctorMembershipProfile {
   professionalRegistrationRegion: string | null;
   professionalRegistrationCountryCode: string | null;
   specialty: string | null;
+  /** Registro de Qualificação de Especialista, referente a `specialty`. */
+  rqe: string | null;
   practiceAreas: string | null;
   bio: string | null;
   defaultAppointmentDurationMinutes: number | null;
@@ -297,6 +301,7 @@ export interface CurrentUser {
   medicalLicense: string | null;
   medicalLicenseState: string | null;
   specialty: string | null;
+  rqe: string | null;
 }
 
 export type AppointmentStatus =

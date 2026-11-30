@@ -2,6 +2,9 @@
    abaixo de 16px o iOS amplia a página ao focar o campo. */
 .field {
   display: grid;
+  /* Numa linha em que o vizinho é mais alto (tem dica ou erro), o campo não estica o
+     rótulo nem o controle para ocupar a sobra: os controles ficam alinhados pelo topo. */
+  align-content: start;
   min-width: 0;
   gap: 7px;
   color: var(--color-text-body);
