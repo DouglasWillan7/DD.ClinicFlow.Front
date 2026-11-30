@@ -1,0 +1,177 @@
+/* Formulário de bloqueio de uma data, dentro do popover "Bloquear" da agenda do dia. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.periods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.periodOption {
+  /* Âncora do rádio escondido: sem ela, o foco nele rolaria a página até o topo. */
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+/* O rádio nativo fica fora da vista: o cartão inteiro é o alvo e mostra a escolha. */
+.periodOption input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.periodOption span {
+  display: contents;
+}
+
+.periodOption strong {
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.periodOption small {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.periodOption:hover:not([data-disabled]) {
+  background: var(--color-primary-subtle);
+}
+
+.periodOption:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-subtle);
+}
+
+.periodOption:has(input:checked) strong {
+  color: var(--color-primary);
+}
+
+.periodOption:has(input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Período que já esbarra num bloqueio da data: continua visível para explicar a ausência. */
+.periodOption[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.customRange {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--color-text-body);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  background: var(--color-app-background);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.field input:focus-visible {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring);
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--color-danger-text);
+}
+
+/* Consultas que o bloqueio não desmarca: âmbar, porque esperam uma ação da recepção. */
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  margin: 0;
+  color: var(--color-warning-text);
+  background: var(--color-warning-tint);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.warning svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: 13px;
+}
+
+.submit {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 10px 18px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-surface);
+  background: var(--color-primary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.submit:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-primary) 92%, var(--color-ink));
+}
+
+.submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}

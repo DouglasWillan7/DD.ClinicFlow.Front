@@ -337,6 +337,11 @@
 }
 
 .personalTimelineHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   margin-bottom: 18px;
   padding-bottom: 18px;
   border-bottom: 1px solid var(--divider);
@@ -630,6 +635,77 @@
   font-weight: 500;
   letter-spacing: 0.02em;
   text-align: center;
+}
+
+/* Ausência parcial do médico: o horário existe na grade, mas não recebe consulta. */
+.blockedBand {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 18px;
+  border: 1.5px dashed var(--color-border-control);
+  border-radius: var(--radius-control);
+  color: var(--color-text-body);
+  background: var(--neutral-soft);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.dayBlockedBand {
+  margin: 0 0 var(--space-3);
+}
+
+/* Com "Liberar", a faixa abre espaço à direita para o botão de 44px. */
+.blockedBand:has(.releaseButton) {
+  padding: 4px 4px 4px 18px;
+}
+
+.blockedBandText {
+  min-width: 0;
+  flex: 1;
+}
+
+.blockedReason {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.releaseButton {
+  display: inline-flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.releaseButton:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.releaseButton:disabled {
+  cursor: progress;
+  opacity: 0.58;
+}
+
+.releaseError {
+  margin: 0 0 var(--space-3);
+  color: var(--color-danger-text);
+  font-size: 13px;
 }
 
 /* O filtro de tipo esconde a consulta, mas o horário continua ocupado. */

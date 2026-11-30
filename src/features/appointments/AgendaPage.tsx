@@ -15,12 +15,21 @@ import {
   Plus,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
+import { ApiError } from "../../api/client";
 import type {
   Appointment,
   AvailabilitySlot,
   Clinic,
   DoctorAvailability,
+  DoctorScheduleBlock,
   Member,
 } from "../../api/types";
 import { parseGuid } from "../../api/identifiers";
@@ -32,7 +41,14 @@ import { ContextBar } from "../../components/ContextBar";
 import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 import { FilterChips } from "../../components/FilterChips";
 import { AppointmentPatientActionDialog } from "../patient-actions/AppointmentPatientActionDialog";
-import { DoctorBlocksCard } from "./DoctorBlocksCard";
+import { BlockDayPopover } from "./BlockDayPopover";
+import { isFullDayBlock } from "./blockPeriods";
+import { summarizeUpcomingBlocks } from "./upcomingBlocksModel";
+import { UpcomingBlocks } from "./UpcomingBlocks";
+import { DayBlockMenu } from "./DayBlockMenu";
+import { buildDayBlockMenu, type DayBlockOption } from "./dayBlockMenuModel";
+import { getDateOnlyInTimeZone } from "./calendarAvailability";
+import { useDoctorBlocks } from "./useDoctorBlocks";
 import {
   appointmentTypeLabels,
   parseDateOnly,
@@ -44,7 +60,6 @@ import {
   type TypeFilter,
 } from "./agendaTimeline";
 import {
-  getDoctorName,
   getShortDoctorName,
   listReachableDoctors,
   resolveActiveDoctor,
@@ -141,6 +156,17 @@ export function AgendaPage({
     ? doctors.find((candidate) => candidate.userId === session?.userId) ?? null
     : resolveActiveDoctor(doctors, requestedDoctorId, session?.userId);
   const personalAgenda = Boolean(personal && can(session, "ReadClinicalRecord"));
+  // Ausências: a administração gerencia a agenda de qualquer médico; o médico, só a própria.
+  const canManageBlocks = Boolean(
+    doctor &&
+      (can(session, "ManageClinicMemberships") ||
+        (can(session, "ReadClinicalRecord") && doctor.userId === session?.userId)),
+  );
+  const doctorBlocks = useDoctorBlocks(doctor?.userId ?? "", canManageBlocks);
+  const [dayMenu, setDayMenu] = useState<{ date: string; x: number; y: number } | null>(
+    null,
+  );
+  const closeDayMenu = useCallback(() => setDayMenu(null), []);
 
   const availabilityFrom = format(startOfMonth(month), "yyyy-MM-dd");
   const availabilityTo = format(endOfMonth(month), "yyyy-MM-dd");
@@ -251,15 +277,43 @@ export function AgendaPage({
     (entry) => entry.date === day,
   );
 
+  // Dia inteiro bloqueado chega sem períodos; períodos que cobrem toda a grade chegam como
+  // "Blocked" com as faixas, e aí os intervalos entre elas continuam valendo.
+  const clinicToday = getDateOnlyInTimeZone(timeZone, new Date());
+  const selectedDayBlocks = (doctorBlocks.schedule.data?.blocks ?? []).filter(
+    (block) => block.date === day,
+  );
+  const dayBlocked =
+    availabilityDay?.status === "Blocked" &&
+    !availabilityDay.blockedPeriods?.length;
+  // "Bloquear" no cabeçalho só aparece em dia com agenda, ainda não passado nem bloqueado
+  // inteiro; o dia bloqueado se libera pela própria faixa.
+  const canBlockDay =
+    canManageBlocks &&
+    !(clinicToday && day < clinicToday) &&
+    availabilityDay !== undefined &&
+    availabilityDay.status !== "NoSchedule" &&
+    !dayBlocked &&
+    !selectedDayBlocks.some(isFullDayBlock);
+
   const rows = useMemo(
     () =>
       buildDayTimeline({
         appointments: dayAppointments,
         slots: availabilityDay?.slots ?? [],
+        blockedPeriods: availabilityDay?.blockedPeriods,
+        dayBlocked,
         timeZone,
         typeFilter,
       }),
-    [availabilityDay?.slots, dayAppointments, timeZone, typeFilter],
+    [
+      availabilityDay?.blockedPeriods,
+      dayBlocked,
+      availabilityDay?.slots,
+      dayAppointments,
+      timeZone,
+      typeFilter,
+    ],
   );
 
   const stats = getDayStats(dayAppointments);
@@ -301,6 +355,58 @@ export function AgendaPage({
     if (doctor) booking.set("doctorId", doctor.userId);
     if (slot) booking.set("time", slot.label);
     navigate(`/app/agenda/nova?${booking.toString()}`);
+  }
+
+  function buildMenuFor(date: string) {
+    return buildDayBlockMenu({
+      date,
+      intervals: doctorBlocks.schedule.data?.intervals ?? [],
+      blocks: doctorBlocks.schedule.data?.blocks ?? [],
+      appointments: doctorAppointments,
+      timeZone,
+    });
+  }
+
+  /** Botão direito num dia: abre o menu de bloqueio só quando há o que fazer naquela data. */
+  function openDayMenu(date: string, event: MouseEvent<HTMLElement>) {
+    if (!canManageBlocks) return;
+    if (clinicToday && date < clinicToday) return;
+    const menu = buildMenuFor(date);
+    if (menu.removals.length === 0 && menu.options.length === 0) return;
+    event.preventDefault();
+    doctorBlocks.addBlock.reset();
+    doctorBlocks.removeBlock.reset();
+    // Pela tecla de menu (ou Shift+F10) o evento chega sem coordenadas: ancora no dia.
+    const fromKeyboard = event.clientX === 0 && event.clientY === 0;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setDayMenu({
+      date,
+      x: fromKeyboard ? rect.left + rect.width / 2 : event.clientX,
+      y: fromKeyboard ? rect.bottom : event.clientY,
+    });
+  }
+
+  function blockFromMenu(option: DayBlockOption) {
+    if (!dayMenu) return;
+    doctorBlocks.addBlock.mutate(
+      {
+        date: dayMenu.date,
+        reason: null,
+        ...(option.range
+          ? { startLocal: option.range.start, endLocal: option.range.end }
+          : {}),
+      },
+      { onSuccess: closeDayMenu },
+    );
+  }
+
+  function releaseBlock(block: DoctorScheduleBlock) {
+    doctorBlocks.addBlock.reset();
+    doctorBlocks.removeBlock.mutate(block);
+  }
+
+  function removeFromMenu(block: DoctorScheduleBlock) {
+    doctorBlocks.removeBlock.mutate(block, { onSuccess: closeDayMenu });
   }
 
   function bookQuickAppointment() {
@@ -510,6 +616,18 @@ export function AgendaPage({
               countByDate={countByDate}
               onMonthChange={setMonth}
               onDateChange={changeDay}
+              onDayContextMenu={canManageBlocks ? openDayMenu : undefined}
+              footer={
+                canManageBlocks ? (
+                  <UpcomingBlocks
+                    chips={summarizeUpcomingBlocks(
+                      doctorBlocks.schedule.data?.blocks ?? [],
+                      clinicToday ?? day,
+                    )}
+                    onOpen={changeDay}
+                  />
+                ) : undefined
+              }
             />
           )}
 
@@ -544,19 +662,6 @@ export function AgendaPage({
             />
           ) : null}
 
-          {doctor ? (
-            <DoctorBlocksCard
-              key={doctor.userId}
-              doctorId={doctor.userId}
-              doctorName={getDoctorName(doctor)}
-              selectedDate={day}
-              canEdit={
-                can(session, "ManageClinicMemberships") ||
-                (can(session, "ReadClinicalRecord") &&
-                  doctor.userId === session?.userId)
-              }
-            />
-          ) : null}
         </div>
 
         {!doctor ? (
@@ -602,6 +707,28 @@ export function AgendaPage({
             freeSlots={freeSlots}
             rows={rows}
             emptyMessage={emptyMessage}
+            dayBlocked={dayBlocked}
+            headerAction={
+              canBlockDay && doctor ? (
+                <BlockDayPopover
+                  key={`${doctor.userId}-${day}`}
+                  doctorId={doctor.userId}
+                  date={day}
+                  dayAppointments={dayAppointments}
+                  timeZone={timeZone}
+                />
+              ) : undefined
+            }
+            dayBlocks={canManageBlocks ? selectedDayBlocks : undefined}
+            onReleaseBlock={canManageBlocks ? releaseBlock : undefined}
+            releasingBlock={doctorBlocks.removeBlock.isPending}
+            releaseError={
+              doctorBlocks.removeBlock.error && !dayMenu
+                ? doctorBlocks.removeBlock.error instanceof ApiError
+                  ? doctorBlocks.removeBlock.error.message
+                  : "Não foi possível liberar o bloqueio."
+                : null
+            }
             personal={personalAgenda}
             canOpenConsultation={can(session, "ReadTranscription")}
             canManagePatientAction={can(
@@ -614,6 +741,25 @@ export function AgendaPage({
           />
         )}
       </div>
+      {dayMenu ? (
+        <DayBlockMenu
+          key={`${dayMenu.date}-${dayMenu.x}-${dayMenu.y}`}
+          date={dayMenu.date}
+          anchor={dayMenu}
+          menu={buildMenuFor(dayMenu.date)}
+          pending={doctorBlocks.addBlock.isPending || doctorBlocks.removeBlock.isPending}
+          error={(() => {
+            const error = doctorBlocks.addBlock.error ?? doctorBlocks.removeBlock.error;
+            if (!error) return null;
+            return error instanceof ApiError
+              ? error.message
+              : "Não foi possível atualizar o bloqueio.";
+          })()}
+          onBlock={blockFromMenu}
+          onRemove={removeFromMenu}
+          onClose={closeDayMenu}
+        />
+      ) : null}
       {patientActionAppointment ? (
         <AppointmentPatientActionDialog
           appointment={patientActionAppointment}

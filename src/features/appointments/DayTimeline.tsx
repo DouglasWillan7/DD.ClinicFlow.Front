@@ -1,7 +1,14 @@
 import clsx from "clsx";
 import { formatInTimeZone } from "date-fns-tz";
-import { Plus, ShieldCheck, Video } from "lucide-react";
-import type { Appointment, AvailabilitySlot, Member } from "../../api/types";
+import { CalendarCheck, CalendarOff, Plus, ShieldCheck, Video } from "lucide-react";
+import type { ReactNode } from "react";
+import type {
+  Appointment,
+  AvailabilitySlot,
+  DoctorScheduleBlock,
+  Member,
+} from "../../api/types";
+import { isFullDayBlock } from "./blockPeriods";
 import { appointmentTypeLabels, getInitials } from "./appointmentLabels";
 import {
   appointmentStatusLabels,
@@ -19,6 +26,18 @@ export interface DayTimelineProps {
   freeSlots: number;
   rows: TimelineRow[];
   emptyMessage: string;
+  /** Dia inteiro bloqueado: a faixa no topo explica por que não há horário livre. */
+  dayBlocked?: boolean;
+  /** Ação ao lado dos horários livres ("Bloquear", para quem gerencia a agenda). */
+  headerAction?: ReactNode;
+  /**
+   * Bloqueios do dia com motivo e id, só para quem gerencia a agenda: as faixas ganham o
+   * motivo e "Liberar". Sem eles, a faixa mostra só o horário.
+   */
+  dayBlocks?: DoctorScheduleBlock[];
+  onReleaseBlock?(block: DoctorScheduleBlock): void;
+  releasingBlock?: boolean;
+  releaseError?: string | null;
   personal?: boolean;
   canOpenConsultation?: boolean;
   canManagePatientAction?: boolean;
@@ -40,6 +59,12 @@ export function DayTimeline({
   freeSlots,
   rows,
   emptyMessage,
+  dayBlocked = false,
+  headerAction,
+  dayBlocks = [],
+  onReleaseBlock,
+  releasingBlock = false,
+  releaseError = null,
   personal = false,
   canOpenConsultation = false,
   canManagePatientAction = false,
@@ -51,6 +76,30 @@ export function DayTimeline({
   const hasAppointments = rows.some((row) => row.kind === "appointment");
   const doctorName = getDoctorName(doctor);
   const specialty = doctor.specialty?.trim();
+  const fullDayBlock = dayBlocks.find(isFullDayBlock);
+
+  function blockFor(start: string, end: string) {
+    return dayBlocks.find(
+      (block) =>
+        block.startLocal?.slice(0, 5) === start && block.endLocal?.slice(0, 5) === end,
+    );
+  }
+
+  function releaseButton(block: DoctorScheduleBlock | undefined, what: string) {
+    if (!block || !onReleaseBlock) return null;
+    return (
+      <button
+        type="button"
+        className={styles.releaseButton}
+        aria-label={`Liberar ${what}`}
+        disabled={releasingBlock}
+        onClick={() => onReleaseBlock(block)}
+      >
+        <CalendarCheck size={16} aria-hidden="true" />
+        Liberar
+      </button>
+    );
+  }
 
   return (
     <section
@@ -62,6 +111,7 @@ export function DayTimeline({
           <h1 id="agenda-doctor-title" className={styles.personalTimelineTitle}>
             {dayTitle}
           </h1>
+          {headerAction}
         </header>
       ) : (
         <header className={styles.doctorHeader}>
@@ -80,8 +130,28 @@ export function DayTimeline({
           <span className={styles.freeSlotsPill}>
             {formatFreeSlots(freeSlots)}
           </span>
+          {headerAction}
         </header>
       )}
+
+      {releaseError ? (
+        <p className={styles.releaseError} role="alert">
+          {releaseError}
+        </p>
+      ) : null}
+
+      {dayBlocked ? (
+        <div className={clsx(styles.blockedBand, styles.dayBlockedBand)} role="status">
+          <CalendarOff size={16} aria-hidden="true" />
+          <span className={styles.blockedBandText}>
+            Dia inteiro bloqueado na agenda do médico.
+            {fullDayBlock?.reason ? (
+              <span className={styles.blockedReason}> · {fullDayBlock.reason}</span>
+            ) : null}
+          </span>
+          {releaseButton(fullDayBlock, "o dia inteiro")}
+        </div>
+      ) : null}
 
       {rows.length ? (
         <ul className={styles.timeline}>
@@ -151,6 +221,25 @@ export function DayTimeline({
               );
             }
 
+            if (row.kind === "blocked") {
+              const block = blockFor(row.start, row.end);
+              return (
+                <li key={row.key} className={styles.timelineRow}>
+                  <span className={styles.rowTime}>{row.start}</span>
+                  <div className={styles.blockedBand}>
+                    <CalendarOff size={16} aria-hidden="true" />
+                    <span className={styles.blockedBandText}>
+                      Bloqueado · {row.start} – {row.end}
+                      {block?.reason ? (
+                        <span className={styles.blockedReason}> · {block.reason}</span>
+                      ) : null}
+                    </span>
+                    {releaseButton(block, `das ${row.start} às ${row.end}`)}
+                  </div>
+                </li>
+              );
+            }
+
             if (row.kind === "break") {
               return (
                 <li key={row.key} className={styles.timelineRow}>
@@ -180,7 +269,7 @@ export function DayTimeline({
         </ul>
       ) : null}
 
-      {hasAppointments ? null : (
+      {hasAppointments || dayBlocked ? null : (
         <p className={styles.emptyMessage} role="status">
           {emptyMessage}
         </p>

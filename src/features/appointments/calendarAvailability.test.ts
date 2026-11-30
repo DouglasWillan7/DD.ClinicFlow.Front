@@ -38,6 +38,8 @@ test("habilita e seleciona somente data disponível com slot real", () => {
     selected: true,
     withoutSlots: false,
     status: "disponível",
+    blocked: false,
+    partiallyBlocked: false,
   });
 });
 
@@ -49,6 +51,8 @@ test.each(unavailableCases)(
       selected: false,
       withoutSlots,
       status: label,
+      blocked: status === "Blocked",
+      partiallyBlocked: false,
     });
   },
 );
@@ -59,6 +63,8 @@ test("desabilita data ausente da disponibilidade", () => {
     selected: false,
     withoutSlots: false,
     status: "indisponível",
+    blocked: false,
+    partiallyBlocked: false,
   });
 });
 
@@ -73,6 +79,8 @@ test("data passada no fuso da clínica prevalece sobre o status da API", () => {
     selected: false,
     withoutSlots: false,
     status: "data passada",
+    blocked: false,
+    partiallyBlocked: false,
   });
 });
 
@@ -90,7 +98,42 @@ test("permite data passada sem disponibilidade somente para navegação históri
     selected: true,
     withoutSlots: false,
     status: "data passada",
+    blocked: false,
+    partiallyBlocked: false,
   });
+});
+
+test("na Agenda o dia bloqueado abre e o bloqueio parcial é identificado", () => {
+  const blockedDay = { date: "2026-08-10", status: "Blocked" as const, slots: [] };
+  expect(
+    getCalendarAvailabilityState({
+      date: "2026-08-10",
+      availability: blockedDay,
+      clinicToday: "2026-08-10",
+      selectedDate: "2026-08-10",
+      blockedSelectable: true,
+    }),
+  ).toMatchObject({ available: true, selected: true, blocked: true, status: "bloqueado" });
+
+  // Passado bloqueado continua como data passada: não há o que liberar.
+  expect(
+    getCalendarAvailabilityState({
+      date: "2026-08-09",
+      availability: { ...blockedDay, date: "2026-08-09" },
+      clinicToday: "2026-08-10",
+      selectedDate: null,
+      blockedSelectable: true,
+    }),
+  ).toMatchObject({ available: false, blocked: false, status: "data passada" });
+
+  expect(
+    state({
+      date: "2026-08-10",
+      status: "Available",
+      slots: [slot],
+      blockedPeriods: [{ startLocal: "14:00:00", endLocal: "18:00:00" }],
+    }),
+  ).toMatchObject({ available: true, partiallyBlocked: true, blocked: false });
 });
 
 test("calcula hoje no fuso da clínica e tolera identificador inválido", () => {
