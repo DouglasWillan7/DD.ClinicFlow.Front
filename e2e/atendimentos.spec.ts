@@ -94,7 +94,7 @@ const consultations = [
     actualEndUtc: "2026-11-03T13:37:00Z",
     hasTranscript: true,
     hasManualRecord: true,
-    savedPointsCount: 5,
+    savedPointsCount: 8,
     notesCount: 3,
   }),
   consultation({
@@ -173,12 +173,16 @@ const points = {
   processingStatus: "Available",
   waitingForSpeakerCount: 0,
   updatedAtUtc: null,
+  // Na ordem da conversa: temas repetidos e espalhados, como a extração devolve.
   points: [
-    point("p0", "Alert", "Pai com infarto aos 58 anos"),
     point("p1", "Symptom", "Tontura ao levantar, duas vezes na semana, sem síncope"),
+    point("p5", "Habit", "Caminhada de 30 minutos, 3 vezes por semana"),
     point("p2", "Medication", "Losartana 50 mg passa a ser tomada de 12 em 12 horas"),
-    point("p3", "Conduct", "Diário de pressão por 3 semanas, manhã e noite"),
     point("p4", "Guidance", "Reduzir sal e manter a caminhada"),
+    point("p6", "Medication", "Usa dipirona quando tem dor de cabeça"),
+    point("p0", "Alert", "Pai com infarto aos 58 anos"),
+    point("p3", "Conduct", "Diário de pressão por 3 semanas, manhã e noite"),
+    point("p7", "Habit", "Dorme cerca de 6 horas por noite"),
   ],
 };
 
@@ -235,7 +239,7 @@ test("abre na consulta de hoje e lê o atendimento anterior pelas abas", async (
   // A linha diz o que ficou registrado sem abrir o atendimento.
   const row = page.getByRole("button", { name: /03\/11\/2026 · 10:00/ });
   await expect(row).toContainText("Transcrição");
-  await expect(row).toContainText("5 pontos");
+  await expect(row).toContainText("8 pontos");
   await expect(row).toContainText("3 notas");
   // Consulta de outro ano mostra o ano no bloco de data.
   await expect(page.getByRole("button", { name: /22\/09\/2025/ })).toContainText("set/25");
@@ -245,9 +249,13 @@ test("abre na consulta de hoje e lê o atendimento anterior pelas abas", async (
   const detail = page.getByRole("region", { name: "03/11/2026 · 10:00" });
   await expect(detail.getByText("Presencial · 30 min · Dr. Rafael Monteiro · Particular")).toBeVisible();
   const summary = detail.getByRole("tabpanel", { name: "Resumo" });
-  for (const theme of ["Alerta", "Sintoma", "Medicação", "Conduta", "Orientação"]) {
-    await expect(summary.getByText(theme, { exact: true })).toBeVisible();
-  }
+  // Cada tema aparece uma vez, na ordem de leitura, com os pontos dele embaixo.
+  const themes = summary.locator("ul > li > div > strong");
+  await expect(themes).toHaveText(["Alerta", "Sintoma", "Medicação", "Conduta", "Hábito", "Orientação"]);
+  await expect(summary.getByRole("list", { name: "Medicação" }).getByRole("listitem")).toHaveText([
+    "Losartana 50 mg passa a ser tomada de 12 em 12 horas",
+    "Usa dipirona quando tem dor de cabeça",
+  ]);
   await expect(summary.getByText("PA no consultório 146x92 mmHg, FC 76 bpm, peso 71,4 kg.")).toBeVisible();
   await expect(summary.getByText("Laboratório enviou potássio 4,4 mEq/L e creatinina 0,8 mg/dL.")).toBeVisible();
   await page.screenshot({ path: "test-results/atendimentos-resumo-1440.png", fullPage: true });

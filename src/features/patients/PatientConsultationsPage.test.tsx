@@ -132,11 +132,23 @@ beforeEach(() => {
     if (path === `/consultations/${colleagueId}/important-points`) {
       return {
         sessionId: "session", processingStatus: "Available", waitingForSpeakerCount: 0, updatedAtUtc: null,
-        points: [{
-          id: "p1", category: "Symptom", generatedText: "Queimação", reviewedText: null,
-          displayText: "Queimação depois das refeições há 2 meses.", status: "Saved", version: 2,
-          firstEvidenceStartTimeMs: 9_000, evidence: [],
-        }],
+        points: [
+          {
+            id: "p1", category: "Symptom", generatedText: "Queimação", reviewedText: null,
+            displayText: "Queimação depois das refeições há 2 meses.", status: "Saved", version: 2,
+            firstEvidenceStartTimeMs: 9_000, evidence: [],
+          },
+          {
+            id: "p2", category: "Medication", generatedText: "Omeprazol", reviewedText: null,
+            displayText: "Omeprazol 20 mg em jejum.", status: "Saved", version: 2,
+            firstEvidenceStartTimeMs: 20_000, evidence: [],
+          },
+          {
+            id: "p3", category: "Symptom", generatedText: "Azia", reviewedText: null,
+            displayText: "Azia que piora ao deitar.", status: "Saved", version: 2,
+            firstEvidenceStartTimeMs: 31_000, evidence: [],
+          },
+        ],
       };
     }
     if (path === `/appointments/${confirmedId}/start` && method === "POST") {
@@ -264,7 +276,11 @@ test("atendimento de colega abre no resumo e separa relato, transcrição e nota
   // Resumo: o tema do ponto em destaque, o começo do relato e a última nota pública.
   const summary = screen.getByRole("tabpanel", { name: "Resumo" });
   expect(await within(summary).findByText("Queimação depois das refeições há 2 meses.")).toBeVisible();
-  expect(within(summary).getByText("Sintoma")).toBeVisible();
+  // O tema aparece uma vez só, com os dois pontos dele embaixo, mesmo falados em momentos diferentes.
+  expect(within(summary).getAllByText("Sintoma")).toHaveLength(1);
+  expect(within(within(summary).getByRole("list", { name: "Sintoma" })).getAllByRole("listitem").map((item) => item.textContent))
+    .toEqual(["Queimação depois das refeições há 2 meses.", "Azia que piora ao deitar."]);
+  expect(within(summary).getByRole("list", { name: "Medicação" })).toHaveTextContent("Omeprazol 20 mg em jejum.");
   expect(await within(summary).findByText("Queixa: queimação depois das refeições há 2 meses.")).toBeVisible();
   expect(within(summary).queryByText(/Nega perda de peso/)).not.toBeInTheDocument();
   expect(within(summary).getByText("Encaminhada para gastroenterologia.")).toBeVisible();

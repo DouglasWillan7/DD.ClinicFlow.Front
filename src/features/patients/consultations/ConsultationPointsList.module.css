@@ -1,12 +1,16 @@
-.points {
+.groups,
+.items {
   display: grid;
-  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.points li {
+.groups {
+  gap: var(--space-4);
+}
+
+.group {
   display: grid;
   min-width: 0;
   grid-template-columns: 32px minmax(0, 1fr);
@@ -27,7 +31,7 @@
 .copy {
   display: grid;
   min-width: 0;
-  gap: 1px;
+  gap: 2px;
   color: var(--color-text-body);
 }
 
@@ -38,8 +42,30 @@
   line-height: 1.35;
 }
 
-.copy span {
+.items {
+  gap: 6px;
+}
+
+.items li {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* Vários pontos no mesmo tema: um marcador discreto separa um do outro. */
+.several li {
+  position: relative;
+  padding-left: 14px;
+}
+
+.several li::before {
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-text-disabled);
+  content: "";
 }
 
 .alert .icon {

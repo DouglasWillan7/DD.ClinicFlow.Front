@@ -15,6 +15,7 @@ import {
   type ConsultationPointCategory,
   getConsultationPointCategoryLabel,
 } from "../../transcription/importantPoints";
+import { groupConsultationPoints } from "./consultationPoints";
 import styles from "./ConsultationPointsList.module.css";
 
 const categoryIcons: Record<ConsultationPointCategory, LucideIcon> = {
@@ -28,9 +29,9 @@ const categoryIcons: Record<ConsultationPointCategory, LucideIcon> = {
 };
 
 /**
- * Pontos importantes salvos de um atendimento. O tema (sintoma, medicação, conduta...) é o que a
- * pessoa procura ao bater o olho, então vai em destaque, com ícone; o texto vem logo abaixo.
- * "Alerta" usa o âmbar de atenção para não se perder entre os outros.
+ * Pontos importantes salvos de um atendimento, agrupados por tema. O tema (sintoma, medicação,
+ * conduta...) é o que a pessoa procura ao bater o olho, então aparece uma vez só, em destaque e
+ * com ícone, e os pontos dele vêm embaixo. "Alerta" usa o âmbar de atenção para não se perder.
  */
 export function ConsultationPointsList({
   points,
@@ -40,19 +41,24 @@ export function ConsultationPointsList({
   className?: string;
 }) {
   return (
-    <ul className={clsx(styles.points, className)}>
-      {points.map((point) => {
+    <ul className={clsx(styles.groups, className)}>
+      {groupConsultationPoints(points).map((group) => {
         // Categoria que a web ainda não conhece cai no ícone neutro, com o rótulo de reserva.
-        const Icon = categoryIcons[point.category] ?? Bookmark;
-        const alert = point.category === "Alert";
+        const Icon = categoryIcons[group.category as ConsultationPointCategory] ?? Bookmark;
+        const label = getConsultationPointCategoryLabel(group.category);
         return (
-          <li key={point.id} className={clsx(alert && styles.alert)}>
+          <li key={group.category} className={clsx(styles.group, group.category === "Alert" && styles.alert)}>
             <span className={styles.icon} aria-hidden="true">
               <Icon size={17} />
             </span>
             <div className={styles.copy}>
-              <strong>{getConsultationPointCategoryLabel(point.category)}</strong>
-              <span>{point.displayText}</span>
+              <strong>{label}</strong>
+              {/* Com um ponto só o marcador sobra; com vários, ele separa um do outro. */}
+              <ul className={clsx(styles.items, group.points.length > 1 && styles.several)} aria-label={label}>
+                {group.points.map((point) => (
+                  <li key={point.id}>{point.displayText}</li>
+                ))}
+              </ul>
             </div>
           </li>
         );
