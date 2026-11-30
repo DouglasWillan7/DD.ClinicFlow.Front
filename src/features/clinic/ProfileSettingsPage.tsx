@@ -13,6 +13,7 @@ import { InlineError, SuccessNote } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
+import { SpecialtySelectField } from "../../components/SpecialtySelectField";
 import { onboardingKey } from "../onboarding/onboarding";
 import { currentUserKey } from "./profileQueries";
 import styles from "./ProfileSettings.module.css";
@@ -135,9 +136,9 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
           <div className={formStyles.grid}>
             <Field label="Registro profissional" {...register("medicalLicense")} />
             <Field label="Região do registro" {...register("medicalLicenseState")} />
-            <Field
+            <SpecialtySelectField
               className={formStyles.wide}
-              label="Especialidade"
+              savedValue={profile.specialty}
               {...register("specialty")}
             />
           </div>

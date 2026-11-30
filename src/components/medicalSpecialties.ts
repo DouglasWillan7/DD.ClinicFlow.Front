@@ -58,3 +58,14 @@ export const medicalSpecialties: readonly string[] = [
   "Reumatologia",
   "Urologia",
 ];
+
+/**
+ * Opções do select de especialidade. Uma especialidade gravada antes desta lista (texto livre ou
+ * nome que o CFM não reconhece mais) entra no topo: sem ela o select apareceria vazio e salvar o
+ * formulário apagaria o valor sem aviso.
+ */
+export function specialtyOptions(saved?: string | null): readonly string[] {
+  return saved?.trim() && !medicalSpecialties.includes(saved)
+    ? [saved, ...medicalSpecialties]
+    : medicalSpecialties;
+}

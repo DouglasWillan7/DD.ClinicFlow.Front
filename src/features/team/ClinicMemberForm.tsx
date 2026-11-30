@@ -24,6 +24,7 @@ import { Field, SelectField, TextAreaField } from "../../components/Field";
 import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
 import { InternationalPhoneField } from "../../components/InternationalPhoneField";
+import { SpecialtySelectField } from "../../components/SpecialtySelectField";
 import { timeZoneLabel } from "../clinic/clinicTimeZone";
 import { DoctorPlansEditor } from "../clinic/DoctorPlansEditor";
 import {
@@ -391,7 +392,11 @@ export function ClinicMemberForm({
               placeholder="BR"
               {...register("professionalRegistrationCountryCode")}
             />
-            <Field className={formStyles.wide} label="Especialidade" {...register("specialty")} />
+            <SpecialtySelectField
+              className={formStyles.wide}
+              savedValue={member?.doctorProfile?.specialty}
+              {...register("specialty")}
+            />
             <Field className={formStyles.wide} label="Áreas de atuação" {...register("practiceAreas")} />
             <TextAreaField
               className={formStyles.wide}
