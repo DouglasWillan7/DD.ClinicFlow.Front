@@ -532,12 +532,17 @@ export type PatientSituation =
   | "NovoPaciente"
   | "Inativo";
 
+/** Compartilhamento do paciente com o médico logado (`PatientSharingStatus` no backend). */
+export type PatientSharingStatus = "Shared" | "AwaitingPatient" | "NotShared";
+
 /** Projeção operacional de GET /patients para listagem e agendamento. */
 export interface PatientListItem extends PatientDemographic {
   lastAppointmentUtc: string | null;
   nextAppointmentUtc: string | null;
   nextAppointmentType: AppointmentType | null;
   situation: PatientSituation;
+  /** Só vem para sessão de médico; nulo para secretaria, enfermagem e administração. */
+  sharingStatus?: PatientSharingStatus | null;
 }
 
 export type BodyMeasurementType =

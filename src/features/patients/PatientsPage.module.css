@@ -129,11 +129,88 @@
 }
 
 .identityCopy {
+  display: flex;
   min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+/*
+ * Compartilhamento com o médico logado: fica com a pessoa, não com a situação da agenda.
+ * Só o ícone na linha; o rótulo vai no tooltip e no nome acessível do botão da linha.
+ */
+.sharing {
+  position: relative;
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.sharing[data-tone="warning"] {
+  color: var(--color-warning-text);
+  background: var(--color-warning-tint);
+}
+
+.sharing[data-tone="neutral"] {
+  color: var(--color-text-body);
+  background: var(--color-neutral-tint);
+}
+
+.sharingTip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: var(--z-tooltip);
+  display: grid;
+  width: max-content;
+  max-width: 260px;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--color-text-body);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 4px);
+  transition:
+    opacity var(--transition-fast),
+    transform var(--transition-fast),
+    visibility var(--transition-fast);
+}
+
+.sharingTip strong {
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Mouse sobre o ícone ou foco de teclado na linha. */
+.sharing:hover .sharingTip,
+.row:focus-visible .sharingTip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sharingTip {
+    transition: none;
+  }
 }
 
 .name {
   display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
