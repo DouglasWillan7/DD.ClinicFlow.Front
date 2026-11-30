@@ -1,12 +1,22 @@
 import clsx from "clsx";
-import { CalendarPlus, ClipboardList, Stethoscope, Video } from "lucide-react";
+import {
+  Bookmark,
+  CalendarPlus,
+  ClipboardList,
+  MapPinCheck,
+  MessageSquareText,
+  PenLine,
+  Sparkles,
+} from "lucide-react";
 import type { PatientConsultation } from "../../../api/types";
 import { Button } from "../../../components/Button";
 import { EmptyState, ErrorBlock, LoadingBlock } from "../../../components/Feedback";
 import { appointmentTypeLabels } from "../../appointments/appointmentLabels";
 import { AppointmentStatusBadge } from "../../appointments/AppointmentStatusBadge";
+import { formatDateTimeInZone } from "../../clinic/clinicTimeZone";
 import {
   type ConsultationFilter,
+  consultationDayParts,
   consultationFilters,
   consultationWhenLabel,
   countConsultationsByFilter,
@@ -35,6 +45,59 @@ function countLabel(count: number) {
   return `${count} ${count === 1 ? "atendimento" : "atendimentos"}`;
 }
 
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/**
+ * O que ficou registrado, para escolher o atendimento certo sem abrir um por um. Antes de
+ * acontecer, a única coisa a dizer é se o paciente já chegou.
+ */
+function RegistryMarks({ item, timeZone }: { item: PatientConsultation; timeZone: string }) {
+  if (item.status === "Confirmed" && item.checkInAtUtc) {
+    return (
+      <span className={styles.marks}>
+        <span>
+          <MapPinCheck size={13} aria-hidden="true" />
+          Chegou às {formatDateTimeInZone(item.checkInAtUtc, timeZone, { timeStyle: "short" })}
+        </span>
+      </span>
+    );
+  }
+  if (item.status !== "Completed" && item.status !== "InProgress") return null;
+  const hasAny =
+    item.hasTranscript || item.hasManualRecord || item.savedPointsCount > 0 || item.notesCount > 0;
+  if (!hasAny) return null;
+  return (
+    <span className={styles.marks}>
+      {item.hasTranscript ? (
+        <span>
+          <Sparkles size={13} aria-hidden="true" />
+          Transcrição
+        </span>
+      ) : null}
+      {item.hasManualRecord ? (
+        <span>
+          <PenLine size={13} aria-hidden="true" />
+          Relato
+        </span>
+      ) : null}
+      {item.savedPointsCount > 0 ? (
+        <span>
+          <Bookmark size={13} aria-hidden="true" />
+          {plural(item.savedPointsCount, "ponto", "pontos")}
+        </span>
+      ) : null}
+      {item.notesCount > 0 ? (
+        <span>
+          <MessageSquareText size={13} aria-hidden="true" />
+          {plural(item.notesCount, "nota", "notas")}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 export function ConsultationListPanel({
   items,
   filter,
@@ -55,7 +118,7 @@ export function ConsultationListPanel({
 
   function row(item: PatientConsultation) {
     const selected = item.appointmentId === selectedId;
-    const TypeIcon = item.type === "Teleconsultation" ? Video : Stethoscope;
+    const date = consultationDayParts(item.startUtc, timeZone);
     return (
       <li key={item.appointmentId}>
         <button
@@ -64,15 +127,27 @@ export function ConsultationListPanel({
           aria-pressed={selected}
           onClick={() => onSelect(item.appointmentId)}
         >
-          <span className={styles.icon} aria-hidden="true">
-            <TypeIcon size={18} />
+          <span className={clsx(styles.day, date.isToday && styles.today)} aria-hidden="true">
+            <strong>{date.day}</strong>
+            <span>{date.label}</span>
           </span>
           <span className={styles.copy}>
-            <strong>{consultationWhenLabel(item.startUtc, timeZone)}</strong>
-            <span className={styles.meta}>
-              {appointmentTypeLabels[item.type]} · {item.doctorName}
+            <span className={styles.top}>
+              <strong>
+                {/* O bloco ao lado mostra a data para quem vê; aqui ela vai inteira para o leitor de tela. */}
+                <span className="srOnly">{consultationWhenLabel(item.startUtc, timeZone)} · </span>
+                <span aria-hidden="true">
+                  {formatDateTimeInZone(item.startUtc, timeZone, { timeStyle: "short" })} ·{" "}
+                </span>
+                {appointmentTypeLabels[item.type]}
+              </strong>
+              <AppointmentStatusBadge status={item.status} className={styles.badge} />
             </span>
-            <AppointmentStatusBadge status={item.status} className={styles.badge} />
+            <span className={styles.meta}>
+              {item.doctorName}
+              {item.isOwn ? " (você)" : ""}
+            </span>
+            <RegistryMarks item={item} timeZone={timeZone} />
           </span>
         </button>
       </li>

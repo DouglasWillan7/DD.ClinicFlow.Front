@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../../api/client";
 import type { ConsultationRecord, Patient, PatientConsultation } from "../../api/types";
 import { PatientConsultationsPage } from "./PatientConsultationsPage";
@@ -51,6 +51,10 @@ function consultation(overrides: Partial<PatientConsultation>): PatientConsultat
     checkInAtUtc: null,
     actualStartUtc: null,
     actualEndUtc: null,
+    hasTranscript: false,
+    hasManualRecord: false,
+    savedPointsCount: 0,
+    notesCount: 0,
     ...overrides,
   };
 }
@@ -80,12 +84,16 @@ const items: PatientConsultation[] = [
     endUtc: "2026-10-22T19:20:00Z",
     actualStartUtc: "2026-10-22T19:02:00Z",
     actualEndUtc: "2026-10-22T19:19:00Z",
+    hasTranscript: true,
+    hasManualRecord: true,
+    savedPointsCount: 1,
+    notesCount: 1,
   }),
 ];
 
 const colleagueRecord: ConsultationRecord = {
   appointmentId: colleagueId,
-  manualText: "Queixa: queimação depois das refeições há 2 meses.",
+  manualText: "Queixa: queimação depois das refeições há 2 meses.\nNega perda de peso e disfagia.",
   manualTextUpdatedAtUtc: "2026-10-22T19:15:00Z",
   notes: [{
     id: "note-public",
@@ -138,6 +146,18 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  Reflect.deleteProperty(window, "matchMedia");
+});
+
+/** Simula a largura de celular: lista e detalhe deixam de caber lado a lado. */
+function useNarrowScreen() {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+  });
+}
+
 function renderPage(query = "") {
   window.history.replaceState({}, "", `/app/pacientes/${patient.id}/atendimentos${query}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -164,10 +184,47 @@ test("separa as consultas em aberto das anteriores e identifica o atendimento do
   expect(past[0]).toHaveTextContent("Cancelada");
   expect(past[1]).toHaveTextContent("Dr. Rafael Moura");
   expect(past[1]).toHaveTextContent("Realizada");
+  // A linha diz o que ficou registrado; a consulta cancelada não tem o que dizer.
+  expect(past[1]).toHaveTextContent("Transcrição");
+  expect(past[1]).toHaveTextContent("Relato");
+  expect(past[1]).toHaveTextContent("1 ponto");
+  expect(past[1]).toHaveTextContent("1 nota");
+  expect(past[0]).not.toHaveTextContent("nota");
+  expect(open[0]).toHaveTextContent("Chegou às 13:52");
+  expect(open[0]).toHaveTextContent("Dra. Helena Duarte (você)");
 
   await userEvent.setup().click(screen.getByRole("button", { name: /Não realizados/ }));
   expect(screen.queryByRole("list", { name: "Em aberto" })).not.toBeInTheDocument();
   expect(within(screen.getByRole("list", { name: "Anteriores" })).getAllByRole("button")).toHaveLength(1);
+});
+
+test("com lista e detalhe lado a lado, já abre o último atendimento realizado sem mexer no link", async () => {
+  renderPage();
+
+  expect(await screen.findByText("Atendimento de Dr. Rafael Moura")).toBeVisible();
+  expect(screen.getByRole("button", { name: /22\/10\/2026 · 16:00/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("Selecione um atendimento")).not.toBeInTheDocument();
+  expect(window.location.search).toBe("");
+});
+
+test("no celular abre na lista e só mostra o detalhe do atendimento escolhido", async () => {
+  useNarrowScreen();
+  const user = userEvent.setup();
+  renderPage();
+
+  expect(await screen.findByText("4 atendimentos")).toBeVisible();
+  expect(screen.queryByText("Atendimento de Dr. Rafael Moura")).not.toBeInTheDocument();
+  // O jsdom não avalia media query e o CSS do teste deixa o botão com display none: sem nome
+  // acessível, ele é buscado pelo texto e clicado com fireEvent.
+  expect(screen.queryByText("Voltar aos atendimentos")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: /22\/10\/2026 · 16:00/ }));
+  expect(await screen.findByText("Atendimento de Dr. Rafael Moura")).toBeVisible();
+  expect(window.location.search).toBe(`?atendimento=${colleagueId}`);
+
+  fireEvent.click(screen.getByText("Voltar aos atendimentos"));
+  await waitFor(() => expect(screen.queryByText("Atendimento de Dr. Rafael Moura")).not.toBeInTheDocument());
+  expect(window.location.search).toBe("");
 });
 
 test("inicia o atendimento da consulta confirmada e vai para a tela do atendimento", async () => {
@@ -176,7 +233,10 @@ test("inicia o atendimento da consulta confirmada e vai para a tela do atendimen
 
   expect(await screen.findByText("Pronta para atender")).toBeVisible();
   expect(screen.getByText("Retorno para mostrar os exames de sangue.")).toBeVisible();
-  expect(screen.getByText("Chegou às 13:52")).toBeVisible();
+  const detail = screen.getByRole("region", { name: "01/12/2026 · 14:00" });
+  expect(within(detail).getByText("Chegou às 13:52")).toBeVisible();
+  // Médico e convênio sobem para o cabeçalho, junto do estado e da ação principal.
+  expect(within(detail).getByText("Presencial · 30 min · Dra. Helena Duarte · Particular")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Iniciar atendimento" }));
 
   await waitFor(() =>
@@ -192,15 +252,32 @@ test("consulta aguardando o paciente explica por que não dá para iniciar", asy
   expect(screen.queryByRole("button", { name: "Iniciar atendimento" })).not.toBeInTheDocument();
 });
 
-test("atendimento de colega mostra o registro, os pontos salvos e só as notas públicas, sem escrita", async () => {
+test("atendimento de colega abre no resumo e separa relato, transcrição e notas em abas, sem escrita", async () => {
+  const user = userEvent.setup();
   renderPage(`?atendimento=${colleagueId}`);
 
   expect(await screen.findByText("Atendimento de Dr. Rafael Moura")).toBeVisible();
-  expect(await screen.findByText("Queixa: queimação depois das refeições há 2 meses.")).toBeVisible();
-  const transcript = await screen.findByRole("region", { name: "Transcrição do atendimento" });
+  const tabs = within(screen.getByRole("tablist", { name: "Partes do registro" })).getAllByRole("tab");
+  expect(tabs.map((tab) => tab.textContent)).toEqual(["Resumo", "Relato", "Transcrição", "Notas1"]);
+  expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+
+  // Resumo: o tema do ponto em destaque, o começo do relato e a última nota pública.
+  const summary = screen.getByRole("tabpanel", { name: "Resumo" });
+  expect(await within(summary).findByText("Queimação depois das refeições há 2 meses.")).toBeVisible();
+  expect(within(summary).getByText("Sintoma")).toBeVisible();
+  expect(await within(summary).findByText("Queixa: queimação depois das refeições há 2 meses.")).toBeVisible();
+  expect(within(summary).queryByText(/Nega perda de peso/)).not.toBeInTheDocument();
+  expect(within(summary).getByText("Encaminhada para gastroenterologia.")).toBeVisible();
+
+  await user.click(within(summary).getByRole("button", { name: "Ler relato completo" }));
+  expect(screen.getByRole("tabpanel", { name: "Relato" })).toHaveTextContent("Nega perda de peso e disfagia.");
+
+  await user.click(screen.getByRole("tab", { name: "Transcrição" }));
+  const transcript = screen.getByRole("region", { name: "Transcrição do atendimento" });
   expect(transcript).toHaveTextContent("Mariana Costa Ribeiro");
   expect(transcript).toHaveTextContent("Faz uns dois meses que eu sinto queimação.");
-  expect(await screen.findByText("Queimação depois das refeições há 2 meses.")).toBeVisible();
+
+  await user.click(screen.getByRole("tab", { name: /Notas/ }));
   const notes = screen.getByRole("list", { name: "Notas do atendimento" });
   expect(notes).toHaveTextContent("Encaminhada para gastroenterologia.");
   expect(notes).toHaveTextContent("Pública");

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { formatInTimeZone } from "date-fns-tz";
 import { ArrowLeft, ClipboardList } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ApiError } from "../../api/client";
 import type {
   Appointment,
@@ -19,7 +19,11 @@ import { useClinicTimeZone } from "../clinic/clinicTimeZone";
 import { ClinicalAccessNotice } from "./ClinicalAccessNotice";
 import { ConsultationDetailPanel } from "./consultations/ConsultationDetailPanel";
 import { ConsultationListPanel } from "./consultations/ConsultationListPanel";
-import { type ConsultationFilter, consultationKeys } from "./consultations/consultationQueries";
+import {
+  type ConsultationFilter,
+  consultationKeys,
+  pickDefaultConsultation,
+} from "./consultations/consultationQueries";
 import { usePatientClinicalSummary } from "./exams/clinicalReportQueries";
 import { isClinicalAccessDenied } from "./patientClinicalAccess";
 import { PatientHeader } from "./PatientHeader";
@@ -27,10 +31,24 @@ import styles from "./PatientConsultationsPage.module.css";
 
 const emptyItems: PatientConsultation[] = [];
 
+/** O mesmo corte do CSS: a partir de 960px lista e detalhe ficam lado a lado. */
+const sideBySideQuery = "(min-width: 960px)";
+
+function subscribeToLayout(onChange: () => void) {
+  const media = window.matchMedia?.(sideBySideQuery);
+  media?.addEventListener("change", onChange);
+  return () => media?.removeEventListener("change", onChange);
+}
+
+function isSideBySide() {
+  return window.matchMedia?.(sideBySideQuery).matches ?? true;
+}
+
 /**
  * Aba Atendimentos do prontuário: as consultas do paciente com o médico logado, em qualquer
  * estado, e os atendimentos já realizados por colegas da clínica. É daqui que o médico inicia o
- * atendimento de uma consulta confirmada.
+ * atendimento de uma consulta confirmada. Com lista e detalhe lado a lado, a aba já abre no
+ * atendimento mais relevante; no celular ela abre na lista, que é a tela inteira.
  */
 export function PatientConsultationsPage({ patientId }: { patientId: string }) {
   const { request, session } = useAuth();
@@ -39,7 +57,8 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<ConsultationFilter>("all");
-  const selectedId = params.get("atendimento");
+  const linkedId = params.get("atendimento");
+  const sideBySide = useSyncExternalStore(subscribeToLayout, isSideBySide, () => true);
   const listKey = consultationKeys.patient(patientId);
 
   const patient = useQuery({
@@ -66,6 +85,8 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
   });
 
   const items = list.data?.items ?? emptyItems;
+  // A escolha automática não vai para a URL: o link continua dizendo só o que a pessoa escolheu.
+  const selectedId = linkedId ?? (sideBySide ? pickDefaultConsultation(items, timeZone) : null);
   const selected = selectedId ? items.find((item) => item.appointmentId === selectedId) ?? null : null;
 
   function select(appointmentId: string | null) {
@@ -106,6 +127,8 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
   }
 
   const hasSelection = Boolean(selectedId);
+  // Paciente sem atendimento (ou lista que falhou): não sobra coluna de detalhe vazia ao lado.
+  const listOnly = !hasSelection && !list.isLoading;
   const startError =
     start.isError
       ? start.error instanceof Error && start.error.message
@@ -123,7 +146,7 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
         capabilities={clinicalSummary.data?.capabilities}
       />
 
-      <div className={clsx(styles.workspace, hasSelection && styles.hasSelection)}>
+      <div className={clsx(styles.workspace, hasSelection && styles.hasSelection, listOnly && styles.listOnly)}>
         <div className={styles.listColumn}>
           <ConsultationListPanel
             items={items}
@@ -141,29 +164,26 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
         </div>
 
         <div className={styles.detailColumn}>
-          {hasSelection ? (
+          {linkedId ? (
             <Button className={styles.mobileBack} type="button" variant="ghost" onClick={() => select(null)}>
               <ArrowLeft size={16} aria-hidden="true" />
               Voltar aos atendimentos
             </Button>
           ) : null}
 
-          {!hasSelection ? (
-            <section className={styles.detailEmpty}>
-              <ClipboardList size={28} aria-hidden="true" />
-              <h2>Selecione um atendimento</h2>
-              <p>Abra uma consulta da lista para ver os detalhes, iniciar o atendimento ou ler o registro.</p>
-            </section>
-          ) : list.isLoading ? (
+          {list.isLoading ? (
             <section className={styles.detailFeedback}>
               <LoadingBlock label="Carregando o atendimento…" />
             </section>
           ) : !selected ? (
-            <section className={styles.detailEmpty}>
-              <ClipboardList size={28} aria-hidden="true" />
-              <h2>Atendimento não encontrado</h2>
-              <p>O link pode estar incompleto ou o atendimento é de outro paciente.</p>
-            </section>
+            // Sem link e sem atendimento para abrir, a lista já explica o vazio ou o erro.
+            linkedId ? (
+              <section className={styles.detailEmpty}>
+                <ClipboardList size={28} aria-hidden="true" />
+                <h2>Atendimento não encontrado</h2>
+                <p>O link pode estar incompleto ou o atendimento é de outro paciente.</p>
+              </section>
+            ) : null
           ) : (
             <ConsultationDetailPanel
               key={selected.appointmentId}
