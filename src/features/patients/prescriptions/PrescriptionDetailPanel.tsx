@@ -10,6 +10,8 @@ import styles from "./PrescriptionDetailPanel.module.css";
 
 interface PrescriptionDetailPanelProps {
   prescription: Prescription;
+  /** Só o médico reaproveita o texto para emitir outra; a equipe consulta e imprime. */
+  canIssue: boolean;
   /** Fuso da clínica; emissão e cancelamento vêm em UTC. */
   timeZone: string;
   loadDocument(): Promise<Blob>;
@@ -21,6 +23,7 @@ interface PrescriptionDetailPanelProps {
 
 export function PrescriptionDetailPanel({
   prescription,
+  canIssue,
   timeZone,
   loadDocument,
   onUseAsBase,
@@ -99,15 +102,22 @@ export function PrescriptionDetailPanel({
       {cancelled ? (
         <p className={styles.cancelledNote}>
           <Ban size={16} aria-hidden="true" />
-          <span>Receita cancelada. O texto continua no histórico, mas o PDF não é mais entregue.</span>
+          <span>
+            {prescription.content
+              ? "Receita cancelada. O texto continua no histórico, mas o PDF não é mais entregue."
+              : "Receita cancelada pelo médico. O texto e o PDF não são mais entregues."}
+          </span>
         </p>
       ) : null}
 
-      <section className={styles.contentSection} aria-labelledby={contentId}>
-        <h3 id={contentId}>Texto da receita</h3>
-        {/* pre-wrap mantém as quebras de linha que o médico digitou. */}
-        <div className={styles.content}>{prescription.content}</div>
-      </section>
+      {/* A equipe não recebe o texto de uma receita cancelada. */}
+      {prescription.content ? (
+        <section className={styles.contentSection} aria-labelledby={contentId}>
+          <h3 id={contentId}>Texto da receita</h3>
+          {/* pre-wrap mantém as quebras de linha que o médico digitou. */}
+          <div className={styles.content}>{prescription.content}</div>
+        </section>
+      ) : null}
 
       <div className={styles.actions}>
         {cancelled ? null : (
@@ -116,10 +126,12 @@ export function PrescriptionDetailPanel({
             Abrir PDF
           </Button>
         )}
-        <Button type="button" variant="secondary" onClick={onUseAsBase}>
-          <Copy size={16} aria-hidden="true" />
-          Usar como base
-        </Button>
+        {canIssue ? (
+          <Button type="button" variant="secondary" onClick={onUseAsBase}>
+            <Copy size={16} aria-hidden="true" />
+            Usar como base
+          </Button>
+        ) : null}
         {prescription.capabilities.canCancel && !cancelled ? (
           <Button type="button" variant="ghost" onClick={onCancel}>
             Cancelar receita
@@ -128,7 +140,11 @@ export function PrescriptionDetailPanel({
       </div>
       {documentError ? <InlineError>{documentError}</InlineError> : null}
       <p className={styles.hint}>
-        Receitas emitidas não são editadas. Para ajustar o texto, use esta como base e emita uma nova; a original continua como está.
+        {canIssue
+          ? "Receitas emitidas não são editadas. Para ajustar o texto, use esta como base e emita uma nova; a original continua como está."
+          : cancelled
+            ? "Só o médico emite ou cancela receitas."
+            : "O PDF abre em outra aba, pronto para imprimir. Só o médico emite ou cancela receitas."}
       </p>
     </article>
   );

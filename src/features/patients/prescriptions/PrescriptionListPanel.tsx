@@ -11,6 +11,8 @@ import styles from "./PrescriptionListPanel.module.css";
 export interface PrescriptionListPanelProps {
   items: Prescription[];
   canIssue: boolean;
+  /** Secretaria e enfermagem: só chegam as receitas de médicos com autorização ativa do paciente. */
+  staffView?: boolean;
   selectedId: string | null;
   isLoading: boolean;
   error: Error | null;
@@ -29,6 +31,7 @@ function countLabel(count: number) {
 export function PrescriptionListPanel({
   items,
   canIssue,
+  staffView = false,
   selectedId,
   isLoading,
   error,
@@ -65,7 +68,9 @@ export function PrescriptionListPanel({
           description={
             canIssue
               ? "As receitas deste paciente ficam aqui, com o texto e o PDF. Emita a primeira em “Nova receita”."
-              : "As receitas aparecem aqui quando um médico com acesso clínico emitir a primeira."
+              : staffView
+                ? "Aparecem aqui as receitas emitidas por médicos da clínica que têm a autorização ativa do paciente."
+                : "As receitas aparecem aqui quando um médico com acesso clínico emitir a primeira."
           }
         />
       ) : (
@@ -91,7 +96,10 @@ export function PrescriptionListPanel({
                       <PrescriptionStatusBadge status={prescription.status} />
                     </span>
                     <span className={styles.preview}>
-                      {prescriptionPreview(prescription.content)}
+                      {/* A equipe não recebe o texto de uma receita que o médico cancelou. */}
+                      {prescription.content
+                        ? prescriptionPreview(prescription.content)
+                        : "Cancelada pelo médico"}
                     </span>
                     <span className={styles.doctor}>{prescription.issuedByName}</span>
                   </button>
@@ -99,6 +107,11 @@ export function PrescriptionListPanel({
               );
             })}
           </ul>
+          {staffView ? (
+            <p className={styles.scopeNote}>
+              Aparecem as receitas de médicos com autorização ativa do paciente.
+            </p>
+          ) : null}
         </>
       )}
     </section>

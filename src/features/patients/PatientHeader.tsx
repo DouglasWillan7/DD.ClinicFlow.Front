@@ -1,4 +1,5 @@
-import { CircleOff, FileUp } from "lucide-react";
+import clsx from "clsx";
+import { CircleOff, FileUp, UserRoundPen } from "lucide-react";
 import type {
   PatientDemographic,
   PatientExamCapabilities,
@@ -24,10 +25,16 @@ export function PatientHeader({
   patient,
   activeSection,
   capabilities,
+  staffView = false,
 }: {
   patient: PatientDemographic;
   activeSection: PatientSection;
   capabilities?: PatientExamCapabilities;
+  /**
+   * Secretaria e enfermagem: sem as seções do prontuário, que elas não abrem. O destino do
+   * paciente para elas é o cadastro.
+   */
+  staffView?: boolean;
 }) {
   const navigate = useNavigate();
   const age = getAge(patient.birthDate);
@@ -48,12 +55,16 @@ export function PatientHeader({
         }}
         crumbs={[
           { label: "Pacientes", to: "/app/pacientes" },
-          { label: patient.name, to: `/app/pacientes/${patient.id}`, truncate: true },
+          {
+            label: patient.name,
+            to: `/app/pacientes/${patient.id}${staffView ? "/editar" : ""}`,
+            truncate: true,
+          },
           { label: sectionLabels[activeSection] },
         ]}
       />
 
-      <div className={styles.patientCard}>
+      <div className={clsx(styles.patientCard, staffView && styles.withoutSections)}>
         <div className={styles.identityRow}>
           <span className={styles.avatar} aria-hidden="true">
             {getInitials(patient.name)}
@@ -69,7 +80,14 @@ export function PatientHeader({
             )}
           </div>
 
-          {capabilities?.canAttachDocument ? (
+          {staffView ? (
+            <div className={styles.actions} aria-label="Ações do paciente">
+              <ButtonLink variant="secondary" to={`/app/pacientes/${patient.id}/editar`}>
+                <UserRoundPen size={17} aria-hidden="true" />
+                Editar cadastro
+              </ButtonLink>
+            </div>
+          ) : capabilities?.canAttachDocument ? (
             <div className={styles.actions} aria-label="Ações do paciente">
               <ButtonLink to={`/app/pacientes/${patient.id}/exames?acao=anexar`}>
                 <FileUp size={17} aria-hidden="true" />
@@ -79,12 +97,14 @@ export function PatientHeader({
           ) : null}
         </div>
 
-        <div className={styles.navigation}>
-          <PatientSectionNav
-            patientId={patient.id}
-            activeSection={activeSection}
-          />
-        </div>
+        {staffView ? null : (
+          <div className={styles.navigation}>
+            <PatientSectionNav
+              patientId={patient.id}
+              activeSection={activeSection}
+            />
+          </div>
+        )}
       </div>
     </header>
   );

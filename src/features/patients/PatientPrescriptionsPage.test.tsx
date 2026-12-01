@@ -6,13 +6,18 @@ import { ApiError } from "../../api/client";
 import type { Patient, Prescription, PrescriptionList } from "../../api/types";
 import { PatientPrescriptionsPage } from "./PatientPrescriptionsPage";
 
-const { requestMock, requestBlobMock } = vi.hoisted(() => ({
+const { requestMock, requestBlobMock, authState } = vi.hoisted(() => ({
   requestMock: vi.fn(),
   requestBlobMock: vi.fn(),
+  authState: { clinicRole: "Doctor" as "Doctor" | "Nurse" | "Secretary" },
 }));
 
 vi.mock("../../auth/AuthProvider", () => ({
-  useAuth: () => ({ request: requestMock, requestBlob: requestBlobMock }),
+  useAuth: () => ({
+    request: requestMock,
+    requestBlob: requestBlobMock,
+    session: { userClinicId: "uc-1", clinicRole: authState.clinicRole, isAdmin: false },
+  }),
 }));
 vi.mock("../patient-actions/ClinicalAccessEmailAction", () => ({
   ClinicalAccessEmailAction: ({ patientId }: { patientId: string }) => (
@@ -147,6 +152,7 @@ function historyRows() {
 beforeEach(() => {
   requestMock.mockReset();
   requestBlobMock.mockReset();
+  authState.clinicRole = "Doctor";
   installApi();
 });
 
@@ -451,4 +457,81 @@ test("link para receita que não está no histórico avisa em vez de quebrar", a
   expect(await screen.findByRole("heading", { name: "Receita não encontrada" })).toBeVisible();
   expect(screen.getByText("2 receitas")).toBeVisible();
   expect(historyRows().every((row) => row.getAttribute("aria-pressed") === "false")).toBe(true);
+});
+
+// Secretaria e enfermagem: consultam e imprimem o que o médico emitiu, e nada além disso.
+const staffIssuedRx: Prescription = { ...issuedRx, capabilities: { canCancel: false } };
+// A API não entrega à equipe o texto de uma receita cancelada.
+const staffCancelledRx: Prescription = { ...cancelledRx, content: "" };
+
+function installStaff(role: "Secretary" | "Nurse" = "Secretary") {
+  authState.clinicRole = role;
+  installApi({ items: [staffIssuedRx, staffCancelledRx], canIssue: false });
+}
+
+test("secretaria vê o histórico sem as seções do prontuário, sem emitir e sem pedir dado clínico", async () => {
+  installStaff();
+  renderPage();
+
+  expect(await screen.findByText("2 receitas")).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(patient.name);
+  expect(screen.queryByRole("navigation", { name: "Seções do paciente" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Nova receita" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Editar cadastro" }))
+    .toHaveAttribute("href", `/app/pacientes/${patient.id}/editar`);
+  // O nome na trilha leva ao cadastro: a ficha clínica não é dela.
+  expect(screen.getByRole("link", { name: patient.name }))
+    .toHaveAttribute("href", `/app/pacientes/${patient.id}/editar`);
+  expect(screen.getByText("Aparecem as receitas de médicos com autorização ativa do paciente.")).toBeVisible();
+  expect(historyRows()[1]).toHaveTextContent("Cancelada pelo médico");
+  expect(requestMock.mock.calls.map(([path]) => path))
+    .not.toContain(`/exams/patients/${patient.id}/clinical-summary`);
+});
+
+test("secretaria abre o PDF da receita emitida, sem usar como base nem cancelar", async () => {
+  installStaff();
+  const tab = { opener: {}, location: { href: "" }, close: vi.fn() };
+  vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:receita");
+  requestBlobMock.mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" }));
+  const user = userEvent.setup();
+  renderPage(`?receita=${issuedId}`);
+
+  const detail = await screen.findByRole("article", { name: "Receita de 12/08/2026" });
+  expect(within(detail).getByRole("region", { name: "Texto da receita" })).toHaveTextContent("Amoxicilina 500 mg");
+  expect(within(detail).queryByRole("button", { name: "Usar como base" })).not.toBeInTheDocument();
+  expect(within(detail).queryByRole("button", { name: "Cancelar receita" })).not.toBeInTheDocument();
+  expect(within(detail).getByText(/Só o médico emite ou cancela receitas/)).toBeVisible();
+
+  await user.click(within(detail).getByRole("button", { name: "Abrir PDF" }));
+
+  await waitFor(() => expect(tab.location.href).toBe("blob:receita"));
+  expect(requestBlobMock).toHaveBeenCalledWith(`/prescriptions/${issuedId}/document`);
+});
+
+test("enfermagem vê a receita cancelada sem o texto e sem PDF", async () => {
+  installStaff("Nurse");
+  renderPage(`?receita=${cancelledId}`);
+
+  const detail = await screen.findByRole("article", { name: "Receita de 01/07/2026" });
+  expect(within(detail).getByText("Receita cancelada pelo médico. O texto e o PDF não são mais entregues.")).toBeVisible();
+  expect(within(detail).queryByRole("region", { name: "Texto da receita" })).not.toBeInTheDocument();
+  expect(within(detail).queryByRole("button", { name: "Abrir PDF" })).not.toBeInTheDocument();
+});
+
+test("sem médico autorizado pelo paciente, a secretaria vê o motivo e não a ação de pedir acesso clínico", async () => {
+  installStaff();
+  const api = requestMock.getMockImplementation()!;
+  requestMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === `/prescriptions/patients/${patient.id}`) {
+      throw new ApiError("O médico que emitiu a receita não tem autorização ativa deste paciente.", 403);
+    }
+    return api(path, init);
+  });
+  renderPage();
+
+  expect(await screen.findByRole("heading", { name: "Receitas indisponíveis" })).toBeVisible();
+  expect(screen.getByText(/Nenhum médico desta clínica tem a autorização ativa deste paciente/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Enviar autorização/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Verificar novamente" })).toBeVisible();
 });

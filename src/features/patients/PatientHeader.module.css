@@ -11,6 +11,11 @@
   box-shadow: var(--shadow-card);
 }
 
+/* Sem as seções do prontuário (secretaria e enfermagem), o cartão fecha na identidade. */
+.withoutSections {
+  padding-bottom: 20px;
+}
+
 .identityRow {
   display: flex;
   min-width: 0;
