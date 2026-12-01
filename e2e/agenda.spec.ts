@@ -531,8 +531,17 @@ async function mockClinicFlow(
   };
 }
 
+/** O médico fica numa lista suspensa: abre e escolhe pela linha. */
+async function selectDoctor(page: Page, name: RegExp) {
+  await page.getByRole("button", { name: /^Médico/ }).click();
+  await page
+    .getByRole("group", { name: "Médicos disponíveis" })
+    .getByRole("button", { name })
+    .click();
+}
+
 async function selectBookingChoices(page: Page) {
-  await page.getByRole("button", { name: "Dra. Helena Costa" }).click();
+  await selectDoctor(page, /Dra\. Helena Costa/);
   await page.getByRole("button", { name: "Presencial" }).click();
   await page
     .getByRole("button", { name: /10 de agosto de 2026, disponível/ })
@@ -682,8 +691,8 @@ test("preserva o contexto e oferece outro horário após conflito 409", async ({
     "O horário acabou de ser ocupado. Escolha outro horário.",
   );
   await expect(
-    page.getByRole("button", { name: "Dra. Helena Costa, selecionada" }),
-  ).toHaveAttribute("aria-pressed", "true");
+    page.getByRole("button", { name: /^Médico Dra\. Helena Costa/ }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Presencial" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -725,7 +734,10 @@ test("agenda consulta completa somente com teclado", async ({ page }) => {
   await page.keyboard.press("Enter");
 
   for (const control of [
-    page.getByRole("button", { name: "Dra. Helena Costa" }),
+    page.getByRole("button", { name: "Médico Selecionar médico" }),
+    page
+      .getByRole("group", { name: "Médicos disponíveis" })
+      .getByRole("button", { name: "Dra. Helena Costa" }),
     page.getByRole("button", { name: "Presencial" }),
     page.getByRole("button", {
       name: /10 de agosto de 2026, disponível/,

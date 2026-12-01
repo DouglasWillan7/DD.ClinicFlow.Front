@@ -51,6 +51,11 @@ export interface MonthCalendarProps {
   /** Conteúdo ao pé do cartão, depois da legenda (próximas ausências, na Agenda). */
   footer?: ReactNode;
   /**
+   * Sem cartão próprio e com dias menores: o calendário entra num cartão que já tem
+   * título (Data e horário, no agendamento). O mês vira o título do bloco.
+   */
+  embedded?: boolean;
+  /**
    * Largura mínima de cada coluna. O padrão é o alvo de toque (44px); o
    * agendamento usa 48px para os dias não encostarem na coluna larga.
    */
@@ -97,6 +102,7 @@ export function MonthCalendar({
   onDayContextMenu,
   showBlocks = false,
   footer,
+  embedded = false,
   onMonthChange,
   onDateChange,
 }: MonthCalendarProps) {
@@ -133,9 +139,22 @@ export function MonthCalendar({
     </div>
   );
 
+  const Container = embedded ? "div" : "section";
+
   return (
-    <section className={styles.card} aria-labelledby={titleId}>
-      {heading ? (
+    <Container
+      className={embedded ? styles.embedded : styles.card}
+      role={embedded ? "group" : undefined}
+      aria-labelledby={titleId}
+    >
+      {embedded ? (
+        <div className={styles.monthHeader}>
+          <strong id={titleId} className={styles.monthLabel}>
+            {capitalize(monthLabel)}
+          </strong>
+          {navigation}
+        </div>
+      ) : heading ? (
         <>
           <h2 id={titleId} className={styles.cardTitle}>
             {heading}
@@ -300,6 +319,6 @@ export function MonthCalendar({
         ) : null}
       </p>
       {footer}
-    </section>
+    </Container>
   );
 }

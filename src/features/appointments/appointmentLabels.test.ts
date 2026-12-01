@@ -5,6 +5,7 @@ import {
   bloodTypeLabels,
   filterDoctors,
   formatDateOnlyLong,
+  formatDateOnlyWeekday,
   getInitials,
 } from "./appointmentLabels";
 
@@ -108,6 +109,12 @@ describe("appointmentLabels", () => {
   test("formata DateOnly em português sem recuar o dia pelo fuso UTC", () => {
     expect(formatDateOnlyLong("2026-08-10")).toBe("10 de agosto de 2026");
     expect(formatDateOnlyLong("data-inválida")).toBe("—");
+  });
+
+  test("escreve o dia da semana por extenso para o título dos horários", () => {
+    expect(formatDateOnlyWeekday("2026-08-10")).toBe("segunda-feira, 10 de agosto");
+    expect(formatDateOnlyWeekday(null)).toBeNull();
+    expect(formatDateOnlyWeekday("data-inválida")).toBeNull();
   });
 
   test("monta iniciais do avatar ignorando títulos e conectivos", () => {

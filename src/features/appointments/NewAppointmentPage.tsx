@@ -37,7 +37,11 @@ import { ContextBar } from "../../components/ContextBar";
 import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 import { AppointmentCalendar } from "./AppointmentCalendar";
 import { AppointmentSummary } from "./AppointmentSummary";
-import { appointmentTypeLabels, parseDateOnly } from "./appointmentLabels";
+import {
+  appointmentTypeLabels,
+  formatDateOnlyWeekday,
+  parseDateOnly,
+} from "./appointmentLabels";
 import { DoctorPicker } from "./DoctorPicker";
 import { HealthcarePlanPicker } from "./HealthcarePlanPicker";
 import {
@@ -514,208 +518,215 @@ export function NewAppointmentPage() {
           }}
         />
       ) : (
-        <div className={styles.bookingColumns}>
-          <div className={styles.bookingColumn}>
-            <PatientPicker
-              patient={selection.patient}
-              onOpen={() => setPatientDialogOpen(true)}
-            />
-
-            {patient.isError ? (
-              <ErrorBlock
-                message="Não foi possível carregar o paciente informado."
-                retry={() => void patient.refetch()}
+        <>
+          <div className={styles.bookingColumns}>
+            <div className={styles.bookingColumn}>
+              <PatientPicker
+                patient={selection.patient}
+                onOpen={() => setPatientDialogOpen(true)}
               />
-            ) : null}
 
-            <DoctorPicker
-              members={listReachableDoctors(members.data, session)}
-              searchable={!ownScheduleOnly}
-              doctorId={selection.doctor?.userId ?? null}
-              search={doctorSearch}
-              onSearchChange={setDoctorSearch}
-              onDoctorChange={(doctor) => {
-                setConfirmError(null);
-                setQuickRefreshPending(false);
-                dispatchSelection({ type: "doctor", doctor });
-              }}
-            />
-
-            <section
-              className={styles.card}
-              aria-labelledby="appointment-type-title"
-            >
-              <h2 id="appointment-type-title" className={styles.cardTitle}>
-                Tipo de atendimento
-              </h2>
-              <div className={styles.chipList}>
-                {appointmentTypes.map((option) => {
-                  const selected = selection.type === option.value;
-                  const Icon = option.icon;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={styles.chip}
-                      aria-label={appointmentTypeLabels[option.value]}
-                      aria-pressed={selected}
-                      onClick={() => {
-                        setConfirmError(null);
-                        dispatchSelection({
-                          type: "appointmentType",
-                          appointmentType: option.value,
-                        });
-                      }}
-                    >
-                      {selected ? (
-                        <Check
-                          size={16}
-                          className={styles.chipCheck}
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Icon size={17} aria-hidden="true" />
-                      )}
-                      <span>{appointmentTypeLabels[option.value]}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {selection.doctor ? (
-              <HealthcarePlanPicker
-                plans={acceptedHealthcarePlans}
-                selectedId={selection.healthcarePlanId ?? null}
-                onChange={(healthcarePlanId) => {
-                  setConfirmError(null);
-                  dispatchSelection({ type: "healthcarePlan", healthcarePlanId });
-                }}
-              />
-            ) : null}
-          </div>
-
-          <div className={styles.bookingColumn}>
-            {quickMode ? (
-              !selection.doctor ? (
-                <section
-                  className={styles.card}
-                  aria-labelledby="quick-slot-title"
-                >
-                  <h2 id="quick-slot-title" className={styles.cardTitle}>
-                    Próximo horário livre
-                  </h2>
-                  <p className={styles.emptyMessage} role="status">
-                    Selecione um médico para buscar o próximo horário livre.
-                  </p>
-                </section>
-              ) : availability.isPending || quickRefreshPending ? (
-                <section className={styles.card} aria-label="Próximo horário livre">
-                  <LoadingBlock label="Buscando o próximo horário livre…" />
-                </section>
-              ) : availability.isError || !availability.data ? (
-                <section className={styles.card} aria-label="Próximo horário livre">
-                  <ErrorBlock
-                    message="Não foi possível buscar o próximo horário livre."
-                    retry={() => void availability.refetch()}
-                  />
-                </section>
-              ) : (
-                <section
-                  className={styles.card}
-                  aria-labelledby="quick-slot-title"
-                >
-                  <h2 id="quick-slot-title" className={styles.cardTitle}>
-                    Próximo horário livre
-                  </h2>
-                  <p className={styles.emptyMessage} role="status">
-                    {quickSlot
-                      ? "O primeiro horário disponível já foi selecionado para você."
-                      : "Nenhum horário livre nos próximos 62 dias."}
-                  </p>
-                </section>
-              )
-            ) : !selection.doctor ? (
-              <section className={styles.card} aria-labelledby="date-title">
-                <h2 id="date-title" className={styles.cardTitle}>
-                  Data
-                </h2>
-                <p className={styles.emptyMessage} role="status">
-                  Selecione um médico para carregar a disponibilidade real.
-                </p>
-              </section>
-            ) : availability.isPending ? (
-              <section className={styles.card} aria-label="Disponibilidade">
-                <LoadingBlock label="Carregando disponibilidade…" />
-              </section>
-            ) : availability.isError || !availability.data ? (
-              <section className={styles.card} aria-label="Disponibilidade">
+              {patient.isError ? (
                 <ErrorBlock
-                  message="Não foi possível carregar a disponibilidade do médico."
-                  retry={() => void availability.refetch()}
+                  message="Não foi possível carregar o paciente informado."
+                  retry={() => void patient.refetch()}
                 />
+              ) : null}
+
+              <DoctorPicker
+                members={listReachableDoctors(members.data, session)}
+                searchable={!ownScheduleOnly}
+                doctorId={selection.doctor?.userId ?? null}
+                search={doctorSearch}
+                onSearchChange={setDoctorSearch}
+                onDoctorChange={(doctor) => {
+                  setConfirmError(null);
+                  setQuickRefreshPending(false);
+                  dispatchSelection({ type: "doctor", doctor });
+                }}
+              />
+
+              <section
+                className={styles.card}
+                aria-labelledby="appointment-care-title"
+              >
+                <h2 id="appointment-care-title" className={styles.cardTitle}>
+                  Atendimento
+                </h2>
+                <div className={styles.careGrid}>
+                  <div className={styles.stackField}>
+                    <span id="appointment-type-label" className={styles.fieldLabel}>
+                      Tipo
+                    </span>
+                    <div
+                      className={styles.segmented}
+                      role="group"
+                      aria-labelledby="appointment-type-label"
+                    >
+                      {appointmentTypes.map((option) => {
+                        const selected = selection.type === option.value;
+                        const Icon = selected ? Check : option.icon;
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            className={styles.segment}
+                            aria-label={appointmentTypeLabels[option.value]}
+                            aria-pressed={selected}
+                            onClick={() => {
+                              setConfirmError(null);
+                              dispatchSelection({
+                                type: "appointmentType",
+                                appointmentType: option.value,
+                              });
+                            }}
+                          >
+                            <span className={styles.segmentFace}>
+                              <Icon size={15} aria-hidden="true" />
+                              <span>{appointmentTypeLabels[option.value]}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <HealthcarePlanPicker
+                    plans={acceptedHealthcarePlans}
+                    selectedId={selection.healthcarePlanId ?? null}
+                    disabled={!selection.doctor}
+                    onChange={(healthcarePlanId) => {
+                      setConfirmError(null);
+                      dispatchSelection({ type: "healthcarePlan", healthcarePlanId });
+                    }}
+                  />
+                </div>
               </section>
-            ) : (
-              <AppointmentCalendar
-                month={month}
-                days={availability.data.days}
-                timeZoneId={availability.data.timeZoneId}
-                selectedDate={selection.date}
-                onMonthChange={changeMonth}
-                onDateChange={(date) => {
-                  setConfirmError(null);
-                  dispatchSelection({ type: "date", date });
-                }}
-              />
-            )}
+            </div>
 
-            {quickMode ? null : (
-              <TimeSlotPicker
-                slots={selectedDay?.slots ?? []}
-                selectedStartUtc={selection.slot?.startUtc ?? null}
-                disabled={!selection.doctor || !selection.date}
-                onChange={(slot) => {
-                  setConfirmError(null);
-                  dispatchSelection({ type: "slot", slot });
-                }}
-              />
-            )}
-
-            <AppointmentSummary
-              selection={selection}
-              healthcarePlans={acceptedHealthcarePlans}
-              pending={mutation.isPending}
-              error={confirmError}
-              onConfirm={() => {
-                if (
-                  !selection.patient ||
-                  !selection.doctor ||
-                  !selection.type ||
-                  !selection.date ||
-                  !selection.slot
-                ) {
-                  return;
-                }
-                mutation.mutate({
-                  payload: {
-                    patientId: selection.patient.id,
-                    doctorUserId: selection.doctor.userId,
-                    startUtc: selection.slot.startUtc,
-                    type: selection.type,
-                    notes: null,
-                    ...(selection.healthcarePlanId
-                      ? { healthcarePlanId: selection.healthcarePlanId }
-                      : {}),
-                  },
-                  date: selection.date,
-                  availabilityKey: [...availabilityKey],
-                  availabilityPath: availabilityPath!,
-                  selectionRevision: selectionRevision.current,
-                });
-              }}
-            />
+            <div className={styles.bookingColumn}>
+              {quickMode ? (
+                !selection.doctor ? (
+                  <section
+                    className={styles.card}
+                    aria-labelledby="quick-slot-title"
+                  >
+                    <h2 id="quick-slot-title" className={styles.cardTitle}>
+                      Próximo horário livre
+                    </h2>
+                    <p className={styles.emptyMessage} role="status">
+                      Selecione um médico para buscar o próximo horário livre.
+                    </p>
+                  </section>
+                ) : availability.isPending || quickRefreshPending ? (
+                  <section className={styles.card} aria-label="Próximo horário livre">
+                    <LoadingBlock label="Buscando o próximo horário livre…" />
+                  </section>
+                ) : availability.isError || !availability.data ? (
+                  <section className={styles.card} aria-label="Próximo horário livre">
+                    <ErrorBlock
+                      message="Não foi possível buscar o próximo horário livre."
+                      retry={() => void availability.refetch()}
+                    />
+                  </section>
+                ) : (
+                  <section
+                    className={styles.card}
+                    aria-labelledby="quick-slot-title"
+                  >
+                    <h2 id="quick-slot-title" className={styles.cardTitle}>
+                      Próximo horário livre
+                    </h2>
+                    <p className={styles.emptyMessage} role="status">
+                      {quickSlot
+                        ? "O primeiro horário disponível já foi selecionado para você."
+                        : "Nenhum horário livre nos próximos 62 dias."}
+                    </p>
+                  </section>
+                )
+              ) : (
+                <section className={styles.card} aria-labelledby="when-title">
+                  <h2 id="when-title" className={styles.cardTitle}>
+                    Data e horário
+                  </h2>
+                  {!selection.doctor ? (
+                    <p className={styles.emptyMessage} role="status">
+                      Selecione um médico para carregar a disponibilidade real.
+                    </p>
+                  ) : availability.isPending ? (
+                    <LoadingBlock label="Carregando disponibilidade…" />
+                  ) : availability.isError || !availability.data ? (
+                    <ErrorBlock
+                      message="Não foi possível carregar a disponibilidade do médico."
+                      retry={() => void availability.refetch()}
+                    />
+                  ) : (
+                    <div className={styles.whenWrap}>
+                      <div className={styles.when}>
+                        <AppointmentCalendar
+                          month={month}
+                          days={availability.data.days}
+                          timeZoneId={availability.data.timeZoneId}
+                          selectedDate={selection.date}
+                          onMonthChange={changeMonth}
+                          onDateChange={(date) => {
+                            setConfirmError(null);
+                            dispatchSelection({ type: "date", date });
+                          }}
+                        />
+                        <TimeSlotPicker
+                          slots={selectedDay?.slots ?? []}
+                          selectedStartUtc={selection.slot?.startUtc ?? null}
+                          disabled={!selection.date}
+                          dateLabel={formatDateOnlyWeekday(selection.date)}
+                          onChange={(slot) => {
+                            setConfirmError(null);
+                            dispatchSelection({ type: "slot", slot });
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+            </div>
           </div>
-        </div>
+
+          <AppointmentSummary
+            selection={selection}
+            healthcarePlans={acceptedHealthcarePlans}
+            automaticSlot={quickMode}
+            pending={mutation.isPending}
+            error={confirmError}
+            onConfirm={() => {
+              if (
+                !selection.patient ||
+                !selection.doctor ||
+                !selection.type ||
+                !selection.date ||
+                !selection.slot
+              ) {
+                return;
+              }
+              mutation.mutate({
+                payload: {
+                  patientId: selection.patient.id,
+                  doctorUserId: selection.doctor.userId,
+                  startUtc: selection.slot.startUtc,
+                  type: selection.type,
+                  notes: null,
+                  ...(selection.healthcarePlanId
+                    ? { healthcarePlanId: selection.healthcarePlanId }
+                    : {}),
+                },
+                date: selection.date,
+                availabilityKey: [...availabilityKey],
+                availabilityPath: availabilityPath!,
+                selectionRevision: selectionRevision.current,
+              });
+            }}
+          />
+        </>
       )}
 
       <PatientSearchDialog

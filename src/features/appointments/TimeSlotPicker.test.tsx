@@ -34,6 +34,35 @@ describe("TimeSlotPicker", () => {
     expect(within(selected).getByText("Selecionado")).toBeVisible();
   });
 
+  test("nomeia o bloco com o dia escolhido", () => {
+    const { rerender } = render(
+      <TimeSlotPicker
+        slots={slots}
+        selectedStartUtc={null}
+        onChange={vi.fn()}
+        disabled={false}
+        dateLabel="segunda-feira, 10 de agosto"
+      />,
+    );
+    expect(
+      screen.getByRole("group", {
+        name: "Horários de segunda-feira, 10 de agosto",
+      }),
+    ).toBeVisible();
+
+    rerender(
+      <TimeSlotPicker
+        slots={[]}
+        selectedStartUtc={null}
+        onChange={vi.fn()}
+        disabled
+      />,
+    );
+    expect(
+      screen.getByRole("group", { name: "Horários disponíveis" }),
+    ).toBeVisible();
+  });
+
   test("entrega o slot real escolhido e respeita indisponibilidade", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

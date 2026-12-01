@@ -10,9 +10,10 @@ export interface AppointmentCalendarProps {
   onDateChange(date: string): void;
 }
 
-/** Passo "Data" do novo agendamento: só dias com horário livre são escolhíveis. */
+/**
+ * Calendário do novo agendamento, embutido no cartão "Data e horário": só dias com
+ * horário livre são escolhíveis.
+ */
 export function AppointmentCalendar(props: AppointmentCalendarProps) {
-  return (
-    <MonthCalendar titleId="date-title" heading="Data" columnMinWidth={48} {...props} />
-  );
+  return <MonthCalendar titleId="date-title" embedded {...props} />;
 }

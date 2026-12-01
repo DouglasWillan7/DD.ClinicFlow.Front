@@ -1,6 +1,9 @@
 /*
- * Nova consulta — visual do handoff "design_handoff_agendamento".
- * Cards brancos radius 24 sobre o fundo do app, acento azul royal e chips pill.
+ * Nova consulta — versão compacta (opção A do protótipo de 30/11/2026).
+ * Cartões com respiro menor e título em tamanho de rótulo, médico e plano em
+ * listas suspensas, data e horário lado a lado e o resumo numa barra presa ao pé.
+ * Os controles têm 36px de desenho, mas todo botão mantém a área de toque de 44px
+ * (a "face" pintada fica dentro de um botão transparente de 44px).
  */
 .bookingPage {
   --chip-border: rgba(22, 40, 58, 0.1);
@@ -11,13 +14,11 @@
   color: var(--color-ink);
 }
 
-/* ---------------------------------------------------------- Breadcrumb --- */
-
 /* --------------------------------------------------------------- Cards --- */
 
 .bookingColumns {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-3);
   align-items: start;
 }
 
@@ -25,54 +26,76 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-3);
 }
 
 .card {
   min-width: 0;
-  padding: 24px 28px;
+  padding: 14px var(--space-4);
   border-radius: var(--radius-panel);
   color: var(--color-ink);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
 
+/* Título em tamanho de rótulo: a tela tem quatro cartões curtos, um por decisão. */
 .cardTitle {
-  margin: 0 0 18px;
+  margin: 0 0 10px;
   color: var(--color-ink);
-  font-size: 20px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.4;
 }
 
 .emptyMessage {
   margin: 0;
-  padding: 10px 4px;
+  padding: 6px 0;
   color: var(--color-text-muted);
   font-size: 14px;
 }
 
-/* --------------------------------------------------------------- Chips --- */
-
-.chipList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.fieldLabel {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
-.chip {
+.stackField {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+/* ------------------------------------------- Botão com face de 36px --- */
+
+.faceButton {
   display: inline-flex;
+  min-width: 44px;
   min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.face {
+  display: inline-flex;
+  width: 100%;
+  min-height: 36px;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 11px 18px;
+  padding: 0 14px;
   border: 1.5px solid var(--chip-border);
   border-radius: var(--radius-pill);
   color: var(--color-ink);
   background: var(--color-surface);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   transition:
     color var(--transition-fast),
     border-color var(--transition-fast),
@@ -80,30 +103,22 @@
     transform var(--transition-fast);
 }
 
-.chip:hover:not(:disabled) {
+.faceButton:hover:not(:disabled) .face {
   background: var(--color-primary-subtle);
 }
 
-.chip:active:not(:disabled) {
+.faceButton:active:not(:disabled) .face {
   transform: scale(0.98);
 }
 
-.chip[aria-pressed="true"] {
-  color: var(--color-primary);
-  border-color: var(--color-primary);
-  background: var(--color-primary-subtle);
+/* O anel de foco acompanha a face, não a área de toque invisível. */
+.faceButton:focus-visible {
+  outline: none;
 }
 
-.chip:disabled {
-  color: var(--color-text-disabled);
-  background: var(--color-surface);
-  cursor: default;
-  opacity: 0.55;
-}
-
-.chipCheck {
-  flex: 0 0 auto;
-  color: var(--color-primary);
+.faceButton:focus-visible .face {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 /* ------------------------------------------------------------ Paciente --- */
@@ -112,19 +127,19 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .patientAvatar {
   display: grid;
-  width: 64px;
-  height: 64px;
-  flex: 0 0 64px;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
   place-items: center;
   border-radius: 50%;
   color: var(--color-primary);
   background: var(--color-primary-subtle);
-  font-size: 22px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1;
 }
@@ -138,18 +153,20 @@
   display: block;
   overflow-wrap: anywhere;
   color: var(--color-ink);
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .patientMeta {
   display: block;
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--color-text-muted);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.4;
 }
+
+/* --------------------------------------------------------------- Busca --- */
 
 .searchPill {
   display: flex;
@@ -193,85 +210,163 @@
 }
 
 .doctorSearch {
-  margin-bottom: 12px;
+  min-height: 44px;
+  margin-bottom: 6px;
+  padding: 2px 14px;
 }
 
 /* --------------------------------------------------------------- Médico --- */
 
+.combo {
+  position: relative;
+  min-width: 0;
+}
+
+.comboTrigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px 4px 5px;
+  border: 1.5px solid var(--chip-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink);
+  text-align: left;
+  background: var(--color-surface);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.comboTrigger:hover {
+  border-color: color-mix(in srgb, var(--color-ink) 24%, transparent);
+}
+
+.comboTrigger[aria-expanded="true"] {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring);
+}
+
+.comboValue {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+}
+
+.comboPlaceholder {
+  padding-left: 9px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+
+.comboChevron {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  transition: transform var(--transition-fast);
+}
+
+.comboTrigger[aria-expanded="true"] .comboChevron {
+  transform: rotate(180deg);
+}
+
+/* A lista cobre os cartões de baixo; por isso fica acima da barra de resumo. */
+.comboPopover {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+}
+
 .doctorList {
   display: flex;
   min-width: 0;
+  max-height: 232px;
   flex-direction: column;
+  overflow-y: auto;
 }
 
 .doctorRow {
   display: flex;
   width: 100%;
   min-width: 0;
+  min-height: 44px;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 14px;
-  padding: 12px 10px;
+  gap: 10px;
+  padding: 6px;
   border: 0;
-  border-bottom: 1px solid var(--divider);
-  border-radius: var(--radius-control);
+  border-radius: var(--space-3);
   color: var(--color-ink);
   text-align: left;
   background: transparent;
-  transition:
-    background var(--transition-fast),
-    transform var(--transition-fast);
+  transition: background var(--transition-fast);
 }
 
-.doctorRow:last-child {
-  border-bottom: 0;
-}
-
-.doctorRow:hover {
-  background: var(--color-primary-subtle);
-}
-
-.doctorRow:active {
-  transform: scale(0.98);
-}
-
+.doctorRow:hover,
 .doctorRow[aria-pressed="true"] {
-  border-bottom-color: transparent;
   background: var(--color-primary-subtle);
+}
+
+/* A lista rola: o anel fica por dentro da linha para não ser cortado. */
+.doctorRow:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* Médico na própria agenda: não há o que escolher, a linha é só informação. */
+.doctorStatic {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
 }
 
 .doctorAvatar {
   display: grid;
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
   place-items: center;
   border-radius: 50%;
   color: var(--color-primary);
   background: var(--color-primary-soft);
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1;
 }
 
+/* Nome e especialidade na mesma linha; a especialidade desce se não couber. */
 .doctorIdentity {
+  display: flex;
   min-width: 0;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
 }
 
 .doctorName {
-  display: block;
   overflow-wrap: anywhere;
   color: var(--color-ink);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .doctorSpecialty {
-  display: block;
   color: var(--color-text-muted);
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: 13px;
+  line-height: 1.35;
 }
 
 .rowCheck {
@@ -279,81 +374,261 @@
   color: var(--color-primary);
 }
 
-/* ----------------------------------------------------------- Calendário --- */
+/* ---------------------------------------------------------- Atendimento --- */
 
-/* ------------------------------------------------------------- Horários --- */
+/* Tipo e Plano lado a lado; empilham quando o cartão não comporta os dois. */
+.careGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 10px var(--space-4);
+}
+
+.segmented {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  border-radius: var(--radius-pill);
+  background: var(--color-app-background);
+}
+
+.segment {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+}
+
+.segmentFace {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-body);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.segmentFace svg {
+  flex: 0 0 auto;
+}
+
+.segment:hover .segmentFace {
+  color: var(--color-ink);
+}
+
+.segment[aria-pressed="true"] .segmentFace {
+  color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--color-ink) 14%, transparent);
+  font-weight: 600;
+}
+
+.segment:focus-visible {
+  outline-offset: -2px;
+}
+
+.selectWrap {
+  position: relative;
+  min-width: 0;
+}
+
+.planSelect {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 40px 0 var(--space-4);
+  border: 1.5px solid var(--chip-border);
+  border-radius: var(--radius-pill);
+  outline: none;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  font-size: 14px;
+  appearance: none;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.planSelect:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--color-ink) 24%, transparent);
+}
+
+.planSelect:focus-visible {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring);
+}
+
+.planSelect:disabled {
+  color: var(--color-text-muted);
+  background: var(--color-app-background);
+  cursor: not-allowed;
+}
+
+.selectChevron {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  color: var(--color-text-muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+/* -------------------------------------------------------- Data e horário --- */
+
+/* O calendário e os horários ficam lado a lado quando o cartão tem largura para os
+   dois; a consulta olha o cartão, não a janela, porque a coluna muda com o menu. */
+.whenWrap {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.when {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@container (min-width: 500px) {
+  .when {
+    grid-template-columns: minmax(308px, 340px) minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+}
+
+.slots {
+  min-width: 0;
+}
+
+/* Mesma altura do cabeçalho do mês, para os dois blocos começarem alinhados. */
+.slotsHead {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+}
 
 .slotGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 0 6px;
 }
 
-.slotNote {
-  margin: 14px 0 0;
+.slot {
+  width: 100%;
+}
+
+.slot .face {
+  padding: 0 6px;
+}
+
+.slot[aria-pressed="true"] .face,
+.slot[aria-pressed="true"]:hover .face {
+  color: var(--color-surface);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.slot:disabled .face {
+  color: var(--color-text-disabled);
+  opacity: 0.55;
+}
+
+/* --------------------------------------------------------------- Resumo --- */
+
+/* Presa ao pé da janela: o resumo e o Confirmar ficam à vista em qualquer rolagem. */
+.confirmBar {
+  position: sticky;
+  z-index: 1;
+  bottom: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px var(--space-4);
+  margin-top: var(--space-3);
+  padding: 10px 10px 10px 18px;
+  border-radius: var(--radius-annotation);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+}
+
+.summaryBody {
+  min-width: 0;
+  flex: 1 1 300px;
+}
+
+.summaryLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0;
+  color: var(--color-text-body);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.summaryItem {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+
+/* O ponto fica depois do item: numa quebra, a linha nunca começa pelo separador. */
+.summaryItem:not(:last-child)::after {
+  color: var(--color-text-disabled);
+  content: "·";
+}
+
+.summaryItem dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.summaryStrong dd {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.summaryMissing {
+  margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
   line-height: 1.4;
 }
 
-/* --------------------------------------------------------------- Resumo --- */
-
-.summaryList {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0 0 18px;
-}
-
-.summaryRow {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.summaryRow dt {
-  color: var(--color-text-muted);
-  font-size: 16px;
-}
-
-.summaryRow dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--color-ink);
-  font-size: 16px;
-  font-weight: 500;
-  text-align: right;
-}
-
 .pendingMessage,
 .confirmError {
-  margin: 0 0 12px;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-control);
-  font-size: 14px;
+  margin: 2px 0 0;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .pendingMessage {
   color: var(--color-primary);
-  background: var(--color-primary-subtle);
 }
 
 .confirmError {
   color: var(--color-danger-text);
-  background: var(--color-danger-tint);
 }
 
 .confirmButton {
-  width: 100%;
-  padding: 17px 24px;
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding: 0 22px;
   border: 0;
   /* Dentro do cartão: raio de controle; pílula é só a ação da página. */
   border-radius: var(--radius-control);
   color: var(--color-surface);
   background: var(--color-primary);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1;
   transition:
@@ -596,36 +871,19 @@
 
 /* --------------------------------------------------------- Responsivo --- */
 
-@media (min-width: 1280px) {
+@media (min-width: 960px) {
   .bookingColumns {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   }
 }
 
 @media (max-width: 639px) {
-  .card {
-    padding: var(--space-5);
-  }
-
   .patientRow {
-    align-items: flex-start;
     flex-wrap: wrap;
   }
 
-  .patientAvatar {
-    width: 52px;
-    height: 52px;
-    flex-basis: 52px;
-    font-size: 18px;
-  }
-
-  .slotGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .chip {
-    padding: 11px 14px;
-    font-size: 14px;
+  .confirmButton {
+    flex: 1 1 100%;
   }
 
   .patientDialog {
@@ -636,20 +894,15 @@
   .dialogPanel {
     padding: var(--space-5);
   }
-
-  .summaryRow {
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .summaryRow dd {
-    text-align: left;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chip,
+  .face,
+  .segmentFace,
+  .comboTrigger,
+  .comboChevron,
   .doctorRow,
+  .planSelect,
   .confirmButton,
   .createButton,
   .resultRow,

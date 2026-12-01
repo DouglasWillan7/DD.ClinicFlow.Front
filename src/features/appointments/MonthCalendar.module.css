@@ -285,3 +285,48 @@
   box-shadow: none;
   text-decoration: none;
 }
+
+/* Novo agendamento: o calendário vive dentro do cartão "Data e horário". O dia desenhado
+   encolhe para 32px, mas o botão segue com os 44px de toque. */
+.embedded {
+  --busy-day: color-mix(in srgb, var(--color-danger) 12%, transparent);
+
+  min-width: 0;
+  /* A tabela tem largura mínima de 7 × 44px; em cartões estreitos ela rola aqui. */
+  overflow-x: auto;
+  color: var(--color-ink);
+}
+
+.embedded .monthHeader {
+  margin-bottom: 0;
+}
+
+.embedded .monthLabel {
+  font-size: 14px;
+}
+
+.embedded .calendarTable {
+  border-spacing: 0;
+}
+
+.embedded .calendarTable th {
+  padding: 4px 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.embedded .outsideMonth {
+  font-size: 14px;
+}
+
+.embedded .dayCircle {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+
+.embedded .calendarLegend {
+  gap: 2px 12px;
+  margin-top: 6px;
+  font-size: 12px;
+}

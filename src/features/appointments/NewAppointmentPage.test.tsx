@@ -87,6 +87,19 @@ function QueryHarness({
   );
 }
 
+/** Abre a lista suspensa de médicos e escolhe um deles. */
+async function chooseDoctor(
+  user: ReturnType<typeof userEvent.setup>,
+  name: RegExp,
+) {
+  await user.click(await screen.findByRole("button", { name: /^Médico/ }));
+  await user.click(
+    within(
+      screen.getByRole("group", { name: "Médicos disponíveis" }),
+    ).getByRole("button", { name }),
+  );
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason: unknown) => void;
@@ -223,9 +236,7 @@ test("confirma seleção completa e retorna para a consulta criada", async () =>
     draftKey,
     JSON.stringify({ version: 1, patientId }),
   );
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   await user.click(screen.getByRole("button", { name: "Presencial" }));
   await user.click(
     await screen.findByRole("button", {
@@ -292,19 +303,19 @@ test("oferece somente planos aceitos pelo médico e envia a relação escolhida"
     </QueryHarness>,
   );
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
+  const planSelect = screen.getByRole("combobox", { name: "Plano" });
   expect(
-    await screen.findByRole("heading", { name: "Plano de saúde" }),
-  ).toBeVisible();
-  expect(screen.getByRole("button", { name: "Particular" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Unimed" })).toBeVisible();
+    await within(planSelect).findByRole("option", { name: "Unimed" }),
+  ).toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "SulAmérica" }),
+    within(planSelect).getByRole("option", { name: "Particular" }),
+  ).toBeInTheDocument();
+  expect(
+    within(planSelect).queryByRole("option", { name: "SulAmérica" }),
   ).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole("button", { name: "Unimed" }));
+  await user.selectOptions(planSelect, "Unimed");
   await user.click(screen.getByRole("button", { name: "Presencial" }));
   await user.click(
     await screen.findByRole("button", {
@@ -471,7 +482,7 @@ test("consulta rápida recalcula o primeiro horário ao trocar de médico", asyn
   ).closest("section")!;
   expect(await within(summary).findByText("09:00")).toBeVisible();
 
-  await user.click(screen.getByRole("button", { name: /Dr\. Paulo Nunes/ }));
+  await chooseDoctor(user, /Dr\. Paulo Nunes/);
 
   expect(await within(summary).findByText("Dr. Paulo Nunes")).toBeVisible();
   expect(await within(summary).findByText("9 de agosto de 2026")).toBeVisible();
@@ -866,9 +877,7 @@ test("mantém o paciente escolhido enquanto a hidratação da URL termina depois
   await act(async () => patientFromUrl.resolve(patient));
   expect(within(patientPanel!).getByText("Bianca Souza")).toBeVisible();
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   await user.click(screen.getByRole("button", { name: "Presencial" }));
   await user.click(
     await screen.findByRole("button", {
@@ -970,9 +979,7 @@ test("conclui a tentativa pendente com o snapshot original após mudar a seleç�
     </QueryHarness>,
   );
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   await user.click(screen.getByRole("button", { name: "Presencial" }));
   await user.click(
     await screen.findByRole("button", {
@@ -1074,9 +1081,7 @@ test("409 tardio atualiza a tentativa original sem alterar o novo contexto", asy
     </QueryHarness>,
   );
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   await user.click(screen.getByRole("button", { name: "Presencial" }));
   await user.click(
     await screen.findByRole("button", {
@@ -1087,7 +1092,7 @@ test("409 tardio atualiza a tentativa original sem alterar o novo contexto", asy
   await user.click(
     screen.getByRole("button", { name: "Confirmar agendamento" }),
   );
-  await user.click(screen.getByRole("button", { name: /Dr\. Paulo Nunes/ }));
+  await chooseDoctor(user, /Dr\. Paulo Nunes/);
   await waitFor(() => expect(currentAvailabilityRequests).toBe(1));
   await user.click(
     screen.getByRole("button", {
@@ -1102,7 +1107,7 @@ test("409 tardio atualiza a tentativa original sem alterar o novo contexto", asy
   expect(currentAvailabilityRequests).toBe(1);
   expect(screen.queryByText("Horário ocupado")).not.toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: /Dr\. Paulo Nunes/, pressed: true }),
+    screen.getByRole("button", { name: /^Médico Dr\. Paulo Nunes/ }),
   ).toBeVisible();
   expect(
     screen.getByRole("button", {
@@ -1141,9 +1146,7 @@ test("409 tardio não altera uma nova geração que retornou aos mesmos valores"
     </QueryHarness>,
   );
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   await user.click(screen.getByRole("button", { name: "Presencial" }));
   await user.click(
     await screen.findByRole("button", {
@@ -1206,9 +1209,7 @@ test("refaz o HTTP da tentativa original mesmo após remover a query do cache", 
     </QueryHarness>,
   );
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   await user.click(screen.getByRole("button", { name: "Presencial" }));
   await user.click(
     await screen.findByRole("button", {
@@ -1219,7 +1220,7 @@ test("refaz o HTTP da tentativa original mesmo após remover a query do cache", 
   await user.click(
     screen.getByRole("button", { name: "Confirmar agendamento" }),
   );
-  await user.click(screen.getByRole("button", { name: /Dr\. Paulo Nunes/ }));
+  await chooseDoctor(user, /Dr\. Paulo Nunes/);
   await waitFor(() => expect(currentAvailabilityRequests).toBe(1));
 
   const originalAvailabilityKey = [
@@ -1265,9 +1266,7 @@ test("conflito preserva o contexto, limpa somente o slot e atualiza a disponibil
     </QueryHarness>,
   );
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   await user.click(screen.getByRole("button", { name: "Presencial" }));
   await user.click(
     await screen.findByRole("button", {
@@ -1284,10 +1283,7 @@ test("conflito preserva o contexto, limpa somente o slot e atualiza a disponibil
   );
   expect(screen.getAllByText("Marina Oliveira").length).toBeGreaterThan(0);
   expect(
-    screen.getByRole("button", {
-      name: /Dra\. Helena Costa/,
-      pressed: true,
-    }),
+    screen.getByRole("button", { name: /^Médico Dra\. Helena Costa/ }),
   ).toBeVisible();
   expect(
     screen.getByRole("button", { name: "Presencial", pressed: true }),
@@ -1321,9 +1317,7 @@ test("salva rascunho sem PII antes de cadastrar paciente e o restaura pelo retor
     </QueryHarness>,
   );
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   await user.click(screen.getByRole("button", { name: "Teleconsulta" }));
   await user.click(
     await screen.findByRole("button", {
@@ -1405,10 +1399,7 @@ test("hidrata patientId do retorno, restaura escolhas válidas e limpa o draft a
   );
   expect(requestMock).not.toHaveBeenCalledWith(`/patients/${secondPatientId}`);
   expect(
-    await screen.findByRole("button", {
-      name: /Dra\. Helena Costa/,
-      pressed: true,
-    }),
+    await screen.findByRole("button", { name: /^Médico Dra\. Helena Costa/ }),
   ).toBeVisible();
   expect(
     screen.getByRole("button", { name: "Teleconsulta", pressed: true }),
@@ -1458,9 +1449,7 @@ test("usa date como contexto de mês e retorno sem selecionar um dia bloqueado",
     </QueryHarness>,
   );
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   expect(
     await screen.findByRole("table", { name: "Calendário de agosto de 2026" }),
   ).toBeVisible();
@@ -1515,9 +1504,7 @@ test("prioriza a data selecionada no cadastro e restaura o novo mês no retorno"
     </QueryHarness>,
   );
 
-  await user.click(
-    await screen.findByRole("button", { name: /Dra\. Helena Costa/ }),
-  );
+  await chooseDoctor(user, /Dra\. Helena Costa/);
   await user.click(
     await screen.findByRole("button", { name: "Próximo mês" }),
   );
@@ -1652,7 +1639,7 @@ test("aceita o médico sem especialidade que a agenda mandou pela URL", async ()
   );
 
   expect(
-    await screen.findByRole("button", { name: "Dr. Novo Vieira, selecionada" }),
+    await screen.findByRole("button", { name: /^Médico Dr\. Novo Vieira/ }),
   ).toBeVisible();
   expect(
     await screen.findByRole("button", { name: "09:00, selecionado" }),
@@ -1697,11 +1684,12 @@ test("médico agenda somente na própria agenda, mesmo vindo do detalhe do pacie
     </QueryHarness>,
   );
 
+  const doctorPanel = await screen.findByRole("group", { name: "Médico" });
   expect(
-    await screen.findByRole("button", {
-      name: "Dra. Helena Costa, selecionada",
-    }),
+    await within(doctorPanel).findByText("Dra. Helena Costa"),
   ).toBeVisible();
+  // Não há o que escolher: a linha é só informação, sem lista suspensa.
+  expect(within(doctorPanel).queryByRole("button")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: /Dr\. Paulo Nunes/ }),
   ).not.toBeInTheDocument();

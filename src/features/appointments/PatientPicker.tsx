@@ -29,7 +29,7 @@ export function PatientPicker({ patient, onOpen }: PatientPickerProps) {
           {patient ? (
             getInitials(patient.name)
           ) : (
-            <UserRound size={26} />
+            <UserRound size={20} />
           )}
         </span>
 
@@ -49,8 +49,10 @@ export function PatientPicker({ patient, onOpen }: PatientPickerProps) {
           )}
         </span>
 
-        <button type="button" className={styles.chip} onClick={onOpen}>
-          {patient ? "Trocar paciente" : "Selecionar paciente"}
+        <button type="button" className={styles.faceButton} onClick={onOpen}>
+          <span className={styles.face}>
+            {patient ? "Trocar paciente" : "Selecionar paciente"}
+          </span>
         </button>
       </div>
     </section>
