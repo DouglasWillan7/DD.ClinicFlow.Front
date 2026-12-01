@@ -13,7 +13,8 @@
   --divider: rgba(22, 40, 58, 0.08);
 
   --bk-gap: var(--space-4);
-  --bk-card-pad: var(--space-5) var(--space-6);
+  --bk-card-pad-y: var(--space-5);
+  --bk-card-pad-x: var(--space-6);
   --bk-title: 16px;
   --bk-title-gap: 14px;
   --bk-label: 14px;
@@ -67,7 +68,7 @@
 
 .card {
   min-width: 0;
-  padding: var(--bk-card-pad);
+  padding: var(--bk-card-pad-y) var(--bk-card-pad-x);
   border-radius: var(--radius-panel);
   color: var(--color-ink);
   background: var(--color-surface);
@@ -931,7 +932,8 @@
 @media (max-height: 759px) {
   .bookingPage {
     --bk-gap: var(--space-3);
-    --bk-card-pad: 14px var(--space-4);
+    --bk-card-pad-y: 14px;
+    --bk-card-pad-x: var(--space-4);
     --bk-title: 13px;
     --bk-title-gap: 10px;
     --bk-label: 13px;
@@ -965,6 +967,12 @@
 }
 
 @media (max-width: 639px) {
+  /* Em celular de 360px o calendário (7 colunas de 44px) só cabe sem rolagem lateral com
+     este respiro; vem depois da regra de altura para valer nas duas densidades. */
+  .bookingPage {
+    --bk-card-pad-x: 14px;
+  }
+
   .patientRow {
     flex-wrap: wrap;
   }

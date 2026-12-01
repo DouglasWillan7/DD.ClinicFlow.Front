@@ -561,6 +561,17 @@ async function expectNoGlobalOverflow(page: Page) {
     .toEqual({ documentFits: true, bodyFits: true });
 }
 
+/** O calendário do agendamento rola dentro do bloco quando não cabe: isso não pode acontecer. */
+async function expectCalendarWithoutScroll(page: Page) {
+  const calendar = page.getByRole("group", { name: /de 2026$/ });
+  expect(
+    await calendar.evaluate((node) => ({
+      horizontal: node.scrollWidth <= node.clientWidth,
+      vertical: node.scrollHeight <= node.clientHeight,
+    })),
+  ).toEqual({ horizontal: true, vertical: true });
+}
+
 async function expectMinimumTouchTargets(page: Page) {
   const undersized = await page.locator("main button:visible").evaluateAll(
     (buttons) =>
@@ -805,6 +816,7 @@ test("calendário não recorta os textos de estado", async ({ page }) => {
 });
 
 for (const viewport of [
+  { name: "celular estreito", width: 360, height: 640 },
   { name: "mobile", width: 390, height: 844 },
   { name: "tablet", width: 960, height: 900 },
   { name: "desktop", width: 1440, height: 1000 },
@@ -837,6 +849,7 @@ for (const viewport of [
     ).toBeEnabled();
     await expectNoGlobalOverflow(page);
     await expectMinimumTouchTargets(page);
+    await expectCalendarWithoutScroll(page);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: `/private/tmp/clinicflow-booking-${viewport.name}-selected.png`,
@@ -1499,5 +1512,6 @@ for (const viewport of [
       ),
     ).toBe(true);
     await expectMinimumTouchTargets(page);
+    await expectCalendarWithoutScroll(page);
   });
 }
