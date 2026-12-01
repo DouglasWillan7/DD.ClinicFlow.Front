@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
+  analyteLabel,
+  clinicalTrendKey,
   formatDelta,
   normalizeClinicalExamReport,
   referenceStateLabel,
@@ -94,6 +96,16 @@ describe("clinical report helpers", () => {
       value: "Sinusal, sem alterações agudas",
       confidence: 0.94,
     }]);
+  });
+
+  test("separa a evolução do mesmo analito medido em materiais diferentes", () => {
+    const trend = { catalogCode: null, name: "Creatinina", unit: "mg/dL", referenceState: "normal" as const, points: [] };
+
+    expect(clinicalTrendKey({ ...trend, subtitle: "Urina" })).not.toBe(clinicalTrendKey({ ...trend, subtitle: "Soro" }));
+    // Uma API anterior não manda o material: a chave continua a de antes.
+    expect(clinicalTrendKey(trend)).toBe("CREATININA|unit:MG/DL");
+    expect(analyteLabel("Creatinina", " Urina ")).toBe("Creatinina (Urina)");
+    expect(analyteLabel("Creatinina", null)).toBe("Creatinina");
   });
 
   test("não calcula delta quando a coleta anterior vale zero", () => {

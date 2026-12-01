@@ -462,9 +462,17 @@
 }
 
 .editedBadge,
-.confidenceBadge {
+.confidenceBadge,
+.materialBadge {
   padding: 2px 7px;
   border-radius: var(--radius-pill);
+}
+
+.materialBadge {
+  color: var(--color-text-body);
+  background: var(--color-app-background);
+  font-size: 12px;
+  font-weight: 650;
 }
 
 .editedBadge {

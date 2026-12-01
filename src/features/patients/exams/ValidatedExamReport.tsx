@@ -23,6 +23,7 @@ import { fallbackTimeZone, formatDateTimeInZone } from "../../clinic/clinicTimeZ
 import { ClinicalSparkline } from "../ClinicalSparkline";
 import { formatDateOnly } from "../patientFormatters";
 import {
+  analyteLabel,
   clinicalExamCategoryLabel,
   clinicalExamOutcomeLabel,
   formatDelta,
@@ -88,7 +89,7 @@ function reportSummary(report: ClinicalExamReport) {
 }
 
 function findingAccessibleName(finding: ClinicalExamFinding) {
-  return `${finding.name} ${resultValue(finding.valueText, finding.unit)}, ${stateLabel(finding.referenceState)}`;
+  return `${analyteLabel(finding.name, finding.subtitle)} ${resultValue(finding.valueText, finding.unit)}, ${stateLabel(finding.referenceState)}`;
 }
 
 export function ValidatedExamReport({
@@ -341,6 +342,7 @@ export function ValidatedExamReport({
                     onClick={() => showResult(finding.resultId)}
                   >
                     <strong>{finding.name}</strong>
+                    {finding.subtitle ? <span className={styles.findingMaterial}>{finding.subtitle}</span> : null}
                     <span className={styles.findingValue}>
                       <b>{finding.valueText}</b>
                       {finding.unit ? <small>{finding.unit}</small> : null}
@@ -392,7 +394,7 @@ export function ValidatedExamReport({
                       key={result.id}
                       id={resultDomId(result.id)}
                       tabIndex={-1}
-                      aria-label={`${result.name} ${resultValue(result.valueText, result.unit)} ${stateLabel(result.referenceState)}`}
+                      aria-label={`${analyteLabel(result.name, result.subtitle)} ${resultValue(result.valueText, result.unit)} ${stateLabel(result.referenceState)}`}
                       data-highlighted={highlightedResultId === result.id ? "true" : undefined}
                     >
                       <td data-label="Exame">
@@ -430,7 +432,7 @@ export function ValidatedExamReport({
                       <td data-label="Histórico do paciente">
                         {result.history.length > 1 ? (
                           <div className={styles.historyCell}>
-                            <ClinicalSparkline label={result.name} points={result.history} unit={result.unit} referenceState={result.referenceState} />
+                            <ClinicalSparkline label={analyteLabel(result.name, result.subtitle)} points={result.history} unit={result.unit} referenceState={result.referenceState} />
                             {previous ? <span>anterior {resultValue(previous.valueText, result.unit)} em {formatDateOnly(previous.date)}</span> : null}
                           </div>
                         ) : <span className={styles.noHistory}>Sem histórico anterior</span>}

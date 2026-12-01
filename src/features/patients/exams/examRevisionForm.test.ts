@@ -98,8 +98,38 @@ describe("exam revision form", () => {
   });
 
   test("resultado estruturado exige valor numérico ou textual", () => {
-    const result = parseRevisionSubmission(emptyForm({ structuredResults: [{ editorKey: "Resultado 1", id: "result-1", catalogCode: "", name: "Hemoglobina", numericValue: "", textValue: "", unit: "", referenceText: "", outOfRangeSuggestion: "", referenceState: "indeterminado", confidence: "" }] }), "draft", false);
+    const result = parseRevisionSubmission(emptyForm({ structuredResults: [{ editorKey: "Resultado 1", id: "result-1", catalogCode: "", material: "", name: "Hemoglobina", numericValue: "", textValue: "", unit: "", referenceText: "", outOfRangeSuggestion: "", referenceState: "indeterminado", confidence: "" }] }), "draft", false);
     expect(result).toEqual({ success: false, issues: [{ path: "structuredResults.0.numericValue", message: "Informe um valor numérico ou textual." }] });
+  });
+
+  test("material vai e volta como texto, e vazio é o pedido de limpar", () => {
+    const withMaterial: PatientExamRevision = {
+      ...revision,
+      structuredResults: [
+        { ...revision.structuredResults[0], material: "Urina" },
+        { ...revision.structuredResults[0], id: "result-2", order: 3 },
+      ],
+    };
+    const form = revisionToForm(withMaterial);
+    expect(form.structuredResults.map((item) => item.material)).toEqual(["Urina", ""]);
+
+    const result = parseRevisionSubmission({
+      ...form,
+      structuredResults: [
+        { ...form.structuredResults[0], material: "  Soro " },
+        form.structuredResults[1],
+      ],
+    }, "draft", false);
+
+    expect(result).toEqual(expect.objectContaining({
+      success: true,
+      value: expect.objectContaining({
+        structuredResults: [
+          expect.objectContaining({ material: "Soro" }),
+          expect.objectContaining({ material: "" }),
+        ],
+      }),
+    }));
   });
 
   test("saída usa a ordem atual e converte números, booleanos e vazios", () => {

@@ -328,7 +328,7 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
   function addResult() {
     const editorKey = `Resultado ${nextLabels.current.result++}`;
     const id = newId();
-    results.append({ editorKey, id, catalogCode: "", name: "", numericValue: "", textValue: "", unit: "", referenceText: "", outOfRangeSuggestion: "", referenceState: "indeterminado", confidence: "" });
+    results.append({ editorKey, id, catalogCode: "", material: "", name: "", numericValue: "", textValue: "", unit: "", referenceText: "", outOfRangeSuggestion: "", referenceState: "indeterminado", confidence: "" });
     setOpenItems((current) => new Set(current).add(itemKey("result", id)));
     focusTarget.current = controlId(editorKey, "name");
   }
@@ -546,6 +546,7 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
                       <div className={styles.resultIdentity}>
                         <Field id={controlId(field.editorKey, "name")} className={styles.resultNameField} label={`${field.editorKey} — nome`} error={errors.structuredResults?.[index]?.name?.message} {...nameRegistration} />
                         <div className={styles.resultBadges}>
+                          {current.material?.trim() ? <span className={styles.materialBadge}>{current.material.trim()}</span> : null}
                           <span className={clsx(styles.referenceState, (state === "elevado" || state === "baixo") && styles.referenceStateAlert)}>{referenceStateLabel(state, current.referenceText, original?.referenceLowerBound, original?.referenceUpperBound)}</span>
                           {edited ? <span className={styles.editedBadge}>Editado</span> : null}
                           {lowConfidence ? <span className={styles.confidenceBadge}>Revisar confiança</span> : null}
@@ -568,6 +569,7 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
                     }}>
                       <summary>Campos complementares e ações</summary>
                       <div className={styles.advancedGrid}>
+                        <Field id={controlId(field.editorKey, "material")} label="Material da amostra" hint="Como no laudo: Soro, Urina. Separa o mesmo exame medido em materiais diferentes." maxLength={120} error={errors.structuredResults?.[index]?.material?.message} {...trackedRegistration(`structuredResults.${index}.material`, key)} />
                         <Field id={controlId(field.editorKey, "catalog-code")} label="Código (opcional)" error={errors.structuredResults?.[index]?.catalogCode?.message} {...trackedRegistration(`structuredResults.${index}.catalogCode`, key)} />
                         {numericPrimary
                           ? <Field id={controlId(field.editorKey, "text-value")} label="Valor textual original" error={errors.structuredResults?.[index]?.textValue?.message} {...trackedRegistration(`structuredResults.${index}.textValue`, key)} />

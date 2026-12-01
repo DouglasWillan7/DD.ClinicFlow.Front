@@ -1085,7 +1085,7 @@ test("médico abre um achado do último laudo e chega ao resultado", async ({
   await expect(page).toHaveURL(new RegExp(`/exames\\?exame=${validatedId}`));
   await page.getByRole("button", { name: /CPK.*Elevado/i }).click();
   await expect(
-    page.getByRole("row", { name: /CPK 562 U\/L/i }),
+    page.getByRole("row", { name: /CPK.*562 U\/L/i }),
   ).toBeFocused();
 });
 
@@ -1122,7 +1122,7 @@ test("resultado sem histórico anterior mantém indicação explícita", async (
 
   await expect(
     page
-      .getByRole("row", { name: /TSH 2,1 mUI\/L/i })
+      .getByRole("row", { name: /TSH.*2,1 mUI\/L/i })
       .getByText("Sem histórico anterior"),
   ).toBeVisible();
 });
@@ -1295,7 +1295,7 @@ test("laudo mantém fluxo por teclado com movimento reduzido", async ({
   const finding = page.getByRole("button", { name: /CPK.*Elevado/i });
   await tabTo(page, finding);
   await finding.press("Enter");
-  const row = page.getByRole("row", { name: /CPK 562 U\/L/i });
+  const row = page.getByRole("row", { name: /CPK.*562 U\/L/i });
   await expect(row).toBeFocused();
   expect(
     await page.evaluate(

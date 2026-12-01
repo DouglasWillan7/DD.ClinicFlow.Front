@@ -72,6 +72,7 @@ function RevisionContent({ revision }: { revision: PatientExamRevision }) {
                 <tr key={result.id} className={result.confidence !== null && result.confidence < 0.93 ? styles.lowRow : undefined}>
                   <td data-label="Resultado">
                     <strong>{result.name}</strong>
+                    {result.material ? <small>{result.material}</small> : null}
                     {result.catalogCode ? <small>{result.catalogCode}</small> : null}
                   </td>
                   <td data-label="Valor">

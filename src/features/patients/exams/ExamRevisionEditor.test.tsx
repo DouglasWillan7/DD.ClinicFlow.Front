@@ -419,6 +419,36 @@ test("rascunho preserva metadados, limites e estado clínico dos resultados exis
   }));
 });
 
+test("mostra o material da amostra no resultado e envia a correção do médico", async () => {
+  const user = userEvent.setup();
+  const onSaveDraft = vi.fn().mockResolvedValue(savedDetail);
+  const draft: PatientExamRevision = {
+    ...revision,
+    structuredResults: [
+      { ...revision.structuredResults[0], name: "Creatinina", material: "Soro" },
+      { ...revision.structuredResults[0], id: "result-2", order: 1, name: "Creatinina", material: "Urina" },
+    ],
+  };
+  render(<ExamRevisionEditor {...baseProps} exam={detail({ draftRevision: draft })} onSaveDraft={onSaveDraft} />);
+
+  // Dois resultados com o mesmo nome: o material é o que os diferencia já na linha.
+  expect(within(screen.getByRole("group", { name: "Resultado 1" })).getByText("Soro")).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: "Resultado 2" })).getByText("Urina")).toBeInTheDocument();
+
+  const group = await openResultDetails(user, "Resultado 2");
+  const material = within(group).getByLabelText("Material da amostra");
+  expect(material).toHaveValue("Urina");
+  await user.clear(material);
+  await user.type(material, "Urina de 24 horas");
+  await user.click(screen.getByRole("button", { name: "Salvar rascunho" }));
+
+  await waitFor(() => expect(onSaveDraft).toHaveBeenCalled());
+  expect(onSaveDraft.mock.calls[0][0].structuredResults).toEqual([
+    expect.objectContaining({ id: "result-1", material: "Soro" }),
+    expect.objectContaining({ id: "result-2", material: "Urina de 24 horas" }),
+  ]);
+});
+
 test("permite revisar explicitamente o estado quando não há limites numéricos", async () => {
   const user = userEvent.setup();
   const onSaveDraft = vi.fn().mockResolvedValue(savedDetail);

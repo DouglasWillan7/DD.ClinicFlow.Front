@@ -816,6 +816,12 @@ export interface PatientExamStructuredResult {
   referenceLowerBound: number | null;
   referenceUpperBound: number | null;
   referenceState: ClinicalReferenceState;
+  /**
+   * Material da amostra como impresso no laudo (Soro, Urina...). Opcional porque API e web
+   * implantam separadamente: uma API anterior não o envia. Ao salvar, texto vazio limpa o
+   * material e campo ausente mantém o que estava gravado.
+   */
+  material?: string | null;
 }
 
 export interface PatientExamRevisionMetadata {
@@ -950,6 +956,8 @@ export interface ClinicalExamFinding {
   referenceText: string | null;
   referenceState: ClinicalReferenceState;
   deltaPercent: number | null;
+  /** Material da amostra do resultado; ausente numa API anterior a esse campo. */
+  subtitle?: string | null;
 }
 
 export interface ClinicalExamStructuredFinding {
@@ -1010,6 +1018,8 @@ export interface ClinicalExamTrend {
   unit: string | null;
   referenceState: ClinicalReferenceState;
   points: ClinicalExamHistoryPoint[];
+  /** Material da amostra: separa a série de um analito medido em sangue e em urina. */
+  subtitle?: string | null;
 }
 
 export interface PatientClinicalSummary {
