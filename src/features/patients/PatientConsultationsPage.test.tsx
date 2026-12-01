@@ -111,6 +111,11 @@ const colleagueRecord: ConsultationRecord = {
 let listResponse: () => Promise<unknown>;
 
 beforeEach(() => {
+  // As consultas têm data fixa (29/11 a 15/12/2026) e a tela escreve "Hoje" no dia corrente:
+  // sem travar o relógio, os testes quebram no dia em que uma delas vira "hoje". Só o Date é
+  // simulado, para não interferir nas esperas da Testing Library.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
   requestMock.mockReset();
   listResponse = () => Promise.resolve({ items });
   requestMock.mockImplementation(async (path: string, init?: RequestInit) => {
@@ -159,6 +164,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   Reflect.deleteProperty(window, "matchMedia");
 });
 

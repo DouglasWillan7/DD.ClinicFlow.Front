@@ -561,6 +561,17 @@ async function expectNoGlobalOverflow(page: Page) {
     .toEqual({ documentFits: true, bodyFits: true });
 }
 
+/** O calendário do agendamento rola dentro do bloco quando não cabe: isso não pode acontecer. */
+async function expectCalendarWithoutScroll(page: Page) {
+  const calendar = page.getByRole("group", { name: /de 2026$/ });
+  expect(
+    await calendar.evaluate((node) => ({
+      horizontal: node.scrollWidth <= node.clientWidth,
+      vertical: node.scrollHeight <= node.clientHeight,
+    })),
+  ).toEqual({ horizontal: true, vertical: true });
+}
+
 async function expectMinimumTouchTargets(page: Page) {
   const undersized = await page.locator("main button:visible").evaluateAll(
     (buttons) =>
@@ -805,6 +816,7 @@ test("calendário não recorta os textos de estado", async ({ page }) => {
 });
 
 for (const viewport of [
+  { name: "celular estreito", width: 360, height: 640 },
   { name: "mobile", width: 390, height: 844 },
   { name: "tablet", width: 960, height: 900 },
   { name: "desktop", width: 1440, height: 1000 },
@@ -837,6 +849,7 @@ for (const viewport of [
     ).toBeEnabled();
     await expectNoGlobalOverflow(page);
     await expectMinimumTouchTargets(page);
+    await expectCalendarWithoutScroll(page);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: `/private/tmp/clinicflow-booking-${viewport.name}-selected.png`,
@@ -1471,3 +1484,34 @@ test("secretária vê o dia bloqueado, mas não bloqueia nem libera", async ({ p
   await expect(page.getByRole("button", { name: "Bloquear" })).toHaveCount(0);
   await expect(page.getByText("Próximas ausências")).toHaveCount(0);
 });
+
+// O que mais importa nesta tela: agendar sem rolar. A densidade segue a altura da janela.
+for (const viewport of [
+  { name: "janela alta", width: 1440, height: 900, titleSize: "16px" },
+  { name: "limite da densidade confortável", width: 1280, height: 760, titleSize: "16px" },
+  { name: "janela baixa", width: 1280, height: 700, titleSize: "13px" },
+]) {
+  test(`nova consulta cabe na janela sem rolar: ${viewport.name}`, async ({ page }) => {
+    await mockClinicFlow(page);
+    await page.setViewportSize(viewport);
+    // Agosto de 2026 ocupa seis semanas: é o mês mais alto que o calendário desenha.
+    await page.goto(
+      `/app/agenda/nova?date=2026-08-10&patientId=${patients[0].id}`,
+    );
+    await selectBookingChoices(page);
+    await expect(
+      page.getByRole("button", { name: "Confirmar agendamento" }),
+    ).toBeEnabled();
+
+    await expect(
+      page.getByRole("heading", { name: "Data e horário" }),
+    ).toHaveCSS("font-size", viewport.titleSize);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight <= window.innerHeight,
+      ),
+    ).toBe(true);
+    await expectMinimumTouchTargets(page);
+    await expectCalendarWithoutScroll(page);
+  });
+}

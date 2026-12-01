@@ -286,8 +286,9 @@
   text-decoration: none;
 }
 
-/* Novo agendamento: o calendário vive dentro do cartão "Data e horário". O dia desenhado
-   encolhe para 32px, mas o botão segue com os 44px de toque. */
+/* Novo agendamento: o calendário vive dentro do cartão "Data e horário". As medidas vêm das
+   variáveis --calendar-* que a tela define (ela tem duas densidades); o botão do dia segue com
+   os 44px de toque em qualquer uma. */
 .embedded {
   --busy-day: color-mix(in srgb, var(--color-danger) 12%, transparent);
 
@@ -302,31 +303,31 @@
 }
 
 .embedded .monthLabel {
-  font-size: 14px;
+  font-size: var(--calendar-month-font, 16px);
 }
 
 .embedded .calendarTable {
-  border-spacing: 0;
+  border-spacing: 0 var(--calendar-row-gap, 2px);
 }
 
 .embedded .calendarTable th {
   padding: 4px 0;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--calendar-weekday-font, 13px);
 }
 
 .embedded .outsideMonth {
-  font-size: 14px;
+  font-size: var(--calendar-day-font, 15px);
 }
 
 .embedded .dayCircle {
-  width: 32px;
-  height: 32px;
-  font-size: 14px;
+  width: var(--calendar-day, 40px);
+  height: var(--calendar-day, 40px);
+  font-size: var(--calendar-day-font, 15px);
 }
 
 .embedded .calendarLegend {
   gap: 2px 12px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--calendar-legend-font, 13px);
 }

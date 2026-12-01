@@ -553,53 +553,55 @@ export function NewAppointmentPage() {
                 <h2 id="appointment-care-title" className={styles.cardTitle}>
                   Atendimento
                 </h2>
-                <div className={styles.careGrid}>
-                  <div className={styles.stackField}>
-                    <span id="appointment-type-label" className={styles.fieldLabel}>
-                      Tipo
-                    </span>
-                    <div
-                      className={styles.segmented}
-                      role="group"
-                      aria-labelledby="appointment-type-label"
-                    >
-                      {appointmentTypes.map((option) => {
-                        const selected = selection.type === option.value;
-                        const Icon = selected ? Check : option.icon;
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            className={styles.segment}
-                            aria-label={appointmentTypeLabels[option.value]}
-                            aria-pressed={selected}
-                            onClick={() => {
-                              setConfirmError(null);
-                              dispatchSelection({
-                                type: "appointmentType",
-                                appointmentType: option.value,
-                              });
-                            }}
-                          >
-                            <span className={styles.segmentFace}>
-                              <Icon size={15} aria-hidden="true" />
-                              <span>{appointmentTypeLabels[option.value]}</span>
-                            </span>
-                          </button>
-                        );
-                      })}
+                <div className={styles.careWrap}>
+                  <div className={styles.careGrid}>
+                    <div className={styles.stackField}>
+                      <span id="appointment-type-label" className={styles.fieldLabel}>
+                        Tipo
+                      </span>
+                      <div
+                        className={styles.segmented}
+                        role="group"
+                        aria-labelledby="appointment-type-label"
+                      >
+                        {appointmentTypes.map((option) => {
+                          const selected = selection.type === option.value;
+                          const Icon = selected ? Check : option.icon;
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              className={styles.segment}
+                              aria-label={appointmentTypeLabels[option.value]}
+                              aria-pressed={selected}
+                              onClick={() => {
+                                setConfirmError(null);
+                                dispatchSelection({
+                                  type: "appointmentType",
+                                  appointmentType: option.value,
+                                });
+                              }}
+                            >
+                              <span className={styles.segmentFace}>
+                                <Icon size={15} aria-hidden="true" />
+                                <span>{appointmentTypeLabels[option.value]}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
 
-                  <HealthcarePlanPicker
-                    plans={acceptedHealthcarePlans}
-                    selectedId={selection.healthcarePlanId ?? null}
-                    disabled={!selection.doctor}
-                    onChange={(healthcarePlanId) => {
-                      setConfirmError(null);
-                      dispatchSelection({ type: "healthcarePlan", healthcarePlanId });
-                    }}
-                  />
+                    <HealthcarePlanPicker
+                      plans={acceptedHealthcarePlans}
+                      selectedId={selection.healthcarePlanId ?? null}
+                      disabled={!selection.doctor}
+                      onChange={(healthcarePlanId) => {
+                        setConfirmError(null);
+                        dispatchSelection({ type: "healthcarePlan", healthcarePlanId });
+                      }}
+                    />
+                  </div>
                 </div>
               </section>
             </div>

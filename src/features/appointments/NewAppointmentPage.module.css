@@ -1,13 +1,50 @@
 /*
- * Nova consulta — versão compacta (opção A do protótipo de 30/11/2026).
- * Cartões com respiro menor e título em tamanho de rótulo, médico e plano em
- * listas suspensas, data e horário lado a lado e o resumo numa barra presa ao pé.
- * Os controles têm 36px de desenho, mas todo botão mantém a área de toque de 44px
- * (a "face" pintada fica dentro de um botão transparente de 44px).
+ * Nova consulta — médico e plano em listas suspensas, data e horário lado a lado e o
+ * resumo numa barra presa ao pé. O objetivo da tela é caber na janela sem rolar.
+ *
+ * Duas densidades, escolhidas pela ALTURA da janela (as medidas são as variáveis abaixo):
+ * - confortável (padrão): meio-termo entre a tela original e a compacta;
+ * - compacta: quando a janela é baixa demais para a confortável caber inteira.
+ * Em qualquer uma, todo botão mantém a área de toque de 44px: na compacta o controle é
+ * desenhado com 36px (a "face") dentro de um botão transparente de 44px.
  */
 .bookingPage {
   --chip-border: rgba(22, 40, 58, 0.1);
   --divider: rgba(22, 40, 58, 0.08);
+
+  --bk-gap: var(--space-4);
+  --bk-card-pad-y: var(--space-5);
+  --bk-card-pad-x: var(--space-6);
+  --bk-title: 16px;
+  --bk-title-gap: 14px;
+  --bk-label: 14px;
+  --bk-control: 48px;
+  --bk-control-font: 15px;
+  --bk-face: 44px;
+  --bk-face-font: 15px;
+  --bk-slot-min: 80px;
+  --bk-slot-gap: var(--space-2);
+  --bk-patient-avatar: 52px;
+  --bk-patient-avatar-font: 18px;
+  --bk-patient-name: 17px;
+  --bk-patient-meta: 14px;
+  --bk-doctor-avatar: 38px;
+  --bk-doctor-avatar-font: 14px;
+  --bk-doctor-name: 16px;
+  --bk-doctor-spec: 14px;
+  --bk-summary: 15px;
+  --bk-summary-note: 14px;
+  --bk-confirm: 48px;
+  --bk-confirm-font: 16px;
+  --bk-bar-pad: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+
+  /* Lidas pelo calendário embutido (MonthCalendar.module.css). */
+  --calendar-day: 40px;
+  --calendar-day-font: 15px;
+  --calendar-weekday-font: 13px;
+  --calendar-month-font: 16px;
+  --calendar-legend-font: 13px;
+  --calendar-row-gap: 2px;
 
   min-height: 100%;
   min-width: 0;
@@ -18,7 +55,7 @@
 
 .bookingColumns {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--bk-gap);
   align-items: start;
 }
 
@@ -26,25 +63,25 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--bk-gap);
 }
 
 .card {
   min-width: 0;
-  padding: 14px var(--space-4);
+  padding: var(--bk-card-pad-y) var(--bk-card-pad-x);
   border-radius: var(--radius-panel);
   color: var(--color-ink);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
 
-/* Título em tamanho de rótulo: a tela tem quatro cartões curtos, um por decisão. */
+/* Menor que o Title de 20px do sistema: a tela tem quatro cartões curtos, um por decisão. */
 .cardTitle {
-  margin: 0 0 10px;
+  margin: 0 0 var(--bk-title-gap);
   color: var(--color-ink);
-  font-size: 13px;
+  font-size: var(--bk-title);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.3;
 }
 
 .emptyMessage {
@@ -57,7 +94,7 @@
 .fieldLabel {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--bk-label);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -68,7 +105,7 @@
   gap: 5px;
 }
 
-/* ------------------------------------------- Botão com face de 36px --- */
+/* ------------------------------------- Botão com a face desenhada --- */
 
 .faceButton {
   display: inline-flex;
@@ -84,16 +121,16 @@
 .face {
   display: inline-flex;
   width: 100%;
-  min-height: 36px;
+  min-height: var(--bk-face);
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 0 14px;
+  padding: 0 var(--space-4);
   border: 1.5px solid var(--chip-border);
   border-radius: var(--radius-pill);
   color: var(--color-ink);
   background: var(--color-surface);
-  font-size: 14px;
+  font-size: var(--bk-face-font);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   transition:
@@ -132,14 +169,14 @@
 
 .patientAvatar {
   display: grid;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: var(--bk-patient-avatar);
+  height: var(--bk-patient-avatar);
+  flex: 0 0 var(--bk-patient-avatar);
   place-items: center;
   border-radius: 50%;
   color: var(--color-primary);
   background: var(--color-primary-subtle);
-  font-size: 15px;
+  font-size: var(--bk-patient-avatar-font);
   font-weight: 700;
   line-height: 1;
 }
@@ -153,7 +190,7 @@
   display: block;
   overflow-wrap: anywhere;
   color: var(--color-ink);
-  font-size: 16px;
+  font-size: var(--bk-patient-name);
   font-weight: 600;
   line-height: 1.25;
 }
@@ -162,7 +199,7 @@
   display: block;
   margin-top: 2px;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--bk-patient-meta);
   line-height: 1.4;
 }
 
@@ -226,7 +263,7 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--bk-control);
   align-items: center;
   gap: 10px;
   padding: 4px 14px 4px 5px;
@@ -260,7 +297,7 @@
 .comboPlaceholder {
   padding-left: 9px;
   color: var(--color-text-muted);
-  font-size: 15px;
+  font-size: var(--bk-control-font);
 }
 
 .comboChevron {
@@ -289,7 +326,7 @@
 .doctorList {
   display: flex;
   min-width: 0;
-  max-height: 232px;
+  max-height: 248px;
   flex-direction: column;
   overflow-y: auto;
 }
@@ -326,21 +363,21 @@
 .doctorStatic {
   display: flex;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--bk-control);
   align-items: center;
   gap: 10px;
 }
 
 .doctorAvatar {
   display: grid;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  width: var(--bk-doctor-avatar);
+  height: var(--bk-doctor-avatar);
+  flex: 0 0 var(--bk-doctor-avatar);
   place-items: center;
   border-radius: 50%;
   color: var(--color-primary);
   background: var(--color-primary-soft);
-  font-size: 12px;
+  font-size: var(--bk-doctor-avatar-font);
   font-weight: 600;
   line-height: 1;
 }
@@ -358,14 +395,14 @@
 .doctorName {
   overflow-wrap: anywhere;
   color: var(--color-ink);
-  font-size: 15px;
+  font-size: var(--bk-doctor-name);
   font-weight: 600;
   line-height: 1.25;
 }
 
 .doctorSpecialty {
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--bk-doctor-spec);
   line-height: 1.35;
 }
 
@@ -376,11 +413,22 @@
 
 /* ---------------------------------------------------------- Atendimento --- */
 
-/* Tipo e Plano lado a lado; empilham quando o cartão não comporta os dois. */
+/* Tipo e Plano lado a lado quando o cartão comporta os dois; o alternador precisa de mais
+   largura que a lista, por isso as colunas não são iguais. */
+.careWrap {
+  min-width: 0;
+  container-type: inline-size;
+}
+
 .careGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 10px var(--space-4);
+}
+
+@container (min-width: 440px) {
+  .careGrid {
+    grid-template-columns: minmax(250px, 1.2fr) minmax(170px, 1fr);
+  }
 }
 
 .segmented {
@@ -394,7 +442,7 @@
 .segment {
   display: flex;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--bk-control);
   padding: 3px;
   border: 0;
   border-radius: var(--radius-pill);
@@ -408,10 +456,10 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
   color: var(--color-text-body);
-  font-size: 14px;
+  font-size: var(--bk-control-font);
   font-weight: 500;
   transition:
     color var(--transition-fast),
@@ -444,14 +492,14 @@
 
 .planSelect {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--bk-control);
   padding: 0 40px 0 var(--space-4);
   border: 1.5px solid var(--chip-border);
   border-radius: var(--radius-pill);
   outline: none;
   color: var(--color-ink);
   background: var(--color-surface);
-  font-size: 14px;
+  font-size: var(--bk-control-font);
   appearance: none;
   transition:
     border-color var(--transition-fast),
@@ -516,8 +564,8 @@
 
 .slotGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-  gap: 0 6px;
+  grid-template-columns: repeat(auto-fill, minmax(var(--bk-slot-min), 1fr));
+  gap: var(--bk-slot-gap) 6px;
 }
 
 .slot {
@@ -551,8 +599,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px var(--space-4);
-  margin-top: var(--space-3);
-  padding: 10px 10px 10px 18px;
+  margin-top: var(--bk-gap);
+  padding: var(--bk-bar-pad);
   border-radius: var(--radius-annotation);
   color: var(--color-ink);
   background: var(--color-surface);
@@ -570,7 +618,7 @@
   gap: 0 6px;
   margin: 0;
   color: var(--color-text-body);
-  font-size: 14px;
+  font-size: var(--bk-summary);
   line-height: 1.45;
 }
 
@@ -599,14 +647,14 @@
 .summaryMissing {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--bk-summary-note);
   line-height: 1.4;
 }
 
 .pendingMessage,
 .confirmError {
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: var(--bk-summary-note);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -620,15 +668,15 @@
 }
 
 .confirmButton {
-  min-height: 44px;
+  min-height: var(--bk-confirm);
   flex: 0 0 auto;
-  padding: 0 22px;
+  padding: 0 var(--space-6);
   border: 0;
   /* Dentro do cartão: raio de controle; pílula é só a ação da página. */
   border-radius: var(--radius-control);
   color: var(--color-surface);
   background: var(--color-primary);
-  font-size: 15px;
+  font-size: var(--bk-confirm-font);
   font-weight: 600;
   line-height: 1;
   transition:
@@ -873,11 +921,58 @@
 
 @media (min-width: 960px) {
   .bookingColumns {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+}
+
+/* Janela baixa: a densidade confortável não caberia sem rolar, então a tela encolhe para a
+   compacta. Num mês de seis semanas a página confortável mede 740px e a compacta 690px (em
+   1280px de largura ou mais); os 20px de folga cobrem a linha de erro na barra de resumo.
+   O e2e "nova consulta cabe na janela sem rolar" trava essas medidas. */
+@media (max-height: 759px) {
+  .bookingPage {
+    --bk-gap: var(--space-3);
+    --bk-card-pad-y: 14px;
+    --bk-card-pad-x: var(--space-4);
+    --bk-title: 13px;
+    --bk-title-gap: 10px;
+    --bk-label: 13px;
+    --bk-control: 44px;
+    --bk-control-font: 14px;
+    --bk-face: 36px;
+    --bk-face-font: 14px;
+    --bk-slot-min: 72px;
+    --bk-slot-gap: 0px;
+    --bk-patient-avatar: 40px;
+    --bk-patient-avatar-font: 15px;
+    --bk-patient-name: 16px;
+    --bk-patient-meta: 13px;
+    --bk-doctor-avatar: 32px;
+    --bk-doctor-avatar-font: 12px;
+    --bk-doctor-name: 15px;
+    --bk-doctor-spec: 13px;
+    --bk-summary: 14px;
+    --bk-summary-note: 13px;
+    --bk-confirm: 44px;
+    --bk-confirm-font: 15px;
+    --bk-bar-pad: 10px 10px 10px 18px;
+
+    --calendar-day: 32px;
+    --calendar-day-font: 14px;
+    --calendar-weekday-font: 12px;
+    --calendar-month-font: 14px;
+    --calendar-legend-font: 12px;
+    --calendar-row-gap: 0px;
   }
 }
 
 @media (max-width: 639px) {
+  /* Em celular de 360px o calendário (7 colunas de 44px) só cabe sem rolagem lateral com
+     este respiro; vem depois da regra de altura para valer nas duas densidades. */
+  .bookingPage {
+    --bk-card-pad-x: 14px;
+  }
+
   .patientRow {
     flex-wrap: wrap;
   }
