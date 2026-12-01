@@ -1471,3 +1471,33 @@ test("secretária vê o dia bloqueado, mas não bloqueia nem libera", async ({ p
   await expect(page.getByRole("button", { name: "Bloquear" })).toHaveCount(0);
   await expect(page.getByText("Próximas ausências")).toHaveCount(0);
 });
+
+// O que mais importa nesta tela: agendar sem rolar. A densidade segue a altura da janela.
+for (const viewport of [
+  { name: "janela alta", width: 1440, height: 900, titleSize: "16px" },
+  { name: "limite da densidade confortável", width: 1280, height: 760, titleSize: "16px" },
+  { name: "janela baixa", width: 1280, height: 700, titleSize: "13px" },
+]) {
+  test(`nova consulta cabe na janela sem rolar: ${viewport.name}`, async ({ page }) => {
+    await mockClinicFlow(page);
+    await page.setViewportSize(viewport);
+    // Agosto de 2026 ocupa seis semanas: é o mês mais alto que o calendário desenha.
+    await page.goto(
+      `/app/agenda/nova?date=2026-08-10&patientId=${patients[0].id}`,
+    );
+    await selectBookingChoices(page);
+    await expect(
+      page.getByRole("button", { name: "Confirmar agendamento" }),
+    ).toBeEnabled();
+
+    await expect(
+      page.getByRole("heading", { name: "Data e horário" }),
+    ).toHaveCSS("font-size", viewport.titleSize);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight <= window.innerHeight,
+      ),
+    ).toBe(true);
+    await expectMinimumTouchTargets(page);
+  });
+}
