@@ -6,7 +6,13 @@ import type {
 import {
   buildBlockPeriodOptions,
   countOpenAppointmentsInRange,
+  countOpenAppointmentsOnDates,
+  firstBlockableDate,
   formatBlockPeriod,
+  listDatesInRange,
+  nextDateOnly,
+  planBlockRange,
+  validateBlockRange,
   validateCustomRange,
 } from "./blockPeriods";
 
@@ -153,5 +159,102 @@ describe("countOpenAppointmentsInRange", () => {
     expect(
       countOpenAppointmentsInRange({ appointments, range: { start: "09:30", end: "13:30" }, timeZone }),
     ).toBe(0);
+  });
+});
+
+describe("bloqueio de vários dias", () => {
+  function appointment(
+    startUtc: string,
+    endUtc: string,
+    status: Appointment["status"] = "Confirmed",
+  ): Appointment {
+    return {
+      id: startUtc,
+      patientId: "patient",
+      patientName: "Marina Oliveira",
+      doctorUserId: "doctor",
+      startUtc,
+      endUtc,
+      type: "InPerson",
+      status,
+      notes: null,
+      createdAtUtc: "2099-08-01T12:00:00Z",
+    };
+  }
+
+  test("lista as datas do período com as duas pontas, atravessando mês e ano", () => {
+    expect(listDatesInRange("2099-12-30", "2100-01-02")).toEqual([
+      "2099-12-30",
+      "2099-12-31",
+      "2100-01-01",
+      "2100-01-02",
+    ]);
+    expect(listDatesInRange(monday, monday)).toEqual([monday]);
+    expect(listDatesInRange("2099-08-12", monday)).toEqual([]);
+    expect(listDatesInRange(monday, "")).toEqual([]);
+    expect(nextDateOnly("2099-12-31")).toBe("2100-01-01");
+  });
+
+  test("a data final tem de vir depois do dia e caber no limite da API", () => {
+    expect(validateBlockRange(monday, "2099-08-14")).toBeNull();
+    expect(validateBlockRange(monday, monday)).toBe("A data final deve ser depois de 10/08/2099.");
+    expect(validateBlockRange(monday, "2099-08-01")).toBe("A data final deve ser depois de 10/08/2099.");
+    expect(validateBlockRange(monday, "2100-08-10")).toBeNull();
+    expect(validateBlockRange(monday, "2100-08-11")).toBe("O período pode ter no máximo 366 dias.");
+    expect(validateBlockRange("", "2099-08-14")).toBe("Informe a data final do bloqueio.");
+  });
+
+  test("o período bloqueia as datas livres e deixa como está quem já tem bloqueio", () => {
+    const plan = planBlockRange({
+      date: monday,
+      until: "2099-08-14",
+      blocks: [
+        block({ id: "folga", date: "2099-08-11" }),
+        block({ id: "tarde", date: "2099-08-13", startLocal: "14:00:00", endLocal: "18:00:00" }),
+        // Fora do período: não interfere.
+        block({ id: "depois", date: "2099-08-20" }),
+      ],
+    });
+
+    expect(plan).toEqual({ dates: [monday, "2099-08-12", "2099-08-14"], skipped: 2 });
+  });
+
+  test("conta as consultas em aberto que caem nos dias a bloquear", () => {
+    const appointments = [
+      appointment("2099-08-10T12:00:00Z", "2099-08-10T12:30:00Z"),
+      // 23:00 de terça em São Paulo, já quarta em UTC: conta na terça.
+      appointment("2099-08-12T02:00:00Z", "2099-08-12T02:30:00Z"),
+      appointment("2099-08-12T15:00:00Z", "2099-08-12T15:30:00Z", "Cancelled"),
+      appointment("2099-08-13T15:00:00Z", "2099-08-13T15:30:00Z", "Completed"),
+      appointment("2099-08-14T15:00:00Z", "2099-08-14T15:30:00Z", "AwaitingPatientAction"),
+    ];
+
+    expect(
+      countOpenAppointmentsOnDates({
+        appointments,
+        dates: [monday, "2099-08-11", "2099-08-12", "2099-08-13"],
+        timeZone: "America/Sao_Paulo",
+      }),
+    ).toBe(2);
+  });
+
+  test("sugere o próximo dia de atendimento que ainda não está bloqueado por inteiro", () => {
+    const intervals = [...split, interval("08:00:00", "12:00:00", "Wednesday")];
+
+    // Sábado: pula para a segunda.
+    expect(firstBlockableDate({ today: "2099-08-08", intervals, blocks: [] })).toBe(monday);
+    // Segunda bloqueada inteira: vai para a quarta; bloqueio de horário não tira o dia.
+    expect(
+      firstBlockableDate({
+        today: "2099-08-08",
+        intervals,
+        blocks: [
+          block({ id: "folga" }),
+          block({ id: "tarde", date: "2099-08-12", startLocal: "14:00:00", endLocal: "18:00:00" }),
+        ],
+      }),
+    ).toBe("2099-08-12");
+    // Sem grade nenhuma, fica hoje.
+    expect(firstBlockableDate({ today: "2099-08-08", intervals: [], blocks: [] })).toBe("2099-08-08");
   });
 });

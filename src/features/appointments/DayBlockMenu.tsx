@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarOff, TriangleAlert } from "lucide-react";
+import { CalendarCheck, CalendarOff, CalendarRange, TriangleAlert } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import type { DoctorScheduleBlock } from "../../api/types";
 import { formatDateOnlyLong } from "./appointmentLabels";
 import type { DayBlockMenu as DayBlockMenuModel, DayBlockOption } from "./dayBlockMenuModel";
+import type { BlockRun } from "./upcomingBlocksModel";
 import styles from "./DayBlockMenu.module.css";
 
 const viewportMargin = 8;
@@ -22,8 +23,8 @@ function affectedLabel(count: number) {
 }
 
 /**
- * Menu do botão direito num dia do calendário da Agenda: liberar os bloqueios da data ou
- * bloquear o que ainda está livre. Abre no ponto do clique e fecha ao escolher, com Esc,
+ * Menu do botão direito num dia do calendário da Agenda: liberar os bloqueios da data (ou o
+ * período inteiro) ou bloquear o que ainda está livre, inclusive vários dias. Abre no ponto do clique e fecha ao escolher, com Esc,
  * clicando fora ou rolando a página.
  */
 export function DayBlockMenu({
@@ -33,7 +34,9 @@ export function DayBlockMenu({
   pending,
   error,
   onBlock,
+  onBlockRange,
   onRemove,
+  onRemoveRun,
   onClose,
 }: {
   /** yyyy-MM-dd */
@@ -44,7 +47,11 @@ export function DayBlockMenu({
   pending: boolean;
   error: string | null;
   onBlock(option: DayBlockOption): void;
+  /** "Bloquear vários dias…": quem trata abre o popover do dia com a data final. */
+  onBlockRange(): void;
   onRemove(block: DoctorScheduleBlock): void;
+  /** Libera de uma vez o período a que o dia pertence. */
+  onRemoveRun(run: BlockRun): void;
   onClose(): void;
 }) {
   const titleId = useId();
@@ -150,7 +157,22 @@ export function DayBlockMenu({
             </span>
           </button>
         ))}
-        {menu.removals.length > 0 && menu.options.length > 0 ? (
+        {menu.runRemoval ? (
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.item}
+            disabled={pending}
+            onClick={() => onRemoveRun(menu.runRemoval!.run)}
+          >
+            <CalendarCheck size={17} aria-hidden="true" />
+            <span className={styles.copy}>
+              <strong>{menu.runRemoval.label}</strong>
+              <small>{menu.runRemoval.hint}</small>
+            </span>
+          </button>
+        ) : null}
+        {menu.removals.length > 0 && (menu.options.length > 0 || menu.canBlockRange) ? (
           <div role="separator" className={styles.separator} />
         ) : null}
         {menu.options.map((option) => (
@@ -175,6 +197,21 @@ export function DayBlockMenu({
             </span>
           </button>
         ))}
+        {menu.canBlockRange ? (
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.item}
+            disabled={pending}
+            onClick={onBlockRange}
+          >
+            <CalendarRange size={17} aria-hidden="true" />
+            <span className={styles.copy}>
+              <strong>Bloquear vários dias…</strong>
+              <small>Escolha a data final</small>
+            </span>
+          </button>
+        ) : null}
       </div>
       {error ? (
         <p className={styles.error} role="alert">

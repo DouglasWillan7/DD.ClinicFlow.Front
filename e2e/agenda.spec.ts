@@ -212,6 +212,8 @@ async function mockClinicFlow(
   }> = [];
   let capturedBlock: unknown;
   let capturedBlockRemoval: string | undefined;
+  let capturedBlockRange: unknown;
+  let capturedRangeRemoval: string | undefined;
   let capturedCreatePayload: unknown;
   let availabilityRequestCount = 0;
 
@@ -385,6 +387,45 @@ async function mockClinicFlow(
         days: [{ date: "2026-07-28", status: "Available", slots: [] }],
       };
     } else if (
+      /^\/doctors\/[^/]+\/schedule\/blocks\/range$/.test(url.pathname) &&
+      method === "POST"
+    ) {
+      // Como a API: um dia inteiro por data do período, pulando as que já têm bloqueio.
+      const payload = route.request().postDataJSON();
+      capturedBlockRange = payload;
+      const created: typeof blockStore = [];
+      const last = Date.parse(`${payload.untilDate}T00:00:00Z`);
+      for (
+        let time = Date.parse(`${payload.fromDate}T00:00:00Z`);
+        time <= last;
+        time += 86_400_000
+      ) {
+        const date = new Date(time).toISOString().slice(0, 10);
+        if (blockStore.some((block) => block.date === date)) continue;
+        created.push({
+          id: `40000000-0000-4000-8000-0000000001${String(blockStore.length + created.length).padStart(2, "0")}`,
+          date,
+          startLocal: null,
+          endLocal: null,
+          reason: payload.reason,
+        });
+      }
+      blockStore.push(...created);
+      body = { blocks: created, skippedDates: [] };
+    } else if (
+      /^\/doctors\/[^/]+\/schedule\/blocks\/range$/.test(url.pathname) &&
+      method === "DELETE"
+    ) {
+      const from = url.searchParams.get("from") ?? "";
+      const to = url.searchParams.get("to") ?? "";
+      capturedRangeRemoval = `${from}..${to}`;
+      const kept = blockStore.filter(
+        (block) => block.startLocal || block.date < from || block.date > to,
+      );
+      blockStore.length = 0;
+      blockStore.push(...kept);
+      return route.fulfill({ status: 204 });
+    } else if (
       /^\/doctors\/[^/]+\/schedule\/blocks$/.test(url.pathname) &&
       method === "POST"
     ) {
@@ -477,6 +518,12 @@ async function mockClinicFlow(
     },
     get blockRemoval() {
       return capturedBlockRemoval;
+    },
+    get blockRangePayload() {
+      return capturedBlockRange;
+    },
+    get blockRangeRemoval() {
+      return capturedRangeRemoval;
     },
     get availabilityRequests() {
       return availabilityRequestCount;
@@ -1262,6 +1309,57 @@ test("bloqueia o dia pelo cabeçalho e libera pela faixa", async ({ page }) => {
   await expect(
     timeline.getByRole("button", { name: "09:00, disponível — agendar" }),
   ).toBeVisible();
+});
+
+test("bloqueia vários dias com a data final e libera o período pela faixa", async ({ page }) => {
+  const mock = await mockClinicFlow(page, { roles: ["Admin", "Secretary"] });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/app/agenda?date=2026-08-10");
+
+  const timeline = page.locator("section", {
+    has: page.getByRole("heading", { name: "Dra. Helena Costa" }),
+  });
+  await timeline.getByRole("button", { name: "Bloquear" }).click();
+  const popover = page.getByRole("dialog", { name: "Bloquear 10/08/2026" });
+  await popover.getByLabel("Até (opcional)").fill("2026-08-21");
+  await expect(
+    popover.getByText("De 10/08/2026 a 21/08/2026, com os dias inteiros."),
+  ).toBeVisible();
+  await popover.getByLabel("Motivo (opcional)").fill("Férias");
+  await page.screenshot({
+    path: "/private/tmp/clinicflow-agenda-block-range-popover.png",
+    fullPage: true,
+  });
+  await popover.getByRole("button", { name: "Bloquear 12 dias" }).click();
+
+  await expect.poll(() => mock.blockRangePayload).toEqual({
+    fromDate: "2026-08-10",
+    untilDate: "2026-08-21",
+    reason: "Férias",
+  });
+  await expect(popover).toHaveCount(0);
+  // Fim de semana incluído: o período aparece num chip só.
+  await expect(
+    page.getByRole("button", { name: "Abrir De 10/08 a 21/08, dia inteiro, Férias" }),
+  ).toHaveText("10/08–21/08 · Dia inteiro");
+  await expect(timeline.getByText("Dia inteiro bloqueado na agenda do médico.")).toBeVisible();
+  const releaseRun = timeline.getByRole("button", {
+    name: "Liberar o período de 10/08 a 21/08",
+  });
+  await expect(releaseRun).toBeVisible();
+  await expect(timeline.getByRole("button", { name: "Liberar o dia inteiro" })).toBeVisible();
+  await expectNoGlobalOverflow(page);
+  await page.screenshot({
+    path: "/private/tmp/clinicflow-agenda-block-range.png",
+    fullPage: true,
+  });
+
+  await releaseRun.click();
+  await expect.poll(() => mock.blockRangeRemoval).toBe("2026-08-10..2026-08-21");
+  await expect(
+    timeline.getByRole("button", { name: "09:00, disponível — agendar" }),
+  ).toBeVisible();
+  await expect(page.getByText("Próximas ausências")).toHaveCount(0);
 });
 
 test("bloqueia só um horário do dia e a agenda mostra a faixa sem recarregar", async ({

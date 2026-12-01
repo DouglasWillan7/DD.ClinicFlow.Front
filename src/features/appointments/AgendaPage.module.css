@@ -655,6 +655,12 @@
 
 .dayBlockedBand {
   margin: 0 0 var(--space-3);
+  /* Com o "Liberar" do período ao lado do "Liberar" do dia, a faixa quebra em tela estreita. */
+  flex-wrap: wrap;
+}
+
+.dayBlockedBand .blockedBandText {
+  flex: 1 1 220px;
 }
 
 /* Com "Liberar", a faixa abre espaço à direita para o botão de 44px. */

@@ -1,4 +1,4 @@
-import { getDay } from "date-fns";
+import { addDays, differenceInCalendarDays, format, getDay } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import type {
   Appointment,
@@ -197,4 +197,106 @@ export function countOpenAppointmentsInRange({
     const effectiveEnd = appointmentEnd > appointmentStart ? appointmentEnd : endOfDay;
     return appointmentStart < end && start < effectiveEnd;
   }).length;
+}
+
+/** Limite da API para um bloqueio de vários dias. */
+export const maxBlockRangeDays = 366;
+
+/** "21/12/2099", a data como a equipe lê. */
+export function formatDateOnly(value: string) {
+  const [year, month, day] = value.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+/** O dia seguinte a uma data yyyy-MM-dd; a própria data quando ela não vale. */
+export function nextDateOnly(value: string) {
+  const parsed = parseDateOnly(value);
+  return parsed ? format(addDays(parsed, 1), "yyyy-MM-dd") : value;
+}
+
+/** Datas (yyyy-MM-dd) de `from` a `until`, as duas inclusive; vazio se o período não vale. */
+export function listDatesInRange(from: string, until: string): string[] {
+  const start = parseDateOnly(from);
+  const end = parseDateOnly(until);
+  if (!start || !end || end < start) return [];
+  const days = Math.min(differenceInCalendarDays(end, start) + 1, maxBlockRangeDays);
+  return Array.from({ length: days }, (_, index) => format(addDays(start, index), "yyyy-MM-dd"));
+}
+
+/** Mensagem de erro da data final ("Até") de um bloqueio de vários dias, ou `null`. */
+export function validateBlockRange(date: string, until: string): string | null {
+  const start = parseDateOnly(date);
+  const end = parseDateOnly(until);
+  if (!start || !end) return "Informe a data final do bloqueio.";
+  if (until <= date) return `A data final deve ser depois de ${formatDateOnly(date)}.`;
+  if (differenceInCalendarDays(end, start) + 1 > maxBlockRangeDays) {
+    return `O período pode ter no máximo ${maxBlockRangeDays} dias.`;
+  }
+  return null;
+}
+
+/**
+ * O que um bloqueio de vários dias vai criar: um dia inteiro em cada data ainda sem bloqueio.
+ * Data que já tem bloqueio (do dia ou de um horário) fica como está, como na API.
+ */
+export function planBlockRange({
+  date,
+  until,
+  blocks,
+}: {
+  /** yyyy-MM-dd */
+  date: string;
+  /** yyyy-MM-dd */
+  until: string;
+  blocks: DoctorScheduleBlock[];
+}): { dates: string[]; skipped: number } {
+  const taken = new Set(blocks.map((block) => block.date));
+  const all = listDatesInRange(date, until);
+  const dates = all.filter((day) => !taken.has(day));
+  return { dates, skipped: all.length - dates.length };
+}
+
+/** Consultas ainda em aberto que começam numa das datas (dias inteiros a bloquear). */
+export function countOpenAppointmentsOnDates({
+  appointments,
+  dates,
+  timeZone,
+}: {
+  appointments: Appointment[];
+  dates: string[];
+  timeZone: string;
+}) {
+  const wanted = new Set(dates);
+  return appointments.filter(
+    (appointment) =>
+      !isAppointmentTerminal(appointment.status) &&
+      wanted.has(formatInTimeZone(appointment.startUtc, timeZone, "yyyy-MM-dd")),
+  ).length;
+}
+
+/**
+ * Primeiro dia, a partir de hoje, em que ainda há o que bloquear: o médico atende e a data não
+ * está bloqueada por inteiro. É a sugestão do campo "Dia" onde não há calendário; sem grade
+ * (ou com tudo bloqueado pelos próximos dois meses) fica hoje mesmo.
+ */
+export function firstBlockableDate({
+  today,
+  intervals,
+  blocks,
+}: {
+  /** yyyy-MM-dd */
+  today: string;
+  intervals: DoctorScheduleInterval[];
+  blocks: DoctorScheduleBlock[];
+}) {
+  const start = parseDateOnly(today);
+  if (!start) return today;
+  const workDays = new Set(intervals.map((interval) => interval.dayOfWeek));
+  const fullyBlocked = new Set(blocks.filter(isFullDayBlock).map((block) => block.date));
+  for (let offset = 0; offset < 62; offset += 1) {
+    const candidate = addDays(start, offset);
+    const key = format(candidate, "yyyy-MM-dd");
+    if (workDays.has(weekDays[getDay(candidate)]) && !fullyBlocked.has(key)) return key;
+  }
+  return today;
 }

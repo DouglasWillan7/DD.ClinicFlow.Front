@@ -1056,6 +1056,19 @@ export interface CreateDoctorScheduleBlockRequest {
   endLocal?: string;
 }
 
+/** Vários dias seguidos de uma vez: cada data de `fromDate` a `untilDate` vira um dia inteiro. */
+export interface CreateDoctorScheduleBlockRangeRequest {
+  fromDate: string;
+  untilDate: string;
+  reason: string | null;
+}
+
+export interface DoctorScheduleBlockRange {
+  blocks: DoctorScheduleBlock[];
+  /** Datas do período que já tinham bloqueio e ficaram como estavam. */
+  skippedDates: string[];
+}
+
 export interface DoctorSchedule {
   doctorUserId: string;
   slotDurationMinutes: number;

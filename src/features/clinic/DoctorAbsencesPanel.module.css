@@ -1,0 +1,172 @@
+/* Cartão "Ausências" da aba Disponibilidade: mesma moldura do cartão da semana padrão
+   (DoctorSchedulePanel), sem cortar o conteúdo, porque o popover "Bloquear" abre para fora. */
+.panel {
+  min-width: 0;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 28px;
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+
+/* Título e descrição ficam numa classe própria: o popover "Bloquear" também mora no
+   cabeçalho, e um seletor por elemento vazaria para o título e os avisos dele. */
+.heading {
+  min-width: 0;
+  flex: 1 1 360px;
+}
+
+.heading h2 {
+  margin: 0 0 3px;
+  color: var(--color-ink);
+  font-size: 20px;
+  text-wrap: balance;
+}
+
+.heading p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 16px 28px 24px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* A mesma faixa de bloqueio da agenda do dia, com as ações à direita. */
+.row {
+  display: flex;
+  min-height: 48px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 18px;
+  border: 1.5px dashed var(--color-border-control);
+  border-radius: var(--radius-control);
+  color: var(--color-text-body);
+  background: var(--color-neutral-tint);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.row > svg {
+  flex: 0 0 auto;
+}
+
+.rowText {
+  min-width: 0;
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+
+.reason {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.agendaLink {
+  display: inline-flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--transition-fast);
+}
+
+.agendaLink:hover {
+  background: var(--color-primary-subtle);
+}
+
+.agendaLink:focus-visible,
+.release:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.release {
+  display: inline-flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.release:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.release:disabled {
+  cursor: progress;
+  opacity: 0.58;
+}
+
+.empty {
+  margin: 0;
+  padding: 10px 4px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: 13px;
+}
+
+@media (max-width: 639px) {
+  .panel {
+    border-radius: var(--radius-control);
+  }
+
+  .header,
+  .body {
+    padding-inline: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agendaLink,
+  .release {
+    transition: none;
+  }
+}
