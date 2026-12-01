@@ -125,7 +125,15 @@ export function withoutDerivedStructuredFindings(
 export function clinicalTrendKey(trend: ClinicalExamTrend): string {
   const analyte = (trend.catalogCode ?? trend.name).trim().toLocaleUpperCase("pt-BR");
   const unit = trend.unit?.replace(/\s+/g, "").toLocaleUpperCase("pt-BR") ?? "";
-  return `${analyte}|unit:${unit}`;
+  // Creatinina no sangue e na urina têm o mesmo nome e a mesma unidade: o material as separa.
+  const material = trend.subtitle?.trim().toLocaleUpperCase("pt-BR") ?? "";
+  return material ? `${analyte}|unit:${unit}|material:${material}` : `${analyte}|unit:${unit}`;
+}
+
+/** Nome do analito para leitores de tela e rótulos: inclui o material quando o laudo informou. */
+export function analyteLabel(name: string, material?: string | null): string {
+  const cleaned = material?.trim();
+  return cleaned ? `${name} (${cleaned})` : name;
 }
 
 function normalizeFinding(finding: ClinicalExamFindingTransport): ClinicalExamFinding {

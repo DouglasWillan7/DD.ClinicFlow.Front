@@ -160,6 +160,51 @@ test("move o foco do achado para o resultado, destaca temporariamente e limpa o 
   expect(clearTimeoutSpy).toHaveBeenCalledWith(lastHighlightTimer);
 });
 
+test("diferencia pelo material o mesmo exame medido no sangue e na urina", () => {
+  const creatinine = (id: string, subtitle: string, valueText: string, numericValue: number): ClinicalExamReport["results"][number] => ({
+    id,
+    catalogCode: null,
+    name: "CREATININA",
+    subtitle,
+    numericValue,
+    valueText,
+    unit: "mg/dL",
+    referenceText: null,
+    detailedReferenceText: null,
+    referenceState: "normal",
+    confidence: 1,
+    deltaPercent: null,
+    history: [{ date: "2026-10-24", numericValue, valueText, outOfRange: false }],
+  });
+  render(<ValidatedExamReport report={{
+    ...report,
+    findings: [{
+      resultId: "creatinine-urine",
+      name: "CREATININA",
+      subtitle: "Urina",
+      valueText: "400",
+      unit: "mg/dL",
+      referenceText: "22 a 328 mg/dL",
+      referenceState: "elevado",
+      deltaPercent: null,
+    }],
+    results: [
+      creatinine("creatinine-serum", "Soro", "1,1", 1.1),
+      { ...creatinine("creatinine-urine", "Urina", "400", 400), referenceState: "elevado" },
+    ],
+  }} />);
+
+  const serum = screen.getByRole("row", { name: /CREATININA \(Soro\) 1,1 mg\/dL/i });
+  const urine = screen.getByRole("row", { name: /CREATININA \(Urina\) 400 mg\/dL/i });
+  expect(within(serum).getByText("Soro")).toBeInTheDocument();
+  expect(within(urine).getByText("Urina")).toBeInTheDocument();
+  // Um único ponto, o da própria coleta: não há "anterior" vindo do outro resultado do laudo.
+  expect(within(serum).getByText("Sem histórico anterior")).toBeInTheDocument();
+  expect(within(urine).getByText("Sem histórico anterior")).toBeInTheDocument();
+  const finding = screen.getByRole("button", { name: /CREATININA \(Urina\) 400 mg\/dL, Elevado/i });
+  expect(within(finding).getByText("Urina")).toBeInTheDocument();
+});
+
 test("mostra uma única nota quando toda confiança está ausente e não cria coluna", () => {
   const withoutConfidence: ClinicalExamReport = {
     ...report,

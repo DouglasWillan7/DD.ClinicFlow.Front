@@ -17,6 +17,7 @@ import { isClinicalAccessDenied } from "./patientClinicalAccess";
 import {
   clinicalExamCategoryLabel,
   clinicalExamOutcomeLabel,
+  analyteLabel,
   clinicalTrendKey,
   formatDelta,
   referenceStateLabel,
@@ -49,7 +50,7 @@ function findingIcon(state: ClinicalReferenceState) {
 }
 
 function findingAccessibleName(finding: ClinicalExamFinding) {
-  return `${finding.name} ${finding.valueText}${finding.unit ? ` ${finding.unit}` : ""}, ${referenceStateLabel(finding.referenceState)}`;
+  return `${analyteLabel(finding.name, finding.subtitle)} ${finding.valueText}${finding.unit ? ` ${finding.unit}` : ""}, ${referenceStateLabel(finding.referenceState)}`;
 }
 
 export function PatientClinicalOverview({
@@ -188,6 +189,7 @@ export function PatientClinicalOverview({
                         data-state={finding.referenceState}
                       >
                         <strong>{finding.name}</strong>
+                        {finding.subtitle ? <span className={styles.material}>{finding.subtitle}</span> : null}
                         <span className={styles.findingResult}>
                           <b>{finding.valueText}</b>
                           {finding.unit ? <small>{finding.unit}</small> : null}
@@ -267,8 +269,9 @@ export function PatientClinicalOverview({
             {trends.map((trend) => (
               <li key={clinicalTrendKey(trend)} className={styles.trend}>
                 <strong>{trend.name}</strong>
+                {trend.subtitle ? <span className={styles.material}>{trend.subtitle}</span> : null}
                 <ClinicalSparkline
-                  label={trend.name}
+                  label={analyteLabel(trend.name, trend.subtitle)}
                   points={trend.points}
                   unit={trend.unit}
                   referenceState={trend.referenceState}
