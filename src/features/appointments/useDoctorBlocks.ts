@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  CreateDoctorScheduleBlockRangeRequest,
   CreateDoctorScheduleBlockRequest,
   DoctorSchedule,
   DoctorScheduleBlock,
+  DoctorScheduleBlockRange,
 } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
 
 /**
- * Grade e ausências do médico, com as ações de bloquear e liberar. Compartilhado pelo cartão
- * de Ausências e pelo menu do botão direito no calendário, para os dois refrescarem a agenda
- * do mesmo jeito.
+ * Grade e ausências do médico, com as ações de bloquear e liberar. Compartilhado pela Agenda
+ * (popover, faixas e menu do botão direito) e pelo cartão de Ausências da aba Disponibilidade,
+ * para todos refrescarem a agenda do mesmo jeito.
  */
 export function useDoctorBlocks(doctorId: string, enabled = true) {
   const { request } = useAuth();
@@ -48,5 +50,24 @@ export function useDoctorBlocks(doctorId: string, enabled = true) {
     onSuccess: refreshAgenda,
   });
 
-  return { schedule, addBlock, removeBlock };
+  /** Vários dias seguidos de uma vez (férias, congresso). */
+  const addBlockRange = useMutation({
+    mutationFn: (payload: CreateDoctorScheduleBlockRangeRequest) =>
+      request<DoctorScheduleBlockRange>(`/doctors/${doctorId}/schedule/blocks/range`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: refreshAgenda,
+  });
+
+  /** Libera os dias inteiros bloqueados de `from` a `to`, as duas datas inclusive. */
+  const removeBlockRange = useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) =>
+      request<void>(`/doctors/${doctorId}/schedule/blocks/range?from=${from}&to=${to}`, {
+        method: "DELETE",
+      }),
+    onSuccess: refreshAgenda,
+  });
+
+  return { schedule, addBlock, removeBlock, addBlockRange, removeBlockRange };
 }

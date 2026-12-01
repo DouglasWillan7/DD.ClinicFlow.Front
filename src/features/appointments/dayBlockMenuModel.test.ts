@@ -95,5 +95,62 @@ test("dia sem grade não oferece bloqueio", () => {
     timeZone,
   });
 
-  expect(menu).toEqual({ removals: [], options: [] });
+  expect(menu).toEqual({ removals: [], runRemoval: null, options: [], canBlockRange: false });
+});
+
+test("dia com grade e sem dia inteiro bloqueado pode começar um bloqueio de vários dias", () => {
+  const free = buildDayBlockMenu({ date: monday, intervals, blocks: [], appointments: [], timeZone });
+  const afternoonBlocked = buildDayBlockMenu({
+    date: monday,
+    intervals,
+    blocks: [block({ id: "tarde", startLocal: "14:00:00", endLocal: "18:00:00" })],
+    appointments: [],
+    timeZone,
+  });
+  const blocked = buildDayBlockMenu({
+    date: monday,
+    intervals,
+    blocks: [block({ id: "ferias" })],
+    appointments: [],
+    timeZone,
+  });
+
+  expect(free.canBlockRange).toBe(true);
+  expect(afternoonBlocked.canBlockRange).toBe(true);
+  expect(blocked.canBlockRange).toBe(false);
+});
+
+test("dia que faz parte de um período oferece liberar o dia e o período inteiro", () => {
+  const menu = buildDayBlockMenu({
+    date: "2099-08-11",
+    intervals,
+    blocks: [
+      block({ id: "f1", date: monday, reason: "Férias" }),
+      block({ id: "f2", date: "2099-08-11", reason: "Férias" }),
+      block({ id: "f3", date: "2099-08-12", reason: "Férias" }),
+      // Motivo diferente: não emenda no período.
+      block({ id: "c1", date: "2099-08-13", reason: "Congresso" }),
+    ],
+    appointments: [],
+    timeZone,
+  });
+
+  expect(menu.removals.map(({ label, hint }) => [label, hint])).toEqual([
+    ["Remover bloqueio do dia", "Férias"],
+  ]);
+  expect(menu.runRemoval?.label).toBe("Remover bloqueio de 10/08 a 12/08");
+  expect(menu.runRemoval?.hint).toBe("3 dias · Férias");
+  expect(menu.runRemoval?.run.blocks.map((item) => item.id)).toEqual(["f1", "f2", "f3"]);
+});
+
+test("dia inteiro isolado não oferece liberar período", () => {
+  const menu = buildDayBlockMenu({
+    date: monday,
+    intervals,
+    blocks: [block({ id: "folga" }), block({ id: "outro", date: "2099-08-12" })],
+    appointments: [],
+    timeZone,
+  });
+
+  expect(menu.runRemoval).toBeNull();
 });

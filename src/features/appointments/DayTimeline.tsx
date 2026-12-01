@@ -9,6 +9,7 @@ import type {
   Member,
 } from "../../api/types";
 import { isFullDayBlock } from "./blockPeriods";
+import { findBlockRun, formatRunDates, type BlockRun } from "./upcomingBlocksModel";
 import { appointmentTypeLabels, getInitials } from "./appointmentLabels";
 import {
   appointmentStatusLabels,
@@ -36,6 +37,12 @@ export interface DayTimelineProps {
    */
   dayBlocks?: DoctorScheduleBlock[];
   onReleaseBlock?(block: DoctorScheduleBlock): void;
+  /**
+   * Todas as ausências do médico: com elas, o dia inteiro que faz parte de um período (dias
+   * seguidos com o mesmo motivo) ganha também o botão que libera o período todo.
+   */
+  scheduleBlocks?: DoctorScheduleBlock[];
+  onReleaseRun?(run: BlockRun): void;
   releasingBlock?: boolean;
   releaseError?: string | null;
   personal?: boolean;
@@ -63,6 +70,8 @@ export function DayTimeline({
   headerAction,
   dayBlocks = [],
   onReleaseBlock,
+  scheduleBlocks = [],
+  onReleaseRun,
   releasingBlock = false,
   releaseError = null,
   personal = false,
@@ -77,6 +86,7 @@ export function DayTimeline({
   const doctorName = getDoctorName(doctor);
   const specialty = doctor.specialty?.trim();
   const fullDayBlock = dayBlocks.find(isFullDayBlock);
+  const fullDayRun = fullDayBlock ? findBlockRun(scheduleBlocks, fullDayBlock) : null;
 
   function blockFor(start: string, end: string) {
     return dayBlocks.find(
@@ -150,6 +160,18 @@ export function DayTimeline({
             ) : null}
           </span>
           {releaseButton(fullDayBlock, "o dia inteiro")}
+          {fullDayRun && fullDayRun.blocks.length > 1 && onReleaseRun ? (
+            <button
+              type="button"
+              className={styles.releaseButton}
+              aria-label={`Liberar o período de ${formatRunDates(fullDayRun).replace("–", " a ")}`}
+              disabled={releasingBlock}
+              onClick={() => onReleaseRun(fullDayRun)}
+            >
+              <CalendarCheck size={16} aria-hidden="true" />
+              Liberar {formatRunDates(fullDayRun)}
+            </button>
+          ) : null}
         </div>
       ) : null}
 

@@ -69,6 +69,7 @@ import {
   timeZoneLabel,
   useClinicTimeZone,
 } from "../clinic/clinicTimeZone";
+import { DoctorAbsencesPanel } from "../clinic/DoctorAbsencesPanel";
 import { DoctorPlansPanel } from "../clinic/DoctorPlansPanel";
 import { DoctorSchedulePanel } from "../clinic/DoctorSchedulePanel";
 import {
@@ -978,20 +979,25 @@ export function TeamPage({
         {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
 
         {section === "availability" ? (
-          // A chave remonta o cartão ao trocar de médico: o rascunho de um não vaza para o outro.
-          <DoctorSchedulePanel
-            key={selectedMember.userId}
-            doctorId={selectedMember.userId}
-            title="Disponibilidade de atendimento"
-            description={[
-              `Semana padrão do médico nesta clínica, no fuso de ${timeZoneLabel(timeZone)}.`,
-              "Ausências e férias continuam sendo bloqueadas diretamente na Agenda.",
-              schedulingNote(selectedMember, "Os horários"),
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            onSaved={(saved) => storeScheduleDuration(selectedMember, saved)}
-          />
+          // A chave remonta os cartões ao trocar de médico: o rascunho de um não vaza para o outro.
+          <>
+            <DoctorSchedulePanel
+              key={selectedMember.userId}
+              doctorId={selectedMember.userId}
+              title="Disponibilidade de atendimento"
+              description={[
+                `Semana padrão do médico nesta clínica, no fuso de ${timeZoneLabel(timeZone)}.`,
+                schedulingNote(selectedMember, "Os horários"),
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              onSaved={(saved) => storeScheduleDuration(selectedMember, saved)}
+            />
+            <DoctorAbsencesPanel
+              key={`absences-${selectedMember.userId}`}
+              doctorId={selectedMember.userId}
+            />
+          </>
         ) : section === "plans" ? (
           <DoctorPlansPanel
             key={selectedMember.userClinicId}

@@ -1045,6 +1045,10 @@ describe("ausências na agenda", () => {
     const blocks: DoctorScheduleBlock[] = [...seed];
     const posted: unknown[] = [];
     const deleted: string[] = [];
+    const postedRanges: unknown[] = [];
+    const releasedRanges: string[] = [];
+    const nextDate = (value: string) =>
+      new Date(Date.parse(`${value}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     requestMock = vi.fn(async (path: string, init?: RequestInit) => {
       if (path === "/clinics/current") return clinic;
       if (path === `/clinics/${clinicId}/members/summary`) return members;
@@ -1077,6 +1081,44 @@ describe("ausências na agenda", () => {
         };
         blocks.push(created);
         return created;
+      }
+      if (path === `/doctors/${doctorId}/schedule/blocks/range` && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as {
+          fromDate: string;
+          untilDate: string;
+          reason: string | null;
+        };
+        postedRanges.push(body);
+        const created: DoctorScheduleBlock[] = [];
+        const skippedDates: string[] = [];
+        // Como a API: um dia inteiro por data, pulando as que já têm bloqueio.
+        for (let date = body.fromDate; date <= body.untilDate; date = nextDate(date)) {
+          if (blocks.some((block) => block.date === date)) {
+            skippedDates.push(date);
+            continue;
+          }
+          const block: DoctorScheduleBlock = {
+            id: `block-${blocks.length + 1}`,
+            date,
+            startLocal: null,
+            endLocal: null,
+            reason: body.reason,
+          };
+          blocks.push(block);
+          created.push(block);
+        }
+        return { blocks: created, skippedDates };
+      }
+      const rangeRemoval =
+        /^\/doctors\/[^/]+\/schedule\/blocks\/range\?from=([\d-]+)&to=([\d-]+)$/.exec(path);
+      if (rangeRemoval && init?.method === "DELETE") {
+        const [, from, to] = rangeRemoval;
+        releasedRanges.push(`${from}..${to}`);
+        for (let index = blocks.length - 1; index >= 0; index -= 1) {
+          const block = blocks[index];
+          if (!block.startLocal && block.date >= from && block.date <= to) blocks.splice(index, 1);
+        }
+        return undefined;
       }
       const removal = /^\/doctors\/[^/]+\/schedule\/blocks\/(.+)$/.exec(path);
       if (removal && init?.method === "DELETE") {
@@ -1121,7 +1163,7 @@ describe("ausências na agenda", () => {
       }
       throw new Error(`Unexpected request: ${path}`);
     });
-    return { posted, deleted };
+    return { posted, deleted, postedRanges, releasedRanges };
   }
 
   function appointmentAt(id: string, startUtc: string, patientName: string, status: Appointment["status"] = "Confirmed"): Appointment {
@@ -1365,6 +1407,7 @@ describe("ausências na agenda", () => {
       "Bloquear dia inteiroTodos os horários",
       "Bloquear manhã08:00–12:00",
       "Bloquear tarde14:00–18:00",
+      "Bloquear vários dias…Escolha a data final",
     ]);
     expect(within(menu).getByRole("menuitem", { name: /Bloquear dia inteiro/ })).toHaveFocus();
 
@@ -1416,6 +1459,186 @@ describe("ausências na agenda", () => {
 
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(posted).toEqual([]);
+  });
+
+  test("Até bloqueia vários dias de uma vez, mantém o que já estava bloqueado e atualiza os chips", async () => {
+    const { posted, postedRanges } = mockAgendaWithBlocks({
+      blocks: [{ id: "folga", date: "2099-08-12", startLocal: null, endLocal: null, reason: "Folga" }],
+    });
+    const user = userEvent.setup();
+    renderAgenda();
+
+    const dialog = await openBlockPopover(user);
+    fireEvent.change(within(dialog).getByLabelText("Até (opcional)"), {
+      target: { value: "2099-08-14" },
+    });
+
+    // Vários dias são sempre dias inteiros: os turnos ficam à vista, mas travados.
+    expect(within(dialog).getByRole("radio", { name: /Dia inteiro/ })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /Tarde/ })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: /Outro horário/ })).toBeDisabled();
+    expect(
+      within(dialog).getByText(
+        "De 10/08/2099 a 14/08/2099, com os dias inteiros. 1 dia já tem bloqueio e fica como está.",
+      ),
+    ).toBeVisible();
+    await user.type(within(dialog).getByLabelText("Motivo (opcional)"), "Férias");
+    await user.click(within(dialog).getByRole("button", { name: "Bloquear 4 dias" }));
+
+    await waitFor(() =>
+      expect(postedRanges).toEqual([{ fromDate: day, untilDate: "2099-08-14", reason: "Férias" }]),
+    );
+    expect(posted).toEqual([]);
+    expect(
+      await screen.findByRole("button", { name: /^10 de agosto de 2099, bloqueado/ }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const calendar = screen.getByRole("table", { name: /Calendário de agosto de 2099/ }).closest("section")!;
+    await waitFor(() =>
+      expect(
+        within(calendar).getAllByRole("button", { name: /^Abrir / }).map((chip) => chip.textContent),
+      ).toEqual(["10/08–11/08 · Dia inteiro", "12/08 · Dia inteiro", "13/08–14/08 · Dia inteiro"]),
+    );
+  });
+
+  test("data final que não vem depois do dia mostra o erro e não envia", async () => {
+    const { postedRanges } = mockAgendaWithBlocks();
+    const user = userEvent.setup();
+    renderAgenda();
+
+    const dialog = await openBlockPopover(user);
+    await user.click(within(dialog).getByRole("radio", { name: /Dia inteiro/ }));
+    fireEvent.change(within(dialog).getByLabelText("Até (opcional)"), {
+      target: { value: "2099-08-09" },
+    });
+
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "A data final deve ser depois de 10/08/2099.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Bloquear período" })).toBeDisabled();
+
+    // Apagar a data final volta ao bloqueio de um dia, com a escolha que já estava feita.
+    fireEvent.change(within(dialog).getByLabelText("Até (opcional)"), { target: { value: "" } });
+    expect(within(dialog).getByRole("button", { name: "Bloquear dia" })).toBeEnabled();
+    expect(postedRanges).toEqual([]);
+  });
+
+  test("com data final, o aviso conta as consultas do período inteiro", async () => {
+    mockAgendaWithBlocks({
+      appointments: [
+        appointmentAt("40000000-0000-4000-8000-000000000101", `${day}T12:00:00Z`, "Marina Oliveira"),
+        appointmentAt("40000000-0000-4000-8000-000000000102", "2099-08-12T17:00:00Z", "Carlos Souza"),
+        appointmentAt("40000000-0000-4000-8000-000000000103", "2099-08-13T18:00:00Z", "Paula Ramos", "Cancelled"),
+        // Depois do período: fica de fora.
+        appointmentAt("40000000-0000-4000-8000-000000000104", "2099-08-20T12:00:00Z", "Rui Lima"),
+      ],
+    });
+    const user = userEvent.setup();
+    renderAgenda();
+
+    const dialog = await openBlockPopover(user);
+    fireEvent.change(within(dialog).getByLabelText("Até (opcional)"), {
+      target: { value: "2099-08-14" },
+    });
+
+    expect(
+      await within(dialog).findByText(
+        "2 consultas marcadas neste período continuam na agenda. Remarque ou cancele com os pacientes.",
+      ),
+    ).toBeVisible();
+    // A agenda só tem o mês aberto: o período é perguntado à API, já filtrado pelo médico.
+    expect(requestMock).toHaveBeenCalledWith(
+      `/appointments?from=${encodeURIComponent("2099-08-10T03:00:00.000Z")}&to=${encodeURIComponent("2099-08-15T03:00:00.000Z")}&doctorId=${doctorId}`,
+    );
+  });
+
+  test("a faixa do dia que faz parte de um período libera o dia ou o período inteiro", async () => {
+    const { deleted, releasedRanges } = mockAgendaWithBlocks({
+      blocks: [
+        { id: "ferias-1", date: day, startLocal: null, endLocal: null, reason: "Férias" },
+        { id: "ferias-2", date: "2099-08-11", startLocal: null, endLocal: null, reason: "Férias" },
+        { id: "ferias-3", date: "2099-08-12", startLocal: null, endLocal: null, reason: "Férias" },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAgenda();
+
+    const timeline = await findTimeline();
+    expect(await within(timeline).findByRole("button", { name: "Liberar o dia inteiro" })).toBeVisible();
+    const releaseRun = within(timeline).getByRole("button", {
+      name: "Liberar o período de 10/08 a 12/08",
+    });
+    expect(releaseRun).toHaveTextContent("Liberar 10/08–12/08");
+    await user.click(releaseRun);
+
+    await waitFor(() => expect(releasedRanges).toEqual(["2099-08-10..2099-08-12"]));
+    expect(deleted).toEqual([]);
+    expect(
+      await screen.findByRole("button", { name: /^10 de agosto de 2099, disponível/ }),
+    ).toBeEnabled();
+    expect(screen.queryByText("Próximas ausências")).not.toBeInTheDocument();
+  });
+
+  test("dia inteiro isolado só tem o Liberar do dia", async () => {
+    mockAgendaWithBlocks({
+      blocks: [{ id: "folga", date: day, startLocal: null, endLocal: null, reason: "Folga" }],
+    });
+    renderAgenda();
+
+    const timeline = await findTimeline();
+    expect(await within(timeline).findByRole("button", { name: "Liberar o dia inteiro" })).toBeVisible();
+    expect(within(timeline).queryByRole("button", { name: /^Liberar o período/ })).not.toBeInTheDocument();
+  });
+
+  test("botão direito num dia de um período libera o período inteiro", async () => {
+    const { deleted, releasedRanges } = mockAgendaWithBlocks({
+      blocks: [
+        { id: "ferias-1", date: day, startLocal: null, endLocal: null, reason: "Férias" },
+        { id: "ferias-2", date: "2099-08-11", startLocal: null, endLocal: null, reason: "Férias" },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAgenda();
+
+    await screen.findByRole("button", { name: /^10 de agosto de 2099, bloqueado/ });
+    const menu = await waitFor(() => {
+      fireEvent.contextMenu(dayCell(/^10 de agosto de 2099/), { clientX: 120, clientY: 240 });
+      return screen.getByRole("menu", { name: "10 de agosto de 2099" });
+    });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Remover bloqueio do diaFérias",
+      "Remover bloqueio de 10/08 a 11/082 dias · Férias",
+    ]);
+    await user.click(within(menu).getByRole("menuitem", { name: /Remover bloqueio de 10\/08 a 11\/08/ }));
+
+    await waitFor(() => expect(releasedRanges).toEqual(["2099-08-10..2099-08-11"]));
+    expect(deleted).toEqual([]);
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+  });
+
+  test("Bloquear vários dias… no botão direito abre o dia com o popover já na data final", async () => {
+    const { posted, postedRanges } = mockAgendaWithBlocks();
+    window.history.replaceState({}, "", "/app/agenda?date=2099-08-11");
+    const user = userEvent.setup();
+    renderAgenda();
+
+    await screen.findByRole("button", { name: /^10 de agosto de 2099, disponível/ });
+    const menu = await waitFor(() => {
+      fireEvent.contextMenu(dayCell(/^10 de agosto de 2099/), { clientX: 120, clientY: 240 });
+      return screen.getByRole("menu", { name: "10 de agosto de 2099" });
+    });
+    await user.click(within(menu).getByRole("menuitem", { name: /Bloquear vários dias/ }));
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(window.location.search).toBe("?date=2099-08-10");
+    const dialog = await screen.findByRole("dialog", { name: "Bloquear 10/08/2099" });
+    expect(within(dialog).getByLabelText("Até (opcional)")).toHaveFocus();
+    expect(posted).toEqual([]);
+    expect(postedRanges).toEqual([]);
+
+    // Fechado, o popover não reabre sozinho ao sair do dia e voltar.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   test("recepção sem administração vê a faixa, mas não bloqueia nem libera", async () => {

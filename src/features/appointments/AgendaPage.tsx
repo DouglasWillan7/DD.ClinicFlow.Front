@@ -43,7 +43,7 @@ import { FilterChips } from "../../components/FilterChips";
 import { AppointmentPatientActionDialog } from "../patient-actions/AppointmentPatientActionDialog";
 import { BlockDayPopover } from "./BlockDayPopover";
 import { isFullDayBlock } from "./blockPeriods";
-import { summarizeUpcomingBlocks } from "./upcomingBlocksModel";
+import { summarizeUpcomingBlocks, type BlockRun } from "./upcomingBlocksModel";
 import { UpcomingBlocks } from "./UpcomingBlocks";
 import { DayBlockMenu } from "./DayBlockMenu";
 import { buildDayBlockMenu, type DayBlockOption } from "./dayBlockMenuModel";
@@ -167,6 +167,13 @@ export function AgendaPage({
     null,
   );
   const closeDayMenu = useCallback(() => setDayMenu(null), []);
+  // "Bloquear vários dias…" do menu: abre o dia e o popover dele já na data final. O contador
+  // remonta o popover mesmo quando o pedido se repete no dia que já estava aberto; sair do dia
+  // esquece o pedido, para o popover não reabrir sozinho na volta.
+  const [rangeIntent, setRangeIntent] = useState<{ date: string; token: number } | null>(
+    null,
+  );
+  const rangeIntentToken = useRef(0);
 
   const availabilityFrom = format(startOfMonth(month), "yyyy-MM-dd");
   const availabilityTo = format(endOfMonth(month), "yyyy-MM-dd");
@@ -339,6 +346,7 @@ export function AgendaPage({
   }
 
   function changeDay(nextDay: string) {
+    setRangeIntent(null);
     setDay(nextDay);
     setMonth(startOfMonth(parseISO(nextDay)));
     updateParams((next) => {
@@ -372,10 +380,13 @@ export function AgendaPage({
     if (!canManageBlocks) return;
     if (clinicToday && date < clinicToday) return;
     const menu = buildMenuFor(date);
-    if (menu.removals.length === 0 && menu.options.length === 0) return;
+    if (menu.removals.length === 0 && menu.options.length === 0 && !menu.canBlockRange) {
+      return;
+    }
     event.preventDefault();
     doctorBlocks.addBlock.reset();
     doctorBlocks.removeBlock.reset();
+    doctorBlocks.removeBlockRange.reset();
     // Pela tecla de menu (ou Shift+F10) o evento chega sem coordenadas: ancora no dia.
     const fromKeyboard = event.clientX === 0 && event.clientY === 0;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -400,13 +411,37 @@ export function AgendaPage({
     );
   }
 
+  function blockRangeFromMenu() {
+    if (!dayMenu) return;
+    const { date } = dayMenu;
+    closeDayMenu();
+    changeDay(date);
+    rangeIntentToken.current += 1;
+    setRangeIntent({ date, token: rangeIntentToken.current });
+  }
+
   function releaseBlock(block: DoctorScheduleBlock) {
     doctorBlocks.addBlock.reset();
+    doctorBlocks.removeBlockRange.reset();
     doctorBlocks.removeBlock.mutate(block);
+  }
+
+  /** Libera o período inteiro: os dias inteiros seguidos com o mesmo motivo. */
+  function releaseRun(run: BlockRun) {
+    doctorBlocks.addBlock.reset();
+    doctorBlocks.removeBlock.reset();
+    doctorBlocks.removeBlockRange.mutate({ from: run.first.date, to: run.last.date });
   }
 
   function removeFromMenu(block: DoctorScheduleBlock) {
     doctorBlocks.removeBlock.mutate(block, { onSuccess: closeDayMenu });
+  }
+
+  function removeRunFromMenu(run: BlockRun) {
+    doctorBlocks.removeBlockRange.mutate(
+      { from: run.first.date, to: run.last.date },
+      { onSuccess: closeDayMenu },
+    );
   }
 
   function bookQuickAppointment() {
@@ -711,24 +746,30 @@ export function AgendaPage({
             headerAction={
               canBlockDay && doctor ? (
                 <BlockDayPopover
-                  key={`${doctor.userId}-${day}`}
+                  key={`${doctor.userId}-${day}-${rangeIntent?.date === day ? rangeIntent.token : 0}`}
                   doctorId={doctor.userId}
                   date={day}
                   dayAppointments={dayAppointments}
                   timeZone={timeZone}
+                  defaultOpen={rangeIntent?.date === day}
+                  focusUntil={rangeIntent?.date === day}
                 />
               ) : undefined
             }
             dayBlocks={canManageBlocks ? selectedDayBlocks : undefined}
             onReleaseBlock={canManageBlocks ? releaseBlock : undefined}
-            releasingBlock={doctorBlocks.removeBlock.isPending}
-            releaseError={
-              doctorBlocks.removeBlock.error && !dayMenu
-                ? doctorBlocks.removeBlock.error instanceof ApiError
-                  ? doctorBlocks.removeBlock.error.message
-                  : "Não foi possível liberar o bloqueio."
-                : null
+            scheduleBlocks={canManageBlocks ? doctorBlocks.schedule.data?.blocks : undefined}
+            onReleaseRun={canManageBlocks ? releaseRun : undefined}
+            releasingBlock={
+              doctorBlocks.removeBlock.isPending || doctorBlocks.removeBlockRange.isPending
             }
+            releaseError={(() => {
+              const error = doctorBlocks.removeBlock.error ?? doctorBlocks.removeBlockRange.error;
+              if (!error || dayMenu) return null;
+              return error instanceof ApiError
+                ? error.message
+                : "Não foi possível liberar o bloqueio.";
+            })()}
             personal={personalAgenda}
             canOpenConsultation={can(session, "ReadTranscription")}
             canManagePatientAction={can(
@@ -747,16 +788,25 @@ export function AgendaPage({
           date={dayMenu.date}
           anchor={dayMenu}
           menu={buildMenuFor(dayMenu.date)}
-          pending={doctorBlocks.addBlock.isPending || doctorBlocks.removeBlock.isPending}
+          pending={
+            doctorBlocks.addBlock.isPending ||
+            doctorBlocks.removeBlock.isPending ||
+            doctorBlocks.removeBlockRange.isPending
+          }
           error={(() => {
-            const error = doctorBlocks.addBlock.error ?? doctorBlocks.removeBlock.error;
+            const error =
+              doctorBlocks.addBlock.error ??
+              doctorBlocks.removeBlock.error ??
+              doctorBlocks.removeBlockRange.error;
             if (!error) return null;
             return error instanceof ApiError
               ? error.message
               : "Não foi possível atualizar o bloqueio.";
           })()}
           onBlock={blockFromMenu}
+          onBlockRange={blockRangeFromMenu}
           onRemove={removeFromMenu}
+          onRemoveRun={removeRunFromMenu}
           onClose={closeDayMenu}
         />
       ) : null}

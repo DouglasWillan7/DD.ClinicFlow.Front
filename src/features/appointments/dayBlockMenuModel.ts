@@ -13,6 +13,7 @@ import {
   type BlockPeriodChoice,
   type TimeRange,
 } from "./blockPeriods";
+import { findBlockRun, formatRunDates, type BlockRun } from "./upcomingBlocksModel";
 
 export interface DayBlockRemoval {
   block: DoctorScheduleBlock;
@@ -31,7 +32,14 @@ export interface DayBlockOption {
 
 export interface DayBlockMenu {
   removals: DayBlockRemoval[];
+  /**
+   * Liberar de uma vez o período a que o dia pertence (dias inteiros seguidos com o mesmo
+   * motivo); `null` quando o dia não faz parte de um.
+   */
+  runRemoval: { run: BlockRun; label: string; hint: string } | null;
   options: DayBlockOption[];
+  /** "Bloquear vários dias…": o dia ainda pode começar um bloqueio com data final. */
+  canBlockRange: boolean;
 }
 
 const optionLabels: Record<DayBlockOption["value"], string> = {
@@ -41,9 +49,10 @@ const optionLabels: Record<DayBlockOption["value"], string> = {
 };
 
 /**
- * O que o botão direito oferece num dia do calendário: liberar cada bloqueio da data e
- * bloquear o que ainda está livre. Horário livre fica no cartão de Ausências, que tem os
- * campos; dia sem grade não oferece bloqueio, porque não há o que tirar da agenda.
+ * O que o botão direito oferece num dia do calendário: liberar cada bloqueio da data (e o
+ * período inteiro, quando o dia faz parte de um) e bloquear o que ainda está livre. Horário
+ * livre e vários dias ficam no popover "Bloquear", que tem os campos; dia sem grade não
+ * oferece bloqueio, porque não há o que tirar da agenda.
  */
 export function buildDayBlockMenu({
   date,
@@ -107,5 +116,22 @@ export function buildDayBlockMenu({
       )
     : [];
 
-  return { removals, options };
+  const fullDayBlock = dayBlocks.find(isFullDayBlock);
+  const run = fullDayBlock ? findBlockRun(blocks, fullDayBlock) : null;
+  const runRemoval =
+    run && run.blocks.length > 1
+      ? {
+          run,
+          label: `Remover bloqueio de ${formatRunDates(run).replace("–", " a ")}`,
+          hint: [`${run.blocks.length} dias`, fullDayBlock?.reason].filter(Boolean).join(" · "),
+        }
+      : null;
+
+  return {
+    removals,
+    runRemoval,
+    options,
+    // Com o dia já bloqueado por inteiro não há de onde começar; sem grade, nada a tirar.
+    canBlockRange: hasSchedule && !fullDayBlock,
+  };
 }
