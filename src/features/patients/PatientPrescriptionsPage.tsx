@@ -12,10 +12,14 @@ import type {
 } from "../../api/types";
 import { useSearchParams } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
+import { can } from "../../auth/permissions";
 import { Button } from "../../components/Button";
 import { ErrorBlock, InlineError, LoadingBlock, SuccessNote } from "../../components/Feedback";
 import { formatDateTimeInZone, useClinicTimeZone } from "../clinic/clinicTimeZone";
-import { ClinicalAccessNotice } from "./ClinicalAccessNotice";
+import {
+  ClinicalAccessNotice,
+  IssuedPrescriptionsUnavailableNotice,
+} from "./ClinicalAccessNotice";
 import { usePatientClinicalSummary } from "./exams/clinicalReportQueries";
 import { isClinicalAccessDenied } from "./patientClinicalAccess";
 import { PatientHeader } from "./PatientHeader";
@@ -40,7 +44,9 @@ function invalidatesDecision(error: unknown): error is ApiError {
 }
 
 export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
-  const { request, requestBlob } = useAuth();
+  const { request, requestBlob, session } = useAuth();
+  // Secretaria e enfermagem consultam e imprimem; não abrem o restante do prontuário.
+  const staffView = !can(session, "ReadPrescriptions");
   const timeZone = useClinicTimeZone();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -63,7 +69,7 @@ export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
   });
 
   // Só alimenta as ações de exame do cabeçalho, que são as mesmas em todas as abas do paciente.
-  const clinicalSummary = usePatientClinicalSummary(patientId);
+  const clinicalSummary = usePatientClinicalSummary(patientId, { enabled: !staffView });
 
   const items = list.data?.items ?? emptyItems;
   const canIssue = list.data?.capabilities.canIssue ?? false;
@@ -190,8 +196,12 @@ export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
   if (isClinicalAccessDenied(list.error)) {
     return (
       <div className={styles.content}>
-        <PatientHeader patient={person} activeSection="prescriptions" />
-        <ClinicalAccessNotice patientId={patientId} onRetry={() => void list.refetch()} />
+        <PatientHeader patient={person} activeSection="prescriptions" staffView={staffView} />
+        {staffView ? (
+          <IssuedPrescriptionsUnavailableNotice onRetry={() => void list.refetch()} />
+        ) : (
+          <ClinicalAccessNotice patientId={patientId} onRetry={() => void list.refetch()} />
+        )}
       </div>
     );
   }
@@ -208,6 +218,7 @@ export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
         patient={person}
         activeSection="prescriptions"
         capabilities={clinicalSummary.data?.capabilities}
+        staffView={staffView}
       />
 
       <div
@@ -221,6 +232,7 @@ export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
           <PrescriptionListPanel
             items={items}
             canIssue={canIssue}
+            staffView={staffView}
             selectedId={selectedId}
             isLoading={list.isLoading}
             error={list.error instanceof Error ? list.error : null}
@@ -247,7 +259,11 @@ export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
               <section className={styles.detailEmpty}>
                 <FileSearch size={28} aria-hidden="true" />
                 <h2>Selecione uma receita</h2>
-                <p>Abra uma receita do histórico para ler o texto completo, abrir o PDF ou usá-la como base.</p>
+                <p>
+                  {staffView
+                    ? "Abra uma receita do histórico para conferir o texto e abrir o PDF para imprimir."
+                    : "Abra uma receita do histórico para ler o texto completo, abrir o PDF ou usá-la como base."}
+                </p>
               </section>
             ) : list.isLoading ? (
               <section className={styles.detailFeedback}>
@@ -263,6 +279,7 @@ export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
               <PrescriptionDetailPanel
                 key={selected.id}
                 prescription={selected}
+                canIssue={canIssue}
                 timeZone={timeZone}
                 loadDocument={() => requestBlob(`/prescriptions/${selected.id}/document`)}
                 onUseAsBase={() => openComposer(selected)}

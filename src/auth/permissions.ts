@@ -16,6 +16,7 @@ export type ClinicCapability =
   | "WriteAssessments"
   | "ReadPrescriptions"
   | "WritePrescriptions"
+  | "ViewIssuedPrescriptions"
   | "ReadTranscription"
   | "WriteTranscription"
   | "ManageClinicMemberships"
@@ -43,6 +44,9 @@ const minimumRole: Partial<Record<ClinicCapability, ClinicRole>> = {
   ManagePatientDemographics: "Secretary",
   PerformPatientCheckIn: "Nurse",
   PreparePatient: "Nurse",
+  // Consultar e imprimir receita já emitida: toda a equipe. O conteúdo é decidido na API, pela
+  // autorização do paciente ao médico (o próprio, ou o emissor quando quem lê não é médico).
+  ViewIssuedPrescriptions: "Secretary",
   ReadClinicalRecord: "Doctor",
   WriteClinicalRecord: "Doctor",
   ReadExams: "Doctor",
@@ -134,7 +138,7 @@ export function requiredCapabilityForAppPath(
     return "ReadExams";
   }
   if (/^\/app\/pacientes\/[^/]+\/receitas$/i.test(pathname)) {
-    return "ReadPrescriptions";
+    return "ViewIssuedPrescriptions";
   }
   if (/^\/app\/pacientes\/[^/]+\/atendimentos$/i.test(pathname)) {
     return "ReadClinicalRecord";

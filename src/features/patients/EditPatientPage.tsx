@@ -1,9 +1,11 @@
+import { ScrollText } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import type { Patient } from "../../api/types";
 import { useNavigate } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
+import { ButtonLink } from "../../components/ButtonLink";
 import { ContextBar } from "../../components/ContextBar";
 import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 
@@ -77,6 +79,16 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
             : { label: patient.data.name, truncate: true },
           { label: "Editar cadastro" },
         ]}
+        action={
+          // O médico chega às receitas pela ficha; para o restante da equipe o cadastro é a
+          // única tela do paciente, então o caminho sai daqui.
+          can(session, "ViewIssuedPrescriptions") && !can(session, "ReadClinicalRecord") ? (
+            <ButtonLink variant="secondary" to={`/app/pacientes/${patientId}/receitas`}>
+              <ScrollText size={17} aria-hidden="true" />
+              Receitas
+            </ButtonLink>
+          ) : undefined
+        }
       />
       <div className={styles.editContent}>
         <section className={styles.formPanel}>

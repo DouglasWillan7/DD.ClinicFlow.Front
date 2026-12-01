@@ -59,6 +59,7 @@ const matrix: Array<{
   { capability: "WriteAssessments", secretary: false, nurse: false, doctor: true, admin: false },
   { capability: "ReadPrescriptions", secretary: false, nurse: false, doctor: true, admin: false },
   { capability: "WritePrescriptions", secretary: false, nurse: false, doctor: true, admin: false },
+  { capability: "ViewIssuedPrescriptions", secretary: true, nurse: true, doctor: true, admin: false },
   { capability: "ReadTranscription", secretary: false, nurse: false, doctor: true, admin: false },
   { capability: "WriteTranscription", secretary: false, nurse: false, doctor: true, admin: false },
   { capability: "ManageClinicMemberships", secretary: false, nurse: false, doctor: false, admin: true },
@@ -115,8 +116,8 @@ test("protege rotas profundas com a capacidade equivalente da API", () => {
   expect(requiredCapabilityForAppPath("/app/pacientes/abc")).toBe("ReadClinicalRecord");
   expect(requiredCapabilityForAppPath("/app/pacientes/abc/avaliacoes")).toBe("ReadAssessments");
   expect(requiredCapabilityForAppPath("/app/pacientes/abc/exames")).toBe("ReadExams");
-  expect(requiredCapabilityForAppPath("/app/pacientes/abc/receitas")).toBe("ReadPrescriptions");
-  expect(requiredCapabilityForAppPath("/app/pacientes/abc/receitas?receita=r1&acao=nova")).toBe("ReadPrescriptions");
+  expect(requiredCapabilityForAppPath("/app/pacientes/abc/receitas")).toBe("ViewIssuedPrescriptions");
+  expect(requiredCapabilityForAppPath("/app/pacientes/abc/receitas?receita=r1&acao=nova")).toBe("ViewIssuedPrescriptions");
   expect(requiredCapabilityForAppPath("/app/consultas/abc")).toBe("ReadTranscription");
   expect(requiredCapabilityForAppPath("/app/equipe")).toBe("ManageClinicMemberships");
   expect(requiredCapabilityForAppPath("/app/configuracoes/clinica")).toBe("ManageClinicSettings");
@@ -128,8 +129,11 @@ test("protege rotas profundas com a capacidade equivalente da API", () => {
   expect(canAccessAppPath(secretaryAdmin, "/app/pacientes/novo")).toBe(true);
   expect(canAccessAppPath(secretaryAdmin, "/app/pacientes/abc")).toBe(false);
   expect(canAccessAppPath(secretaryAdmin, "/app/pacientes/abc/exames")).toBe(false);
-  expect(canAccessAppPath(secretaryAdmin, "/app/pacientes/abc/receitas")).toBe(false);
-  expect(canAccessAppPath(session("Nurse"), "/app/pacientes/abc/receitas")).toBe(false);
+  // Receita emitida é consultada e impressa por toda a equipe; o restante do prontuário não.
+  expect(canAccessAppPath(secretaryAdmin, "/app/pacientes/abc/receitas")).toBe(true);
+  expect(canAccessAppPath(session("Secretary"), "/app/pacientes/abc/receitas")).toBe(true);
+  expect(canAccessAppPath(session("Nurse"), "/app/pacientes/abc/receitas")).toBe(true);
+  expect(canAccessAppPath(session("Nurse"), "/app/pacientes/abc/atendimentos")).toBe(false);
   expect(canAccessAppPath(session("Doctor"), "/app/pacientes/abc/receitas")).toBe(true);
   expect(canAccessAppPath(secretaryAdmin, "/app/pacientes/abc/editar")).toBe(true);
   expect(getAppStart(secretaryAdmin)).toBe("/app/agenda");
