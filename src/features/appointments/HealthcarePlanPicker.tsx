@@ -1,49 +1,48 @@
-import { Check } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { HealthcarePlan } from "../../api/types";
 import styles from "./NewAppointmentPage.module.css";
 
+/**
+ * Plano da consulta: "Particular" mais os convênios que o médico aceita nesta clínica.
+ * Sem médico escolhido a lista fica desabilitada, porque os convênios dependem dele.
+ */
 export function HealthcarePlanPicker({
   plans,
   selectedId,
+  disabled = false,
   onChange,
 }: {
   plans: HealthcarePlan[];
   selectedId: string | null;
+  disabled?: boolean;
   onChange(healthcarePlanId: string | null): void;
 }) {
-  const options: Array<HealthcarePlan | null> = [null, ...plans];
-
   return (
-    <section className={styles.card} aria-labelledby="healthcare-plan-title">
-      <h2 id="healthcare-plan-title" className={styles.cardTitle}>
-        Plano de saúde
-      </h2>
-      <div className={styles.chipList}>
-        {options.map((plan) => {
-          const id = plan?.id ?? null;
-          const label = plan?.name ?? "Particular";
-          const selected = selectedId === id;
-          return (
-            <button
-              key={id ?? "private"}
-              type="button"
-              className={styles.chip}
-              aria-label={label}
-              aria-pressed={selected}
-              onClick={() => onChange(id)}
-            >
-              {selected ? (
-                <Check
-                  size={16}
-                  className={styles.chipCheck}
-                  aria-hidden="true"
-                />
-              ) : null}
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </div>
-    </section>
+    <div className={styles.stackField}>
+      <label className={styles.fieldLabel} htmlFor="healthcare-plan-select">
+        Plano
+      </label>
+      <span className={styles.selectWrap}>
+        <select
+          id="healthcare-plan-select"
+          className={styles.planSelect}
+          value={selectedId ?? ""}
+          disabled={disabled}
+          onChange={(event) => onChange(event.currentTarget.value || null)}
+        >
+          <option value="">Particular</option>
+          {plans.map((plan) => (
+            <option key={plan.id} value={plan.id}>
+              {plan.name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          size={16}
+          className={styles.selectChevron}
+          aria-hidden="true"
+        />
+      </span>
+    </div>
   );
 }

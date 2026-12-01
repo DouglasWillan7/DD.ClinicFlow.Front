@@ -52,7 +52,11 @@ describe("AppointmentCalendar", () => {
     const calendar = screen.getByRole("table", {
       name: "Calendário de agosto de 2026",
     });
-    expect(calendar).toHaveStyle({ minWidth: "336px" });
+    // Sete colunas no alvo de toque de 44px; abaixo disso o bloco rola.
+    expect(calendar).toHaveStyle({ minWidth: "308px" });
+    // Embutido no cartão "Data e horário": o mês nomeia o bloco, sem título "Data".
+    expect(screen.getByRole("group", { name: "Agosto de 2026" })).toBeVisible();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
     expect(screen.queryByRole("grid")).not.toBeInTheDocument();
     expect(within(calendar).getAllByRole("columnheader")).toHaveLength(7);
     for (const row of within(calendar).getAllByRole("row").slice(1)) {

@@ -58,6 +58,15 @@ export function formatDateOnlyLong(value: string | null) {
     : "—";
 }
 
+/** "segunda-feira, 10 de agosto": o dia escolhido, no título dos horários. */
+export function formatDateOnlyWeekday(value: string | null) {
+  if (!value) return null;
+  const parsed = parseDateOnly(value);
+  return parsed
+    ? format(parsed, "EEEE, d 'de' MMMM", { locale: ptBR })
+    : null;
+}
+
 const honorifics = new Set(["dr", "dra", "sr", "sra", "srta", "prof", "profa"]);
 
 export function getInitials(value: string | null | undefined) {

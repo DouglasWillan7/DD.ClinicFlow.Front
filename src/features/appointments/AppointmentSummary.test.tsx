@@ -52,7 +52,7 @@ const completeSelection: NewAppointmentSelection = {
 };
 
 describe("AppointmentSummary", () => {
-  test("usa travessão para ausentes e só habilita seleção completa", () => {
+  test("diz o que falta escolher e só habilita seleção completa", () => {
     const { rerender } = render(
       <AppointmentSummary
         selection={emptySelection}
@@ -61,7 +61,11 @@ describe("AppointmentSummary", () => {
         onConfirm={vi.fn()}
       />,
     );
-    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(
+        "Falta escolher o paciente, o médico, o tipo, a data e o horário.",
+      ),
+    ).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Confirmar agendamento" }),
     ).toBeDisabled();
@@ -74,6 +78,7 @@ describe("AppointmentSummary", () => {
         onConfirm={vi.fn()}
       />,
     );
+    expect(screen.getByText("Falta escolher o horário.")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Confirmar agendamento" }),
     ).toBeDisabled();
@@ -86,9 +91,24 @@ describe("AppointmentSummary", () => {
         onConfirm={vi.fn()}
       />,
     );
+    expect(screen.queryByText(/Falta escolher/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Confirmar agendamento" }),
     ).toBeEnabled();
+  });
+
+  test("na consulta rápida não cobra data e horário, que vêm sozinhos", () => {
+    render(
+      <AppointmentSummary
+        selection={{ ...completeSelection, patient: null, date: null, slot: null }}
+        automaticSlot
+        pending={false}
+        error={null}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Falta escolher o paciente.")).toBeVisible();
   });
 
   test("resume escolhas com labels e formato DateOnly centralizados", () => {

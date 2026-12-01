@@ -1,4 +1,3 @@
-import { Check } from "lucide-react";
 import type { AvailabilitySlot } from "../../api/types";
 import styles from "./NewAppointmentPage.module.css";
 
@@ -7,56 +6,46 @@ export interface TimeSlotPickerProps {
   selectedStartUtc: string | null;
   onChange(slot: AvailabilitySlot): void;
   disabled: boolean;
+  /** Dia escolhido, por extenso: entra no título ("Horários de segunda-feira, 10 de agosto"). */
+  dateLabel?: string | null;
 }
 
+/** Horários livres do dia escolhido; fica ao lado do calendário, no mesmo cartão. */
 export function TimeSlotPicker({
   slots,
   selectedStartUtc,
   onChange,
   disabled,
+  dateLabel,
 }: TimeSlotPickerProps) {
   return (
-    <section className={styles.card} aria-labelledby="time-slot-title">
-      <h2 id="time-slot-title" className={styles.cardTitle}>
-        Horários disponíveis
-      </h2>
+    <div className={styles.slots} role="group" aria-labelledby="time-slot-title">
+      <div className={styles.slotsHead}>
+        <h3 id="time-slot-title" className={styles.fieldLabel}>
+          {dateLabel ? `Horários de ${dateLabel}` : "Horários disponíveis"}
+        </h3>
+      </div>
 
       {slots.length ? (
-        <>
-          <div className={styles.slotGrid} aria-label="Horários disponíveis">
-            {slots.map((slot) => {
-              const selected = slot.startUtc === selectedStartUtc;
-              return (
-                <button
-                  key={`${slot.startUtc}-${slot.endUtc}`}
-                  type="button"
-                  className={styles.chip}
-                  aria-label={
-                    selected ? `${slot.label}, selecionado` : slot.label
-                  }
-                  aria-pressed={selected}
-                  disabled={disabled}
-                  onClick={() => onChange(slot)}
-                >
-                  {selected ? (
-                    <Check
-                      size={16}
-                      className={styles.chipCheck}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span>{slot.label}</span>
-                  {selected ? (
-                    <span className="srOnly">Selecionado</span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-          <p className={styles.slotNote}>
-            Apenas horários livres na agenda do médico aparecem aqui.
-          </p>
-        </>
+        <div className={styles.slotGrid}>
+          {slots.map((slot) => {
+            const selected = slot.startUtc === selectedStartUtc;
+            return (
+              <button
+                key={`${slot.startUtc}-${slot.endUtc}`}
+                type="button"
+                className={`${styles.faceButton} ${styles.slot}`}
+                aria-label={selected ? `${slot.label}, selecionado` : slot.label}
+                aria-pressed={selected}
+                disabled={disabled}
+                onClick={() => onChange(slot)}
+              >
+                <span className={styles.face}>{slot.label}</span>
+                {selected ? <span className="srOnly">Selecionado</span> : null}
+              </button>
+            );
+          })}
+        </div>
       ) : (
         <p className={styles.emptyMessage} role="status">
           {disabled
@@ -64,6 +53,6 @@ export function TimeSlotPicker({
             : "Nenhum horário disponível para esta data."}
         </p>
       )}
-    </section>
+    </div>
   );
 }
