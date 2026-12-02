@@ -1,4 +1,4 @@
-import { ScrollText } from "lucide-react";
+import { CalendarPlus, ScrollText } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import type { Patient } from "../../api/types";
@@ -66,6 +66,11 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
     );
   }
 
+  const staffOnly = !can(session, "ReadClinicalRecord");
+  // A busca de paciente da nova consulta não oferece inativos; o atalho segue a mesma regra.
+  const canSchedule = can(session, "ManageSchedule") && patient.data.isActive;
+  const canViewPrescriptions = can(session, "ViewIssuedPrescriptions");
+
   return (
     <>
       <ContextBar
@@ -80,13 +85,26 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
           { label: "Editar cadastro" },
         ]}
         action={
-          // O médico chega às receitas pela ficha; para o restante da equipe o cadastro é a
-          // única tela do paciente, então o caminho sai daqui.
-          can(session, "ViewIssuedPrescriptions") && !can(session, "ReadClinicalRecord") ? (
-            <ButtonLink variant="secondary" to={`/app/pacientes/${patientId}/receitas`}>
-              <ScrollText size={17} aria-hidden="true" />
-              Receitas
-            </ButtonLink>
+          // O médico agenda e chega às receitas pela ficha; para o restante da equipe o
+          // cadastro é a única tela do paciente, então os dois caminhos saem daqui.
+          staffOnly && (canSchedule || canViewPrescriptions) ? (
+            <>
+              {canSchedule ? (
+                <ButtonLink
+                  variant="secondary"
+                  to={`/app/agenda/nova?patientId=${patientId}`}
+                >
+                  <CalendarPlus size={17} aria-hidden="true" />
+                  Agendar consulta
+                </ButtonLink>
+              ) : null}
+              {canViewPrescriptions ? (
+                <ButtonLink variant="secondary" to={`/app/pacientes/${patientId}/receitas`}>
+                  <ScrollText size={17} aria-hidden="true" />
+                  Receitas
+                </ButtonLink>
+              ) : null}
+            </>
           ) : undefined
         }
       />
