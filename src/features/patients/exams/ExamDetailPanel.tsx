@@ -240,10 +240,7 @@ export function ExamDetailPanel({
       {exam.status === "Em revisão" ? (
         <section className={styles.review} aria-labelledby={`review-${exam.id}`}>
           <div className={styles.reviewHeading}>
-            <div>
-              <p>Sugestão da IA</p>
-              <h3 id={`review-${exam.id}`}>{reviewRevision?.aiSuggestedOutcome || "Inconclusivo"}</h3>
-            </div>
+            <h3 id={`review-${exam.id}`}>Dados extraídos</h3>
             {reviewRevision ? <Confidence value={reviewRevision.averageConfidence} /> : null}
           </div>
           {reviewRevision ? <RevisionContent revision={reviewRevision} /> : <p>Conteúdo disponível somente para revisão médica.</p>}

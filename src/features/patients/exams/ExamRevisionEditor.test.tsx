@@ -9,7 +9,6 @@ const revision: PatientExamRevision = {
   id: "revision-1",
   number: 1,
   status: "Rascunho",
-  aiSuggestedOutcome: "Alterado",
   averageConfidence: 0.91,
   model: "model-1",
   correctionReason: null,

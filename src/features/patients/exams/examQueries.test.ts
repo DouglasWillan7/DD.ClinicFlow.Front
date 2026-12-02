@@ -63,15 +63,15 @@ describe("exam transport normalization", () => {
     expect(page.items[0]).toEqual(expect.objectContaining({ category: "Laboratório", status: "Em revisão" }));
   });
 
-  test("traduz detalhe, fonte e desfechos aninhados sem expor enum cru", () => {
+  test("traduz detalhe e fonte sem expor enum cru", () => {
     const detail = normalizePatientExamDetail({
       id: "exam-1", patientId: "patient-1", doctorUserId: "doctor-1", name: "Hemograma", category: "NaoClassificado", status: "Falhou", version: 3, error: "Falha sanitizada", createdAtUtc: "2026-08-09T10:00:00Z", updatedAtUtc: "2026-08-09T11:00:00Z", processedAtUtc: "2026-08-09T11:00:00Z", cancelledByUserId: null, cancelledAtUtc: null,
       document: { fileName: "laudo.pdf", contentType: "application/pdf", sizeBytes: 50, source: "Clinica", createdAtUtc: "2026-08-09T10:00:00Z", processingAttempts: 1 },
-      activeRevision: { id: "revision-1", number: 1, status: "Validada", aiSuggestedOutcome: "SemAlteracoes", averageConfidence: 0.99, model: null, correctionReason: null, createdByUserId: "doctor-1", createdAtUtc: "2026-08-09T10:00:00Z", lastEditedByUserId: null, updatedAtUtc: null, validatedByUserId: "doctor-1", validatedAtUtc: "2026-08-09T11:00:00Z", structuredResults: [{ id: "result-1", order: 0, catalogCode: "HB", name: "Hemoglobina", numericValue: 10.2, textValue: null, unit: "g/dL", referenceText: "12–16", outOfRangeSuggestion: true, confidence: 0.99 }], narrativeSections: [], structuredFindings: [], extractionIssues: [{ id: "issue-1", structuredResultId: "result-1", page: 4, field: "referenceRange", reason: "REFERENCE_CONTEXT_MISSING" }] },
+      activeRevision: { id: "revision-1", number: 1, status: "Validada", averageConfidence: 0.99, model: null, correctionReason: null, createdByUserId: "doctor-1", createdAtUtc: "2026-08-09T10:00:00Z", lastEditedByUserId: null, updatedAtUtc: null, validatedByUserId: "doctor-1", validatedAtUtc: "2026-08-09T11:00:00Z", structuredResults: [{ id: "result-1", order: 0, catalogCode: "HB", name: "Hemoglobina", numericValue: 10.2, textValue: null, unit: "g/dL", referenceText: "12–16", outOfRangeSuggestion: true, confidence: 0.99 }], narrativeSections: [], structuredFindings: [], extractionIssues: [{ id: "issue-1", structuredResultId: "result-1", page: 4, field: "referenceRange", reason: "REFERENCE_CONTEXT_MISSING" }] },
       draftRevision: null, attemptsRemaining: 2,
       capabilities: { canReprocess: false, canDiscardFailedExam: true, canDiscardExam: true, canOpenCorrection: true, canEditRevision: false, canClassify: false, canValidate: false },
     });
-    expect(detail).toEqual(expect.objectContaining({ category: "Não classificado", document: expect.objectContaining({ source: "Clínica" }), activeRevision: expect.objectContaining({ aiSuggestedOutcome: "Sem alterações", metadata: null, structuredResults: [expect.objectContaining({ referenceLowerBound: null, referenceUpperBound: null, referenceState: "indeterminado" })] }) }));
+    expect(detail).toEqual(expect.objectContaining({ category: "Não classificado", document: expect.objectContaining({ source: "Clínica" }), activeRevision: expect.objectContaining({ metadata: null, structuredResults: [expect.objectContaining({ referenceLowerBound: null, referenceUpperBound: null, referenceState: "indeterminado" })] }) }));
     expect(detail.activeRevision?.extractionIssues).toEqual([{ id: "issue-1", structuredResultId: "result-1", page: 4, field: "referenceRange", reason: "REFERENCE_CONTEXT_MISSING" }]);
     expect(detail.capabilities.canDiscardFailedExam).toBe(true);
     expect(detail.capabilities.canDiscardExam).toBe(true);

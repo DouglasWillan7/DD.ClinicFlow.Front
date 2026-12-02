@@ -4,7 +4,6 @@ import type {
   ExamAnalysisUnavailableReason,
   ExamCategory,
   ExamSource,
-  ExamClinicalOutcome,
   ExamListFilters,
   ExamStatus,
   PatientExamDetail,
@@ -33,9 +32,8 @@ export type PatientExamStructuredResultTransport = Omit<
 
 export type PatientExamRevisionTransport = Omit<
   PatientExamRevision,
-  "aiSuggestedOutcome" | "metadata" | "structuredResults" | "narrativeSections" | "structuredFindings" | "extractionIssues"
+  "metadata" | "structuredResults" | "narrativeSections" | "structuredFindings" | "extractionIssues"
 > & {
-  aiSuggestedOutcome: string | null;
   metadata?: PatientExamRevisionMetadata | null;
   structuredResults?: PatientExamStructuredResultTransport[] | null;
   narrativeSections?: PatientExamRevision["narrativeSections"] | null;
@@ -213,20 +211,10 @@ const categoryUiValues: Record<string, ExamCategory> = {
   Cardiologia: "Cardiologia",
 };
 
-const outcomeUiValues: Record<string, ExamClinicalOutcome> = {
-  Alterado: "Alterado",
-  SemAlteracoes: "Sem alterações",
-  "Sem alterações": "Sem alterações",
-  Inconclusivo: "Inconclusivo",
-};
-
 function normalizeRevision(revision: PatientExamRevisionTransport | null): PatientExamRevision | null {
   if (!revision) return null;
   return {
     ...revision,
-    aiSuggestedOutcome: revision.aiSuggestedOutcome
-      ? outcomeUiValues[revision.aiSuggestedOutcome] ?? "Inconclusivo"
-      : null,
     metadata: revision.metadata ?? null,
     structuredResults: (revision.structuredResults ?? []).map((result) => ({
       ...result,

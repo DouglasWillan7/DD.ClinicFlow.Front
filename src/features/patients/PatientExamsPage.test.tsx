@@ -72,7 +72,7 @@ function rawDetail(id = summaries[0].id, overrides: Record<string, unknown> = {}
     cancelledAtUtc: null,
     document: { fileName: "perfil.pdf", contentType: "application/pdf", sizeBytes: 2048, source: "Clinica", createdAtUtc: "2026-08-09T10:00:00Z", processingAttempts: 1 },
     activeRevision: null,
-    draftRevision: { id: "revision-1", number: 1, status: "Rascunho", aiSuggestedOutcome: "Alterado", averageConfidence: 0.92, model: "model", correctionReason: null, createdByUserId: doctorUserId, createdAtUtc: "2026-08-09T10:00:00Z", lastEditedByUserId: null, updatedAtUtc: null, validatedByUserId: null, validatedAtUtc: null, structuredResults: [{ id: "result-1", order: 0, catalogCode: "LDL", name: "LDL", numericValue: 160, textValue: null, unit: "mg/dL", referenceText: "< 130", outOfRangeSuggestion: true, confidence: 0.92 }], narrativeSections: [], structuredFindings: [] },
+    draftRevision: { id: "revision-1", number: 1, status: "Rascunho", averageConfidence: 0.92, model: "model", correctionReason: null, createdByUserId: doctorUserId, createdAtUtc: "2026-08-09T10:00:00Z", lastEditedByUserId: null, updatedAtUtc: null, validatedByUserId: null, validatedAtUtc: null, structuredResults: [{ id: "result-1", order: 0, catalogCode: "LDL", name: "LDL", numericValue: 160, textValue: null, unit: "mg/dL", referenceText: "< 130", outOfRangeSuggestion: true, confidence: 0.92 }], narrativeSections: [], structuredFindings: [] },
     attemptsRemaining: 2,
     capabilities,
     ...overrides,

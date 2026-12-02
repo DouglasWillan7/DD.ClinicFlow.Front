@@ -739,11 +739,6 @@ export type ExamSource =
   | "Legado"
   | "Origem não informada";
 export type ExamRevisionStatus = "Rascunho" | "Validada";
-export type ExamClinicalOutcome =
-  | "Alterado"
-  | "Sem alterações"
-  | "Inconclusivo";
-
 export type ClinicalReferenceState =
   | "normal"
   | "elevado"
@@ -859,7 +854,6 @@ export interface PatientExamRevision {
   id: string;
   number: number;
   status: ExamRevisionStatus;
-  aiSuggestedOutcome: ExamClinicalOutcome | null;
   averageConfidence: number | null;
   model: string | null;
   correctionReason: string | null;
