@@ -249,8 +249,11 @@ async function mockPacientes(page: Page) {
         },
       ];
     } else if (url.pathname.startsWith("/patients/")) {
+      // A edição carrega o cadastro completo por `/patients/:id/registration`.
       body = [...patients, clinicalPatient, emptyClinicalPatient].find(
-        (patient) => url.pathname.endsWith(patient.id),
+        (patient) =>
+          url.pathname.endsWith(patient.id) ||
+          url.pathname === `/patients/${patient.id}/registration`,
       );
     } else if (
       url.pathname.startsWith("/exams/patients/") &&
