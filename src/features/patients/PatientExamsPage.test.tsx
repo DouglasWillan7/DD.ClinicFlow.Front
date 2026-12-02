@@ -72,7 +72,7 @@ function rawDetail(id = summaries[0].id, overrides: Record<string, unknown> = {}
     cancelledAtUtc: null,
     document: { fileName: "perfil.pdf", contentType: "application/pdf", sizeBytes: 2048, source: "Clinica", createdAtUtc: "2026-08-09T10:00:00Z", processingAttempts: 1 },
     activeRevision: null,
-    draftRevision: { id: "revision-1", number: 1, status: "Rascunho", aiSuggestedOutcome: "Alterado", clinicalOutcome: null, averageConfidence: 0.92, model: "model", correctionReason: null, createdByUserId: doctorUserId, createdAtUtc: "2026-08-09T10:00:00Z", lastEditedByUserId: null, updatedAtUtc: null, validatedByUserId: null, validatedAtUtc: null, structuredResults: [{ id: "result-1", order: 0, catalogCode: "LDL", name: "LDL", numericValue: 160, textValue: null, unit: "mg/dL", referenceText: "< 130", outOfRangeSuggestion: true, confidence: 0.92 }], narrativeSections: [], structuredFindings: [] },
+    draftRevision: { id: "revision-1", number: 1, status: "Rascunho", aiSuggestedOutcome: "Alterado", averageConfidence: 0.92, model: "model", correctionReason: null, createdByUserId: doctorUserId, createdAtUtc: "2026-08-09T10:00:00Z", lastEditedByUserId: null, updatedAtUtc: null, validatedByUserId: null, validatedAtUtc: null, structuredResults: [{ id: "result-1", order: 0, catalogCode: "LDL", name: "LDL", numericValue: 160, textValue: null, unit: "mg/dL", referenceText: "< 130", outOfRangeSuggestion: true, confidence: 0.92 }], narrativeSections: [], structuredFindings: [] },
     attemptsRemaining: 2,
     capabilities,
     ...overrides,
@@ -85,7 +85,6 @@ function rawClinicalReport(overrides: Record<string, unknown> = {}) {
     patientId: patient.id,
     name: "Perfil lipídico",
     category: "Laboratório",
-    clinicalOutcome: "Alterado",
     version: 2,
     metadata: {
       collectedAtLocal: "2026-08-09T08:00:00",
@@ -160,7 +159,6 @@ test("deep link validado consulta e renderiza somente o relatório clínico", as
   const activeRevision = {
     ...rawDetail().draftRevision,
     status: "Validada",
-    clinicalOutcome: "Alterado",
     validatedByUserId: doctorUserId,
     validatedAtUtc: "2026-08-09T14:30:00Z",
   };
@@ -243,7 +241,6 @@ test("primeira validação atualiza laudo e resumo já em cache sem remount ou f
     activeRevision: {
       ...rawDetail().draftRevision,
       status: "Validada",
-      clinicalOutcome: "Alterado",
       validatedByUserId: doctorUserId,
       validatedAtUtc: "2026-08-09T14:30:00Z",
     },
@@ -263,7 +260,6 @@ test("primeira validação atualiza laudo e resumo já em cache sem remount ou f
         activeRevision: {
           ...rawDetail().draftRevision,
           status: "Validada",
-          clinicalOutcome: "Alterado",
           validatedByUserId: doctorUserId,
           validatedAtUtc: "2026-08-09T14:30:00Z",
         },
@@ -284,7 +280,6 @@ test("primeira validação atualiza laudo e resumo já em cache sem remount ou f
 
   renderPage(`/app/pacientes/${patient.id}/exames?exame=${summaries[0].id}`, client);
   await user.click(await screen.findByRole("button", { name: "Confirmar restantes" }));
-  await user.selectOptions(await screen.findByLabelText("Conclusão clínica"), "Alterado");
   await user.click(screen.getByRole("button", { name: "Validar laudo" }));
 
   expect(within(await screen.findByRole("table", { name: "Todos os resultados" })).getByText("175")).toBeInTheDocument();
@@ -303,7 +298,6 @@ test("loading e falha do relatório validado permanecem na coluna de detalhe", a
   const activeRevision = {
     ...rawDetail().draftRevision,
     status: "Validada",
-    clinicalOutcome: "Alterado",
     validatedByUserId: doctorUserId,
     validatedAtUtc: "2026-08-09T14:30:00Z",
   };

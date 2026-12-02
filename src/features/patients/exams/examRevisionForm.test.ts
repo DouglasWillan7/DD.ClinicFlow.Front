@@ -11,7 +11,6 @@ const revision: PatientExamRevision = {
   number: 1,
   status: "Rascunho",
   aiSuggestedOutcome: "Alterado",
-  clinicalOutcome: null,
   averageConfidence: 0.91,
   model: "model-1",
   correctionReason: null,
@@ -34,7 +33,6 @@ function emptyForm(overrides: Partial<ExamRevisionFormInput> = {}): ExamRevision
     narrativeSections: [],
     structuredFindings: [],
     metadata: { collectedAtLocal: "", issuedOn: "", requesterName: "", requesterRegistration: "" },
-    clinicalOutcome: "",
     correctionReason: "",
     ...overrides,
   };
@@ -70,18 +68,19 @@ describe("exam revision form", () => {
     }));
   });
 
-  test("rascunho aceita conclusão clínica ausente", () => {
+  test("rascunho vazio é aceito", () => {
     const result = parseRevisionSubmission(emptyForm(), "draft", false);
-    expect(result).toEqual(expect.objectContaining({ success: true, value: expect.objectContaining({ clinicalOutcome: null }) }));
+    expect(result).toEqual(expect.objectContaining({ success: true }));
   });
 
-  test("validação exige conclusão clínica", () => {
+  test("validação não pede conclusão clínica nem a envia", () => {
     const result = parseRevisionSubmission(emptyForm({ structuredFindings: [{ editorKey: "Achado 1", id: "finding-1", key: "Ritmo", value: "Sinusal", confidence: "" }] }), "validate", false);
-    expect(result).toEqual({ success: false, issues: [{ path: "clinicalOutcome", message: "Confirme a conclusão clínica." }] });
+    expect(result).toEqual(expect.objectContaining({ success: true }));
+    expect(result.success && result.value).not.toHaveProperty("clinicalOutcome");
   });
 
   test("validação exige ao menos um conteúdo", () => {
-    const result = parseRevisionSubmission(emptyForm({ clinicalOutcome: "Inconclusivo" }), "validate", false);
+    const result = parseRevisionSubmission(emptyForm(), "validate", false);
     expect(result).toEqual({ success: false, issues: [{ path: "root.content", message: "Adicione ao menos um resultado, seção ou achado." }] });
   });
 

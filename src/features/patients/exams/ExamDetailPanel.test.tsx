@@ -20,7 +20,6 @@ const revision: PatientExamRevision = {
   number: 2,
   status: "Rascunho",
   aiSuggestedOutcome: "Alterado",
-  clinicalOutcome: null,
   averageConfidence: 0.91,
   model: "model-1",
   correctionReason: null,
@@ -101,7 +100,6 @@ const clinicalReport: ClinicalExamReport = {
   patientId: "patient-1",
   name: "Hemograma completo",
   category: "Laboratório",
-  clinicalOutcome: "Sem alterações",
   version: 2,
   metadata: {
     collectedAtLocal: "2026-08-09T08:00:00",
@@ -320,10 +318,10 @@ test("resultado fora da referência usa texto além de cor", () => {
 test("validado delega o relatório clínico e preserva histórico e correção", () => {
   const onShowHistory = vi.fn();
   const onOpenCorrection = vi.fn();
-  const activeRevision = { ...revision, status: "Validada" as const, clinicalOutcome: "Sem alterações" as const, validatedByUserId: "doctor-2", validatedAtUtc: "2026-08-09T14:30:00Z" };
+  const activeRevision = { ...revision, status: "Validada" as const, validatedByUserId: "doctor-2", validatedAtUtc: "2026-08-09T14:30:00Z" };
   render(<ExamDetailPanel exam={detail({ status: "Validado", document, activeRevision, capabilities: { ...capabilities, canOpenCorrection: true } })} report={clinicalReport} onShowHistory={onShowHistory} onOpenCorrection={onOpenCorrection} />);
   expect(screen.getByRole("table", { name: "Todos os resultados" })).toBeInTheDocument();
-  expect(screen.getByText("Sem alterações")).toBeInTheDocument();
+  expect(screen.getByText("Nenhum resultado fora da referência")).toBeInTheDocument();
   expect(screen.getByText("Dr. Bruno")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Ver histórico de versões" }));
   fireEvent.click(screen.getByRole("button", { name: "Corrigir valores" }));
@@ -332,7 +330,7 @@ test("validado delega o relatório clínico e preserva histórico e correção",
 });
 
 test("não expõe rascunho nem comando de correção sem capacidade clínica", () => {
-  const activeRevision = { ...revision, status: "Validada" as const, clinicalOutcome: "Alterado" as const, validatedByUserId: "doctor-2", validatedAtUtc: "2026-08-09T14:30:00Z" };
+  const activeRevision = { ...revision, status: "Validada" as const, validatedByUserId: "doctor-2", validatedAtUtc: "2026-08-09T14:30:00Z" };
   render(<ExamDetailPanel exam={detail({ status: "Validado", document, activeRevision, draftRevision: revision })} report={{ ...clinicalReport, capabilities: { ...clinicalReport.capabilities, canOpenCorrection: false } }} />);
   expect(screen.queryByText("Correção em rascunho")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Corrigir valores" })).not.toBeInTheDocument();

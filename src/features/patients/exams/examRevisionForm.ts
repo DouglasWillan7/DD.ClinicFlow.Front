@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type {
-  ExamClinicalOutcome,
   PatientExamNarrativeSection,
   PatientExamRevision,
   PatientExamRevisionMetadata,
@@ -76,12 +75,6 @@ export const examRevisionFormSchema = z.object({
     requesterName: z.string(),
     requesterRegistration: z.string(),
   }),
-  clinicalOutcome: z.union([
-    z.literal(""),
-    z.literal("Alterado"),
-    z.literal("Sem alterações"),
-    z.literal("Inconclusivo"),
-  ]),
   correctionReason: z.string(),
 });
 
@@ -95,7 +88,6 @@ export interface RevisionSubmissionValue {
   narrativeSections: PatientExamNarrativeSection[];
   structuredFindings: PatientExamStructuredFinding[];
   metadata: PatientExamRevisionMetadata;
-  clinicalOutcome: ExamClinicalOutcome | null;
   correctionReason: string | null;
 }
 
@@ -148,7 +140,6 @@ export function revisionToForm(revision: PatientExamRevision): ExamRevisionFormI
       requesterName: revision.metadata?.requesterName ?? "",
       requesterRegistration: revision.metadata?.requesterRegistration ?? "",
     },
-    clinicalOutcome: revision.clinicalOutcome ?? "",
     correctionReason: revision.correctionReason ?? "",
   };
 }
@@ -171,9 +162,6 @@ export function parseRevisionSubmission(
 
   if (isCorrection && !parsed.data.correctionReason.trim()) {
     return { success: false, issues: [{ path: "correctionReason", message: "Explique o motivo da correção." }] };
-  }
-  if (intent === "validate" && !parsed.data.clinicalOutcome) {
-    return { success: false, issues: [{ path: "clinicalOutcome", message: "Confirme a conclusão clínica." }] };
   }
   if (intent === "validate" && !(
     parsed.data.structuredResults.length
@@ -221,10 +209,7 @@ export function parseRevisionSubmission(
         requesterName: optionalString(parsed.data.metadata.requesterName),
         requesterRegistration: optionalString(parsed.data.metadata.requesterRegistration),
       },
-      clinicalOutcome: parsed.data.clinicalOutcome || null,
       correctionReason: optionalString(parsed.data.correctionReason),
     },
   };
 }
-
-export const clinicalOutcomes: ExamClinicalOutcome[] = ["Alterado", "Sem alterações", "Inconclusivo"];

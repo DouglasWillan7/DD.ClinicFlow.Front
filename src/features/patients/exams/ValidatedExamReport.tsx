@@ -25,7 +25,6 @@ import { formatDateOnly } from "../patientFormatters";
 import {
   analyteLabel,
   clinicalExamCategoryLabel,
-  clinicalExamOutcomeLabel,
   formatDelta,
   referenceStateLabel,
   withoutDerivedStructuredFindings,
@@ -75,17 +74,19 @@ function previousHistoryPoint(result: ClinicalExamResult) {
   return result.history.length > 1 ? result.history.at(-2) : null;
 }
 
+/** Contagem dos resultados fora da referência; laudo sem resultados numéricos não tem resumo. */
 function reportSummary(report: ClinicalExamReport) {
-  if (report.results.length === 0) {
-    return clinicalExamOutcomeLabel(report.clinicalOutcome);
-  }
+  if (report.results.length === 0) return null;
   const outsideCount = report.results.filter((result) =>
     result.referenceState === "elevado" || result.referenceState === "baixo"
   ).length;
-  if (report.clinicalOutcome === "Alterado") {
-    return `Alterado — ${outsideCount} de ${report.results.length} ${report.results.length === 1 ? "resultado" : "resultados"} fora da referência`;
+  if (outsideCount === 0) {
+    return { altered: false, text: "Nenhum resultado fora da referência" };
   }
-  return clinicalExamOutcomeLabel(report.clinicalOutcome);
+  return {
+    altered: true,
+    text: `${outsideCount} de ${report.results.length} ${report.results.length === 1 ? "resultado" : "resultados"} fora da referência`,
+  };
 }
 
 function findingAccessibleName(finding: ClinicalExamFinding) {
@@ -214,6 +215,7 @@ export function ValidatedExamReport({
   };
 
   const borderlineResults = report.results.filter((result) => result.referenceState === "limítrofe");
+  const summary = reportSummary(report);
   const allConfidenceMissing = report.results.length > 0 && report.results.every((result) => result.confidence === null);
   const hasActions =
     (report.capabilities.canViewHistory && Boolean(onShowHistory)) ||
@@ -226,9 +228,11 @@ export function ValidatedExamReport({
         <div className={styles.reportHeading}>
           <span className={styles.eyebrow}>{clinicalExamCategoryLabel(report.category)}</span>
           <h2 id={`validated-report-${report.id}`}>{report.name}</h2>
-          <p className={clsx(styles.outcome, report.clinicalOutcome === "Alterado" && styles.outcomeAltered)}>
-            {reportSummary(report)}
-          </p>
+          {summary ? (
+            <p className={clsx(styles.outcome, summary.altered && styles.outcomeAltered)}>
+              {summary.text}
+            </p>
+          ) : null}
         </div>
         <span className={styles.validatedStatus}>
           <CheckCircle2 size={17} aria-hidden="true" />

@@ -179,7 +179,6 @@ function clinicalSummary(patientId: string) {
       patientId: clinicalPatientId,
       name: "Painel laboratorial sintético",
       category: "Laboratorio",
-      clinicalOutcome: "Alterado",
       version: 1,
       metadata: {
         collectedAtLocal: "2026-08-08T08:30:00",

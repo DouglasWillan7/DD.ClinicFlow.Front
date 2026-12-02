@@ -9,7 +9,6 @@ const report: ClinicalExamReport = {
   patientId: "patient-1",
   name: "Exames de rotina",
   category: "Laboratório",
-  clinicalOutcome: "Alterado",
   version: 2,
   metadata: {
     collectedAtLocal: "2026-07-29T08:28:00",
@@ -250,21 +249,39 @@ test.each([
   expect(state.querySelector(`svg.${iconClass}`)).not.toBeNull();
 });
 
-test("traduz o desfecho do contrato sem expor o enum bruto", () => {
+test("traduz a categoria do contrato sem expor o enum bruto", () => {
   render(
     <ValidatedExamReport
       report={{
         ...report,
         category: "Laboratorio",
-        clinicalOutcome: "SemAlteracoes",
       }}
     />,
   );
 
   expect(screen.getByText("Laboratório")).toBeVisible();
-  expect(screen.getByText("Sem alterações")).toBeVisible();
   expect(screen.queryByText("Laboratorio")).not.toBeInTheDocument();
-  expect(screen.queryByText("SemAlteracoes")).not.toBeInTheDocument();
+});
+
+test("resume no cabeçalho quantos resultados estão fora da referência, sem conclusão clínica", () => {
+  render(<ValidatedExamReport report={report} />);
+
+  expect(screen.getByText("2 de 3 resultados fora da referência")).toBeVisible();
+  expect(screen.queryByText(/^(Alterado|Sem alterações|Inconclusivo)/)).not.toBeInTheDocument();
+});
+
+test("informa quando nenhum resultado está fora da referência", () => {
+  render(
+    <ValidatedExamReport
+      report={{
+        ...report,
+        findings: [],
+        results: [{ ...report.results[0], referenceState: "normal" }],
+      }}
+    />,
+  );
+
+  expect(screen.getByText("Nenhum resultado fora da referência")).toBeVisible();
 });
 
 test("mantém achado limítrofe somente na faixa âmbar, sem duplicar no grid", () => {
@@ -308,8 +325,7 @@ test("renderiza achados estruturados uma única vez mesmo sem resultados", () =>
   expect(screen.getAllByText("Ritmo")).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Achados 1" })).toBeInTheDocument();
   expect(screen.getByText("Este laudo não possui resultados estruturados.")).toBeVisible();
-  expect(screen.getByText("Alterado", { exact: true })).toBeVisible();
-  expect(screen.queryByText(/0 de 0 resultados fora da referência/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/fora da referência$/i)).not.toBeInTheDocument();
 });
 
 test("remove achado estruturado derivado sem ocultar valor clínico distinto", () => {

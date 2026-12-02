@@ -37,7 +37,6 @@ import {
   type PatientExamDetailTransport,
   type PatientExamPageTransport,
   toExamCategoryApi,
-  toExamOutcomeApi,
 } from "./exams/examQueries";
 import { useExamRealtimeView } from "./exams/ExamRealtimeProvider";
 import { ExamRevisionEditor } from "./exams/ExamRevisionEditor";
@@ -226,7 +225,7 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
     if (!selectedExamId) throw new Error("Exame não selecionado.");
     return normalizePatientExamDetail(await request<PatientExamDetailTransport>(`/exams/${selectedExamId}/revision`, {
       method: "PUT",
-      body: JSON.stringify({ ...value, clinicalOutcome: toExamOutcomeApi(value.clinicalOutcome) }),
+      body: JSON.stringify(value),
     }));
   }
 
@@ -234,7 +233,7 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
     if (!selectedExamId) throw new Error("Exame não selecionado.");
     return normalizePatientExamDetail(await request<PatientExamDetailTransport>(`/exams/${selectedExamId}/validate`, {
       method: "POST",
-      body: JSON.stringify({ ...value, clinicalOutcome: toExamOutcomeApi(value.clinicalOutcome) }),
+      body: JSON.stringify(value),
     }));
   }
 
