@@ -19,7 +19,6 @@ const revision: PatientExamRevision = {
   id: "revision-1",
   number: 2,
   status: "Rascunho",
-  aiSuggestedOutcome: "Alterado",
   averageConfidence: 0.91,
   model: "model-1",
   correctionReason: null,
@@ -217,11 +216,11 @@ test("troca de exame isola rejeição tardia de descarte pendente", async () => 
   expect(screen.queryByText(/Este exame foi atualizado por outra pessoa/)).not.toBeInTheDocument();
 });
 
-test("revisão identifica a conclusão automática como sugestão da IA", () => {
+test("revisão mostra os dados extraídos sem sugerir conclusão", () => {
   render(<ExamDetailPanel exam={detail({ status: "Em revisão", document, draftRevision: revision, capabilities: { ...capabilities, canEditRevision: true } })} />);
-  expect(screen.getByText("Sugestão da IA")).toBeInTheDocument();
-  expect(screen.getByText("Alterado")).toBeInTheDocument();
-  expect(screen.queryByText("Conclusão confirmada")).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Dados extraídos" })).toBeInTheDocument();
+  expect(screen.queryByText("Sugestão da IA")).not.toBeInTheDocument();
+  expect(screen.queryByText(/^(Alterado|Sem alterações|Inconclusivo)$/)).not.toBeInTheDocument();
 });
 
 test("revisão oferece descarte somente com capacidade e delega a confirmação", async () => {

@@ -240,7 +240,6 @@ function revision(status: "Rascunho" | "Validada") {
       : "71000000-0000-4000-8000-000000000002",
     number: 1,
     status,
-    aiSuggestedOutcome: "Alterado",
     averageConfidence: 0.88,
     model: "fixture-model",
     correctionReason: null,
