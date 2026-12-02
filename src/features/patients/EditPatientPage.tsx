@@ -1,7 +1,7 @@
 import { CalendarPlus, ScrollText } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
-import type { Patient } from "../../api/types";
+import type { Patient, PatientDemographic } from "../../api/types";
 import { useNavigate } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
@@ -35,13 +35,18 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
   const { request, session } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // O PUT substitui o cadastro inteiro, então o formulário precisa partir de todos os campos:
+  // GET /patients/:id traz só a projeção operacional (nome, telefone, nascimento) e o que
+  // faltasse seria apagado ao salvar. A chave é própria porque ["patients", id] guarda essa
+  // projeção para as outras telas.
   const patient = useQuery({
-    queryKey: ["patients", patientId],
-    queryFn: () => request<Patient>(`/patients/${patientId}`),
+    queryKey: ["patients", patientId, "registration"],
+    queryFn: () => request<Patient>(`/patients/${patientId}/registration`),
+    refetchOnMount: "always",
   });
   const mutation = useMutation({
     mutationFn: (values: PatientFormValue) =>
-      request<Patient>(`/patients/${patientId}`, {
+      request<PatientDemographic>(`/patients/${patientId}`, {
         method: "PUT",
         body: JSON.stringify(toPatientPayload(values)),
       }),
@@ -51,7 +56,10 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
     },
   });
 
-  if (patient.isLoading) {
+  // O formulário lê os valores uma única vez, ao montar. Esperar a resposta desta abertura
+  // impede que ele parta do cadastro em cache de antes do último salvamento, o que faria o
+  // próximo salvamento desfazer o anterior.
+  if (patient.isLoading || !patient.isFetchedAfterMount) {
     return <LoadingBlock label="Carregando o cadastro…" />;
   }
 
