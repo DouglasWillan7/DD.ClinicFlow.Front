@@ -16,7 +16,6 @@ import { ClinicalAccessNotice } from "./ClinicalAccessNotice";
 import { isClinicalAccessDenied } from "./patientClinicalAccess";
 import {
   clinicalExamCategoryLabel,
-  clinicalExamOutcomeLabel,
   analyteLabel,
   clinicalTrendKey,
   formatDelta,
@@ -26,13 +25,6 @@ import {
 import { formatDateOnly } from "./patientFormatters";
 import { ClinicalSparkline } from "./ClinicalSparkline";
 import styles from "./PatientClinicalOverview.module.css";
-
-function outcomeTone(value: string, findingCount: number) {
-  const outcome = clinicalExamOutcomeLabel(value);
-  if (findingCount > 0 || outcome === "Alterado") return "danger";
-  if (outcome === "Sem alterações") return "success";
-  return "neutral";
-}
 
 function collectionDate(value: string | null | undefined) {
   if (!value) return null;
@@ -135,15 +127,11 @@ export function PatientClinicalOverview({
                 <h2>{report.name}</h2>
                 <p
                   className={styles.outcome}
-                  data-tone={outcomeTone(
-                    report.clinicalOutcome,
-                    effectiveFindingCount,
-                  )}
+                  data-tone={effectiveFindingCount > 0 ? "danger" : "neutral"}
                 >
-                  {clinicalExamOutcomeLabel(report.clinicalOutcome)}
                   {effectiveFindingCount > 0
-                    ? ` · ${effectiveFindingCount} ${effectiveFindingCount === 1 ? "achado" : "achados"}`
-                    : " · nenhum achado fora da referência"}
+                    ? `${effectiveFindingCount} ${effectiveFindingCount === 1 ? "achado" : "achados"}`
+                    : "Nenhum achado fora da referência"}
                 </p>
               </div>
 

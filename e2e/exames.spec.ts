@@ -86,7 +86,6 @@ function validatedReport(overrides: Record<string, unknown> = {}) {
     patientId,
     name: "Painel laboratorial sintético",
     category: "Laboratorio",
-    clinicalOutcome: "Alterado",
     version: 2,
     metadata: {
       collectedAtLocal: "2026-08-08T08:30:00",
@@ -234,7 +233,7 @@ function patientClinicalSummary() {
   };
 }
 
-function revision(status: "Rascunho" | "Validada", outcome: string | null) {
+function revision(status: "Rascunho" | "Validada") {
   return {
     id: status === "Rascunho"
       ? "71000000-0000-4000-8000-000000000001"
@@ -242,7 +241,6 @@ function revision(status: "Rascunho" | "Validada", outcome: string | null) {
     number: 1,
     status,
     aiSuggestedOutcome: "Alterado",
-    clinicalOutcome: outcome,
     averageConfidence: 0.88,
     model: "fixture-model",
     correctionReason: null,
@@ -321,8 +319,8 @@ function detail(
   status: string,
   doctor: boolean,
 ): Record<string, unknown> {
-  const draft = status === "EmRevisao" ? revision("Rascunho", null) : null;
-  const active = status === "Validado" ? revision("Validada", "Alterado") : null;
+  const draft = status === "EmRevisao" ? revision("Rascunho") : null;
+  const active = status === "Validado" ? revision("Validada") : null;
   return {
     id,
     patientId,
@@ -612,9 +610,6 @@ async function mockExams(page: Page, options: ExamOptions = {}): Promise<MockSta
         json: validatedReport({
           id,
           name: current.name,
-          clinicalOutcome:
-            (current.activeRevision as Record<string, unknown> | null)
-              ?.clinicalOutcome ?? "Alterado",
           version: current.version,
         }),
       });
@@ -698,7 +693,6 @@ async function mockExams(page: Page, options: ExamOptions = {}): Promise<MockSta
           activeRevision: {
             ...draftRevision,
             status: "Validada",
-            clinicalOutcome: body.clinicalOutcome,
             validatedByUserId: doctorId,
             validatedAtUtc: "2026-08-09T12:00:00Z",
           },
@@ -715,7 +709,7 @@ async function mockExams(page: Page, options: ExamOptions = {}): Promise<MockSta
         return route.fulfill({ status: 200, json: next });
       }
       if (action === "/revisions" && method === "POST") {
-        const next = { ...current, version: Number(current.version) + 1, draftRevision: revision("Rascunho", null) };
+        const next = { ...current, version: Number(current.version) + 1, draftRevision: revision("Rascunho") };
         records.set(id, next);
         return route.fulfill({ status: 201, json: next });
       }
@@ -975,7 +969,7 @@ test("abre o PDF autenticado enquanto o exame está processando", async ({ page 
   await expect.poll(() => popup.url()).toMatch(/^blob:/);
 });
 
-test("revisa conteúdo misto, salva rascunho e valida conclusão clínica", async ({ page }) => {
+test("revisa conteúdo misto, salva rascunho e valida sem pedir conclusão clínica", async ({ page }) => {
   const state = await mockExams(page);
   await openExams(page, `?exame=${reviewId}`);
 
@@ -1005,11 +999,14 @@ test("revisa conteúdo misto, salva rascunho e valida conclusão clínica", asyn
     structuredFindings: [{ id: "74000000-0000-4000-8000-000000000001", order: 0, key: "Jejum", value: "12 horas", confidence: null }],
   });
 
+  await expect(page.getByLabel("Conclusão clínica")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Validar laudo" })).toBeDisabled();
   await page.getByRole("button", { name: "Confirmar restantes" }).click();
-  await page.getByLabel("Conclusão clínica").selectOption("Sem alterações");
   await page.getByRole("button", { name: "Validar laudo" }).click();
-  await expect(page.getByText("Sem alterações").first()).toBeVisible();
-  expect(state.requests.some((request) => request.path.endsWith("/validate"))).toBe(true);
+  await expect(page.getByText(/resultados fora da referência$/).first()).toBeVisible();
+  const validation = state.requests.find((request) => request.path.endsWith("/validate"));
+  expect(validation?.body).toMatchObject({ expectedVersion: expect.any(Number) });
+  expect(validation?.body).not.toHaveProperty("clinicalOutcome");
 });
 
 test("médico descarta revisão com confirmação por teclado e sai para anexar", async ({ page }) => {

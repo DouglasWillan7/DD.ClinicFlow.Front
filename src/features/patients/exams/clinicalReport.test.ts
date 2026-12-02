@@ -13,7 +13,6 @@ function reportTransport(overrides: Record<string, unknown> = {}) {
     patientId: "patient-1",
     name: "Hemograma",
     category: "Laboratorio",
-    clinicalOutcome: "Alterado",
     version: 3,
     metadata: {
       collectedAtLocal: "2026-08-09T09:00:00",

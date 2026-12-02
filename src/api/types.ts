@@ -860,7 +860,6 @@ export interface PatientExamRevision {
   number: number;
   status: ExamRevisionStatus;
   aiSuggestedOutcome: ExamClinicalOutcome | null;
-  clinicalOutcome: ExamClinicalOutcome | null;
   averageConfidence: number | null;
   model: string | null;
   correctionReason: string | null;
@@ -920,7 +919,6 @@ export interface SaveExamRevisionRequest {
   structuredResults: PatientExamStructuredResult[];
   narrativeSections: PatientExamNarrativeSection[];
   structuredFindings: PatientExamStructuredFinding[];
-  clinicalOutcome: ExamClinicalOutcome | null;
   correctionReason: string | null;
   metadata: PatientExamRevisionMetadata | null;
 }
@@ -1001,7 +999,6 @@ export interface ClinicalExamReport {
   patientId: string;
   name: string;
   category: string;
-  clinicalOutcome: string;
   version: number;
   metadata: ClinicalExamMetadata | null;
   document: ClinicalExamDocument | null;
@@ -1034,7 +1031,6 @@ export interface PatientClinicalSummary {
 
 export interface ValidateExamRevisionRequest {
   revisionId: string;
-  clinicalOutcome: ExamClinicalOutcome;
   expectedVersion: number;
 }
 

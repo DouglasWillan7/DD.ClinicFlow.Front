@@ -62,7 +62,6 @@ function clinicalSummary(
       patientId: "patient-1",
       name: "Exames de rotina",
       category: "Laboratório",
-      clinicalOutcome: "Alterado",
       version: 1,
       metadata: {
         collectedAtLocal: "2026-07-29T08:28:00",
@@ -191,7 +190,7 @@ test("remove achado estruturado derivado no overview e preserva valor distinto",
 
   expect(screen.queryByText("562 U/L", { exact: true })).not.toBeInTheDocument();
   expect(screen.getByText("Macro-CPK detectada")).toBeVisible();
-  expect(screen.getByText("Alterado · 2 achados", { exact: true })).toBeVisible();
+  expect(screen.getByText("2 achados", { exact: true })).toBeVisible();
   expect(within(screen.getByRole("list", { name: "Principais achados" })).getAllByRole("listitem"))
     .toHaveLength(2);
 });
@@ -262,28 +261,25 @@ test("normaliza casing e whitespace insignificante na chave de uma unidade", () 
 });
 
 test.each([
-  ["Alterado", 1, "danger"],
-  ["Sem alterações", 0, "success"],
-  ["Inconclusivo", 0, "neutral"],
+  [1, "1 achado", "danger"],
+  [0, "Nenhum achado fora da referência", "neutral"],
 ] as const)(
-  "comunica o resultado %s com o tom semântico %s",
-  (clinicalOutcome, totalFindingCount, tone) => {
-    const base = clinicalSummary();
+  "resume o último exame pela contagem de achados (%i) sem conclusão clínica",
+  (totalFindingCount, text, tone) => {
     render(
       <PatientClinicalOverview
         patientId="patient-1"
         summary={clinicalSummary({
           totalFindingCount,
           findings: totalFindingCount > 0 ? [finding(1)] : [],
-          latestReport: base.latestReport
-            ? { ...base.latestReport, clinicalOutcome }
-            : null,
         })}
       />,
     );
 
-    expect(screen.getByText(new RegExp(`^${clinicalOutcome}`)))
+    expect(screen.getByText(text, { exact: true }))
       .toHaveAttribute("data-tone", tone);
+    expect(screen.queryByText(/Alterado|Sem alterações|Inconclusivo/))
+      .not.toBeInTheDocument();
   },
 );
 

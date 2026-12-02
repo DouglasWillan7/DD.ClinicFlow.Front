@@ -10,7 +10,6 @@ const revision: PatientExamRevision = {
   number: 1,
   status: "Rascunho",
   aiSuggestedOutcome: "Alterado",
-  clinicalOutcome: null,
   averageConfidence: 0.91,
   model: "model-1",
   correctionReason: null,
@@ -64,7 +63,7 @@ function detail(overrides: Partial<PatientExamDetail> = {}): PatientExamDetail {
 }
 
 const savedDetail = detail({ version: 5 });
-const validatedDetail = detail({ status: "Validado", version: 6, draftRevision: null, activeRevision: { ...revision, status: "Validada", clinicalOutcome: "Sem alterações", validatedByUserId: "doctor-1", validatedAtUtc: "2026-08-09T12:00:00Z" } });
+const validatedDetail = detail({ status: "Validado", version: 6, draftRevision: null, activeRevision: { ...revision, status: "Validada", validatedByUserId: "doctor-1", validatedAtUtc: "2026-08-09T12:00:00Z" } });
 
 const baseProps: React.ComponentProps<typeof ExamRevisionEditor> = {
   exam: detail(),
@@ -226,18 +225,19 @@ test("confiança baixa é contextual e não bloqueia o rascunho sem conclusão",
   expect(screen.getByText("Revisar confiança")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Salvar rascunho" }));
   await waitFor(() => expect(onSaveDraft).toHaveBeenCalled());
-  expect(onSaveDraft.mock.calls[0][0]).toEqual(expect.objectContaining({ clinicalOutcome: null }));
+  expect(onSaveDraft.mock.calls[0][0]).not.toHaveProperty("clinicalOutcome");
 });
 
-test("validação permanece bloqueada até a conferência e a conclusão clínica", async () => {
+test("validação é liberada pela conferência, sem pedir conclusão clínica", async () => {
   const user = userEvent.setup();
   render(<ExamRevisionEditor {...baseProps} />);
   const validate = screen.getByRole("button", { name: "Validar laudo" });
   expect(validate).toBeDisabled();
+  expect(screen.queryByLabelText("Conclusão clínica")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Decisão clínica" })).not.toBeInTheDocument();
   await confirmAll(user);
-  expect(validate).toBeDisabled();
-  await user.selectOptions(screen.getByLabelText("Conclusão clínica"), "Sem alterações");
   expect(validate).toBeEnabled();
+  expect(screen.getByRole("status")).toHaveTextContent("Tudo conferido. O laudo já pode ser validado.");
 });
 
 test("explica pendências de extração sem códigos crus e preserva a validação médica", async () => {
@@ -267,15 +267,12 @@ test("explica pendências de extração sem códigos crus e preserva a validaç�
   const validate = screen.getByRole("button", { name: "Validar laudo" });
   expect(validate).toBeDisabled();
   await confirmAll(user);
-  await user.selectOptions(screen.getByLabelText("Conclusão clínica"), "Sem alterações");
   expect(validate).toBeEnabled();
 });
 
-test("validação permanece indisponível em revisão sem conteúdo", async () => {
-  const user = userEvent.setup();
+test("validação permanece indisponível em revisão sem conteúdo", () => {
   const empty = { ...revision, structuredResults: [], narrativeSections: [], structuredFindings: [] };
   render(<ExamRevisionEditor {...baseProps} exam={detail({ draftRevision: empty })} />);
-  await user.selectOptions(screen.getByLabelText("Conclusão clínica"), "Inconclusivo");
   expect(screen.getByRole("button", { name: "Confirmar restantes" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Validar laudo" })).toBeDisabled();
 });
@@ -302,7 +299,6 @@ test("notas auxiliares não entram na conferência e permanecem intactas no payl
   expect(screen.queryByLabelText("Seção 1 — texto")).not.toBeInTheDocument();
 
   await confirmAll(user);
-  await user.selectOptions(screen.getByLabelText("Conclusão clínica"), "Sem alterações");
   await user.click(screen.getByRole("button", { name: "Validar laudo" }));
 
   await waitFor(() => expect(onSaveDraft).toHaveBeenCalled());
@@ -334,7 +330,6 @@ test("achados laboratoriais ficam somente para consulta e permanecem intactos no
   expect(screen.queryByRole("button", { name: /Marcar Jejum como conferido/ })).not.toBeInTheDocument();
 
   await confirmAll(user);
-  await user.selectOptions(screen.getByLabelText("Conclusão clínica"), "Sem alterações");
   await user.click(screen.getByRole("button", { name: "Validar laudo" }));
 
   await waitFor(() => expect(onSaveDraft).toHaveBeenCalled());
@@ -351,8 +346,7 @@ test("imagem mantém achados editáveis e obrigatórios na conferência", () => 
   expect(screen.getByRole("progressbar", { name: "Progresso da conferência" })).toHaveAttribute("aria-valuemax", "3");
 });
 
-test("somente achado laboratorial não cria conteúdo clínico confirmável", async () => {
-  const user = userEvent.setup();
+test("somente achado laboratorial não cria conteúdo clínico confirmável", () => {
   const findingOnly = {
     ...revision,
     structuredResults: [],
@@ -362,12 +356,10 @@ test("somente achado laboratorial não cria conteúdo clínico confirmável", as
 
   expect(screen.getByRole("progressbar", { name: "Progresso da conferência" })).toHaveAttribute("aria-valuemax", "0");
   expect(screen.getByRole("button", { name: "Confirmar restantes" })).toBeDisabled();
-  await user.selectOptions(screen.getByLabelText("Conclusão clínica"), "Inconclusivo");
   expect(screen.getByRole("button", { name: "Validar laudo" })).toBeDisabled();
 });
 
-test("revisão contendo somente nota auxiliar permanece sem conteúdo clínico confirmável", async () => {
-  const user = userEvent.setup();
+test("revisão contendo somente nota auxiliar permanece sem conteúdo clínico confirmável", () => {
   const auxiliaryOnly = {
     ...revision,
     structuredResults: [],
@@ -378,13 +370,12 @@ test("revisão contendo somente nota auxiliar permanece sem conteúdo clínico c
 
   expect(screen.getByRole("progressbar", { name: "Progresso da conferência" })).toHaveAttribute("aria-valuemax", "0");
   expect(screen.getByRole("button", { name: "Confirmar restantes" })).toBeDisabled();
-  await user.selectOptions(screen.getByLabelText("Conclusão clínica"), "Inconclusivo");
   expect(screen.getByRole("button", { name: "Validar laudo" })).toBeDisabled();
 });
 
 test("correção exige motivo e informa que a versão ativa segue publicada", async () => {
   const user = userEvent.setup();
-  render(<ExamRevisionEditor {...baseProps} exam={detail({ activeRevision: { ...revision, status: "Validada", clinicalOutcome: "Alterado", validatedByUserId: "doctor-1", validatedAtUtc: "2026-08-09T11:00:00Z" } })} />);
+  render(<ExamRevisionEditor {...baseProps} exam={detail({ activeRevision: { ...revision, status: "Validada", validatedByUserId: "doctor-1", validatedAtUtc: "2026-08-09T11:00:00Z" } })} />);
   expect(screen.getByText("A versão validada atual permanece publicada até esta correção ser validada.")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Salvar rascunho" }));
   expect(await screen.findByText("Explique o motivo da correção.")).toBeInTheDocument();
@@ -397,7 +388,7 @@ test("rascunho envia conteúdo normalizado, revisão e versão sem validar", asy
   const onValidate = vi.fn();
   render(<ExamRevisionEditor {...baseProps} onSaveDraft={onSaveDraft} onValidate={onValidate} />);
   await user.click(screen.getByRole("button", { name: "Salvar rascunho" }));
-  await waitFor(() => expect(onSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ revisionId: "revision-1", expectedVersion: 4, clinicalOutcome: null })));
+  await waitFor(() => expect(onSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ revisionId: "revision-1", expectedVersion: 4 })));
   expect(onValidate).not.toHaveBeenCalled();
 });
 
@@ -513,32 +504,9 @@ test("salvar e validar usa a versão retornada pelo save e conclui", async () =>
   const onCompleted = vi.fn();
   render(<ExamRevisionEditor {...baseProps} onSaveDraft={onSaveDraft} onValidate={onValidate} onCompleted={onCompleted} />);
   await confirmAll(user);
-  await user.selectOptions(screen.getByLabelText("Conclusão clínica"), "Sem alterações");
   await user.click(screen.getByRole("button", { name: "Validar laudo" }));
-  await waitFor(() => expect(onValidate).toHaveBeenCalledWith({ revisionId: "revision-1", clinicalOutcome: "Sem alterações", expectedVersion: 5 }));
+  await waitFor(() => expect(onValidate).toHaveBeenCalledWith({ revisionId: "revision-1", expectedVersion: 5 }));
   expect(onCompleted).toHaveBeenCalledWith(validatedDetail);
-});
-
-test("Inconclusivo valida com sucesso e preserva o outcome exato", async () => {
-  const user = userEvent.setup();
-  const onSaveDraft = vi.fn().mockResolvedValue(savedDetail);
-  const inconclusive = detail({
-    status: "Validado",
-    version: 6,
-    draftRevision: null,
-    activeRevision: { ...revision, status: "Validada", clinicalOutcome: "Inconclusivo", validatedByUserId: "doctor-1", validatedAtUtc: "2026-08-09T12:00:00Z" },
-  });
-  const onValidate = vi.fn().mockResolvedValue(inconclusive);
-  const onCompleted = vi.fn();
-  render(<ExamRevisionEditor {...baseProps} onSaveDraft={onSaveDraft} onValidate={onValidate} onCompleted={onCompleted} />);
-
-  await confirmAll(user);
-  await user.selectOptions(screen.getByLabelText("Conclusão clínica"), "Inconclusivo");
-  await user.click(screen.getByRole("button", { name: "Validar laudo" }));
-
-  await waitFor(() => expect(onSaveDraft).toHaveBeenCalledWith(expect.objectContaining({ clinicalOutcome: "Inconclusivo" })));
-  expect(onValidate).toHaveBeenCalledWith({ revisionId: "revision-1", clinicalOutcome: "Inconclusivo", expectedVersion: 5 });
-  expect(onCompleted).toHaveBeenCalledWith(inconclusive);
 });
 
 test("exame não classificado exige categoria clínica no editor antes de validar", async () => {

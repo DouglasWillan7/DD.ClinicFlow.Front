@@ -59,10 +59,6 @@ const categoryLabels: Record<string, string> = {
   NaoClassificado: "Não classificado",
 };
 
-const outcomeLabels: Record<string, string> = {
-  SemAlteracoes: "Sem alterações",
-};
-
 export function normalizeClinicalReferenceState(value: unknown): ClinicalReferenceState {
   return value === "normal" || value === "elevado" || value === "baixo" || value === "limítrofe"
     ? value
@@ -75,10 +71,6 @@ export function referenceStateLabel(state: ClinicalReferenceState): string {
 
 export function clinicalExamCategoryLabel(value: string): string {
   return categoryLabels[value] ?? value;
-}
-
-export function clinicalExamOutcomeLabel(value: string): string {
-  return outcomeLabels[value] ?? value;
 }
 
 export function formatDelta(deltaPercent: number | null): string | null {

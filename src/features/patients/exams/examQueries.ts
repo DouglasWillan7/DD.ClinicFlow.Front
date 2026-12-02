@@ -33,10 +33,9 @@ export type PatientExamStructuredResultTransport = Omit<
 
 export type PatientExamRevisionTransport = Omit<
   PatientExamRevision,
-  "aiSuggestedOutcome" | "clinicalOutcome" | "metadata" | "structuredResults" | "narrativeSections" | "structuredFindings" | "extractionIssues"
+  "aiSuggestedOutcome" | "metadata" | "structuredResults" | "narrativeSections" | "structuredFindings" | "extractionIssues"
 > & {
   aiSuggestedOutcome: string | null;
-  clinicalOutcome: string | null;
   metadata?: PatientExamRevisionMetadata | null;
   structuredResults?: PatientExamStructuredResultTransport[] | null;
   narrativeSections?: PatientExamRevision["narrativeSections"] | null;
@@ -151,12 +150,6 @@ const categoryApiValues: Record<ExamCategory, string> = {
   Cardiologia: "Cardiologia",
 };
 
-const outcomeApiValues: Record<ExamClinicalOutcome, string> = {
-  Alterado: "Alterado",
-  "Sem alterações": "SemAlteracoes",
-  Inconclusivo: "Inconclusivo",
-};
-
 export const examKeys = {
   all: ["exams"] as const,
   patient: (patientId: string) => ["exams", "patient", patientId] as const,
@@ -186,10 +179,6 @@ export function examListSearchParams(
 
 export function toExamCategoryApi(category: ExamCategory) {
   return categoryApiValues[category];
-}
-
-export function toExamOutcomeApi(outcome: ExamClinicalOutcome | null) {
-  return outcome ? outcomeApiValues[outcome] : null;
 }
 
 const statusUiValues: Record<string, ExamStatus> = {
@@ -237,9 +226,6 @@ function normalizeRevision(revision: PatientExamRevisionTransport | null): Patie
     ...revision,
     aiSuggestedOutcome: revision.aiSuggestedOutcome
       ? outcomeUiValues[revision.aiSuggestedOutcome] ?? "Inconclusivo"
-      : null,
-    clinicalOutcome: revision.clinicalOutcome
-      ? outcomeUiValues[revision.clinicalOutcome] ?? "Inconclusivo"
       : null,
     metadata: revision.metadata ?? null,
     structuredResults: (revision.structuredResults ?? []).map((result) => ({

@@ -36,7 +36,6 @@ import { Field, SelectField } from "../../../components/Field";
 import { formatFileSize, LOW_CONFIDENCE_THRESHOLD } from "./examDetail";
 import { clinicalExamCategories } from "./examCategories";
 import {
-  clinicalOutcomes,
   parseBrazilianNumber,
   parseRevisionSubmission,
   revisionToForm,
@@ -249,7 +248,6 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
   const watchedResults = useWatch({ control, name: "structuredResults" });
   const watchedSections = useWatch({ control, name: "narrativeSections" });
   const watchedFindings = useWatch({ control, name: "structuredFindings" });
-  const watchedOutcome = useWatch({ control, name: "clinicalOutcome" });
   const extractionWarnings = useMemo(
     () => extractionWarningMessages(revision.extractionIssues),
     [revision.extractionIssues],
@@ -407,7 +405,6 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
       }
       const validated = await onValidate({
         revisionId: saved.draftRevision?.id ?? revision.id,
-        clinicalOutcome: parsed.value.clinicalOutcome!,
         expectedVersion: saved.version,
       });
       onCompleted(validated);
@@ -689,11 +686,11 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
             </div>
           </section> : null}
 
-          <section className={styles.decision} aria-labelledby="editor-decision-title">
-            <div className={styles.sectionHeading}><div><h3 id="editor-decision-title">Decisão clínica</h3><p>Escolha a conclusão que será publicada após a validação.</p></div></div>
-            <SelectField id="exam-editor-clinical-outcome" label="Conclusão clínica" error={errors.clinicalOutcome?.message} {...register("clinicalOutcome")}><option value="">Selecione ao validar</option>{clinicalOutcomes.map((outcome) => <option key={outcome}>{outcome}</option>)}</SelectField>
-            {isCorrection ? <TextAreaField id="exam-editor-correction-reason" label="Motivo da correção" error={errors.correctionReason?.message} registration={register("correctionReason")} /> : null}
-          </section>
+          {isCorrection ? (
+            <div className={styles.decision}>
+              <TextAreaField id="exam-editor-correction-reason" label="Motivo da correção" error={errors.correctionReason?.message} registration={register("correctionReason")} />
+            </div>
+          ) : null}
 
           {errors.root?.content?.message ? <p className={styles.errorBanner} role="alert">{errors.root.content.message}</p> : null}
           {conflict ? <div className={styles.conflict} role="alert"><span>Os dados deste exame mudaram. Seus campos foram preservados.</span><Button type="button" variant="secondary" onClick={onReload}>Recarregar dados atuais</Button></div> : null}
@@ -702,11 +699,11 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
 
         <footer className={styles.footer}>
           <p className={allConfirmed ? styles.footerReady : undefined} role="status">
-            {allConfirmed ? "Tudo conferido. Escolha a conclusão clínica e valide o laudo." : "Confira todos os itens para habilitar a validação. Edições são registradas no histórico."}
+            {allConfirmed ? "Tudo conferido. O laudo já pode ser validado." : "Confira todos os itens para habilitar a validação. Edições são registradas no histórico."}
           </p>
           <div>
             <Button type="button" variant="secondary" loading={saving} onClick={() => void submit("draft")}>Salvar rascunho</Button>
-            {exam.capabilities.canValidate ? <Button type="button" loading={saving} disabled={!allConfirmed || !watchedOutcome} onClick={() => void submit("validate")}>Validar laudo</Button> : null}
+            {exam.capabilities.canValidate ? <Button type="button" loading={saving} disabled={!allConfirmed} onClick={() => void submit("validate")}>Validar laudo</Button> : null}
           </div>
         </footer>
       </form>

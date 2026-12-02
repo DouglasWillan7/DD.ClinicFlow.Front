@@ -28,7 +28,6 @@ function reportTransport(overrides: Partial<ClinicalExamReportTransport> = {}): 
     patientId: "patient-1",
     name: "Hemograma",
     category: "Laboratorio",
-    clinicalOutcome: "Alterado",
     version: 3,
     metadata: null,
     document: null,

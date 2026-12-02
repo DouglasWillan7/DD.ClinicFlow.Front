@@ -61,10 +61,6 @@
   color: var(--color-danger-text);
 }
 
-.outcome[data-tone="success"] {
-  color: var(--color-success-text);
-}
-
 .validated {
   display: inline-flex;
   min-height: 32px;
