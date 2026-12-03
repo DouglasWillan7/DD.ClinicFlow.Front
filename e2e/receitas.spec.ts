@@ -146,7 +146,11 @@ async function mockReceitas(page: Page, { staff = false }: { staff?: boolean } =
         createdAtUtc: "2026-07-01T12:00:00Z",
       } });
     }
-    if (url.pathname === `/patients/${patientId}`) {
+    // A edição do cadastro lê o paciente completo por `/registration`.
+    if (
+      url.pathname === `/patients/${patientId}`
+      || url.pathname === `/patients/${patientId}/registration`
+    ) {
       return route.fulfill({ status: 200, json: patient });
     }
     if (url.pathname === "/users/me") {
@@ -255,11 +259,17 @@ for (const viewport of viewports) {
       page.getByRole("navigation", { name: "Seções do paciente" }).getByRole("link", { name: "Receitas" }),
     ).toHaveAttribute("aria-current", "page");
     expect(await pageOverflow(page)).toBeLessThanOrEqual(1);
-    expect(
-      await page
-        .getByRole("navigation", { name: "Seções do paciente" })
-        .evaluate((element) => element.scrollWidth - element.clientWidth),
-    ).toBeLessThanOrEqual(1);
+    const sections = page.getByRole("navigation", { name: "Seções do paciente" });
+    if (mobile) {
+      // As cinco seções não cabem no celular: a barra rola dentro dela mesma
+      // (PatientSectionNav.module.css) e não pode alargar a página.
+      const box = await sections.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+    } else {
+      expect(
+        await sections.evaluate((element) => element.scrollWidth - element.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
     expect(await undersizedButtons(page)).toEqual([]);
 
     const history = page.getByRole("list", { name: "Histórico de receitas" });

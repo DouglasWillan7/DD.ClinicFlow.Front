@@ -199,7 +199,11 @@ async function mockCriticalFlow(page: Page, failCompletion = false) {
       challengeStatus = "Used";
       hasAccess = true;
       body = { status: "completed" };
-    } else if (url.pathname === `/patients/${patientId}`) {
+    } else if (
+      url.pathname === `/patients/${patientId}` ||
+      // A edição do cadastro lê o paciente completo por `/registration`.
+      url.pathname === `/patients/${patientId}/registration`
+    ) {
       body = {
         id: patientId,
         documentCountryCode: "BR",
