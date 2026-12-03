@@ -133,6 +133,15 @@ test("cabeçalho do paciente não oferece anexar laudo: a ação é da aba Exame
   expect(screen.queryByRole("button", { name: "Anexar laudo" })).not.toBeInTheDocument();
 });
 
+test("cabeçalho da ficha leva o médico à edição do cadastro", async () => {
+  renderPage();
+
+  expect(await screen.findByRole("link", { name: "Editar cadastro" }))
+    .toHaveAttribute("href", `/app/pacientes/${patient.id}/editar`);
+  // As seções do prontuário continuam no cartão, junto com a ação.
+  expect(screen.getByRole("navigation", { name: "Seções do paciente" })).toBeVisible();
+});
+
 test("estado vazio da próxima consulta agenda o paciente atual", async () => {
   const user = userEvent.setup();
   renderPage();

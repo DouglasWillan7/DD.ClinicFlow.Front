@@ -27,7 +27,8 @@ export function PatientHeader({
   activeSection: PatientSection;
   /**
    * Secretaria e enfermagem: sem as seções do prontuário, que elas não abrem. O destino do
-   * paciente para elas é o cadastro.
+   * paciente para elas é o cadastro. "Editar cadastro" aparece nas duas visões: é a única
+   * entrada do médico para corrigir os dados cadastrais.
    */
   staffView?: boolean;
 }) {
@@ -75,14 +76,12 @@ export function PatientHeader({
             )}
           </div>
 
-          {staffView ? (
-            <div className={styles.actions} aria-label="Ações do paciente">
-              <ButtonLink variant="secondary" to={`/app/pacientes/${patient.id}/editar`}>
-                <UserRoundPen size={17} aria-hidden="true" />
-                Editar cadastro
-              </ButtonLink>
-            </div>
-          ) : null}
+          <div className={styles.actions} aria-label="Ações do paciente">
+            <ButtonLink variant="secondary" to={`/app/pacientes/${patient.id}/editar`}>
+              <UserRoundPen size={17} aria-hidden="true" />
+              Editar cadastro
+            </ButtonLink>
+          </div>
         </div>
 
         {staffView ? null : (
