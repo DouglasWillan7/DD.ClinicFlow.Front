@@ -1063,10 +1063,15 @@ for (const role of ["Admin", "Secretary"] as const) {
   });
 }
 
-test("atalho Anexar laudo da visão geral abre a rota operacional", async ({ page }) => {
+test("Anexar laudo fica na lista de exames, fora do cabeçalho do paciente", async ({ page }) => {
   await mockExams(page);
   await page.goto(`/app/pacientes/${patientId}`);
-  await page.getByRole("link", { name: "Anexar laudo" }).click();
+  await expect(page.getByRole("navigation", { name: "Seções do paciente" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Anexar laudo" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Anexar laudo" })).toHaveCount(0);
+
+  await openExams(page);
+  await page.getByRole("region", { name: "Exames" }).getByRole("button", { name: "Anexar laudo" }).click();
   await expect(page).toHaveURL(`/app/pacientes/${patientId}/exames?acao=anexar`);
   await expect(page.getByRole("dialog", { name: "Anexar laudo" })).toBeVisible();
 });
@@ -1328,7 +1333,7 @@ test("alvos operacionais medem 44x44 e o foco real permanece visível", async ({
 
   const targets = [
     ["voltar", page.getByRole("button", { name: "Voltar para a lista de pacientes" })],
-    ["anexar", page.getByRole("link", { name: "Anexar laudo" })],
+    ["anexar", page.getByRole("button", { name: "Anexar laudo" })],
     ["buscar", page.getByRole("searchbox", { name: "Buscar exames" })],
     ["status", page.getByRole("combobox", { name: "Status" })],
     ["categoria", page.getByRole("combobox", { name: "Categoria" })],
@@ -1361,7 +1366,7 @@ test("texto, status e ações atendem contraste renderizado AA", async ({ page }
   const common = [
     ["texto auxiliar", page.getByText("Laudos e revisões do paciente.")],
     ["status em revisão", page.getByLabel("Status: Em revisão — revisão clínica necessária")],
-    ["ação anexar", page.getByRole("link", { name: "Anexar laudo" })],
+    ["ação anexar", page.getByRole("button", { name: "Anexar laudo" })],
   ] as const;
   for (const [name, target] of common) {
     const colors = await renderedColors(target);
@@ -1424,7 +1429,7 @@ test("escala 200% via CDP reduz o viewport CSS e preserva reflow e ações", asy
     desktopMedia: window.matchMedia("(min-width: 960px)").matches,
   }));
   expect(metrics).toEqual({ width: 720, dpr: 2, desktopMedia: false });
-  await expect(page.getByRole("link", { name: "Anexar laudo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Anexar laudo" })).toBeVisible();
   await page.getByRole("button", { name: /Perfil lipídico/ }).click();
   await expect(page.getByRole("button", { name: "Voltar aos exames" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Conferir dados extraídos" })).toBeVisible();

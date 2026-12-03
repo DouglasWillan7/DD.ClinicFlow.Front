@@ -1,9 +1,6 @@
 import clsx from "clsx";
-import { CircleOff, FileUp, UserRoundPen } from "lucide-react";
-import type {
-  PatientDemographic,
-  PatientExamCapabilities,
-} from "../../api/types";
+import { CircleOff, UserRoundPen } from "lucide-react";
+import type { PatientDemographic } from "../../api/types";
 import { useNavigate } from "../../app/navigation";
 import { ButtonLink } from "../../components/ButtonLink";
 import { ContextBar } from "../../components/ContextBar";
@@ -24,12 +21,10 @@ const sectionLabels: Record<PatientSection, string> = {
 export function PatientHeader({
   patient,
   activeSection,
-  capabilities,
   staffView = false,
 }: {
   patient: PatientDemographic;
   activeSection: PatientSection;
-  capabilities?: PatientExamCapabilities;
   /**
    * Secretaria e enfermagem: sem as seções do prontuário, que elas não abrem. O destino do
    * paciente para elas é o cadastro.
@@ -85,13 +80,6 @@ export function PatientHeader({
               <ButtonLink variant="secondary" to={`/app/pacientes/${patient.id}/editar`}>
                 <UserRoundPen size={17} aria-hidden="true" />
                 Editar cadastro
-              </ButtonLink>
-            </div>
-          ) : capabilities?.canAttachDocument ? (
-            <div className={styles.actions} aria-label="Ações do paciente">
-              <ButtonLink to={`/app/pacientes/${patient.id}/exames?acao=anexar`}>
-                <FileUp size={17} aria-hidden="true" />
-                Anexar laudo
               </ButtonLink>
             </div>
           ) : null}

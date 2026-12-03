@@ -77,11 +77,7 @@ export function PatientDetailPage({ patientId }: { patientId: string }) {
 
   return (
     <div className={styles.content}>
-      <PatientHeader
-        patient={person}
-        activeSection="overview"
-        capabilities={clinicalSummary.data?.capabilities}
-      />
+      <PatientHeader patient={person} activeSection="overview" />
 
       <div className={styles.workspace}>
         <aside className={styles.contextColumn} aria-label="Contexto do paciente">

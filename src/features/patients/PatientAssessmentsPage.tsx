@@ -18,7 +18,6 @@ import {
   type MetricId,
 } from "./assessmentMetrics";
 import { latestAssessment, latestHeightCm } from "./bodyAssessments";
-import { usePatientClinicalSummary } from "./exams/clinicalReportQueries";
 import { NewAssessmentDialog } from "./NewAssessmentDialog";
 import { ClinicalAccessNotice } from "./ClinicalAccessNotice";
 import { isClinicalAccessDenied } from "./patientClinicalAccess";
@@ -44,7 +43,6 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
     queryKey: ["patients", patientId, "assessments"],
     queryFn: () => request<BodyAssessment[]>(`/assessments/patients/${patientId}`),
   });
-  const clinicalSummary = usePatientClinicalSummary(patientId);
 
   function invalidate() {
     void queryClient.invalidateQueries({
@@ -106,20 +104,13 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
   }
 
   const person = patient.data;
-  const clinicalAccessDenied =
-    isClinicalAccessDenied(assessments.error) ||
-    isClinicalAccessDenied(clinicalSummary.error);
-
-  if (clinicalAccessDenied) {
+  if (isClinicalAccessDenied(assessments.error)) {
     return (
       <div className={styles.content}>
         <PatientHeader patient={person} activeSection="assessments" />
         <ClinicalAccessNotice
           patientId={patientId}
-          onRetry={() => {
-            void assessments.refetch();
-            void clinicalSummary.refetch();
-          }}
+          onRetry={() => void assessments.refetch()}
         />
       </div>
     );
@@ -127,11 +118,7 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
 
   return (
     <div className={styles.content}>
-      <PatientHeader
-        patient={person}
-        activeSection="assessments"
-        capabilities={clinicalSummary.data?.capabilities}
-      />
+      <PatientHeader patient={person} activeSection="assessments" />
 
       <section className={styles.panel} aria-labelledby="avaliacoes-titulo">
         <header className={styles.panelHeader}>

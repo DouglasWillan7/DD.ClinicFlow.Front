@@ -7,6 +7,15 @@
   box-shadow: var(--shadow-card);
 }
 
+/* Mesmo cabeçalho de painel das outras abas: título à esquerda, ação principal à direita. A coluna
+   é estreita (300px), então a descrição desce para a linha de baixo em vez de empurrar o botão. */
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
 .header h2,
 .group h3 {
   margin: 0;
@@ -18,6 +27,7 @@
 }
 
 .header p {
+  grid-column: 1 / -1;
   margin: var(--space-1) 0 0;
   color: var(--color-text-muted);
   font-size: 14px;
@@ -245,12 +255,6 @@
 .empty p { margin: 0; }
 
 .empty p + p { margin-top: var(--space-2); }
-
-.emptyActions {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
 
 .empty button {
   min-height: 44px;
