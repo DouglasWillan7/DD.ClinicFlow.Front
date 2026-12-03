@@ -35,6 +35,10 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
   const { request, session } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Quem lê o prontuário chega aqui pela ficha do paciente e volta para ela; para o restante
+  // da equipe o cadastro é a tela do paciente, e a volta é a lista.
+  const canReadRecord = can(session, "ReadClinicalRecord");
+  const returnTo = canReadRecord ? `/app/pacientes/${patientId}` : "/app/pacientes";
   // O PUT substitui o cadastro inteiro, então o formulário precisa partir de todos os campos:
   // GET /patients/:id traz só a projeção operacional (nome, telefone, nascimento) e o que
   // faltasse seria apagado ao salvar. A chave é própria porque ["patients", id] guarda essa
@@ -52,7 +56,7 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["patients"] });
-      navigate("/app/pacientes");
+      navigate(returnTo);
     },
   });
 
@@ -74,7 +78,7 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
     );
   }
 
-  const staffOnly = !can(session, "ReadClinicalRecord");
+  const staffOnly = !canReadRecord;
   // A busca de paciente da nova consulta não oferece inativos; o atalho segue a mesma regra.
   const canSchedule = can(session, "ManageSchedule") && patient.data.isActive;
   const canViewPrescriptions = can(session, "ViewIssuedPrescriptions");
@@ -83,11 +87,16 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
     <>
       <ContextBar
         currentAs="h1"
-        back={{ label: "Voltar para a lista de pacientes", to: "/app/pacientes" }}
+        back={{
+          label: canReadRecord
+            ? "Voltar para a ficha do paciente"
+            : "Voltar para a lista de pacientes",
+          to: returnTo,
+        }}
         crumbs={[
           { label: "Pacientes", to: "/app/pacientes" },
           // Só quem lê o prontuário tem a ficha como destino.
-          can(session, "ReadClinicalRecord")
+          canReadRecord
             ? { label: patient.data.name, to: `/app/pacientes/${patientId}`, truncate: true }
             : { label: patient.data.name, truncate: true },
           { label: "Editar cadastro" },
@@ -126,7 +135,7 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
             initialValue={toPatientFormValue(patient.data)}
             submitLabel="Salvar alterações"
             onSubmit={(values) => mutation.mutate(values)}
-            onCancel={() => navigate("/app/pacientes")}
+            onCancel={() => navigate(returnTo)}
             pending={mutation.isPending}
             serverError={
               mutation.isError

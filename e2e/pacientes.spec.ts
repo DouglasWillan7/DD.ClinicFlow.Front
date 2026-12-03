@@ -685,6 +685,36 @@ test("clique na linha abre os detalhes do paciente", async ({ page }) => {
   );
 });
 
+test("médico abre a edição do cadastro pela ficha e volta para ela", async ({
+  page,
+}) => {
+  await mockPacientes(page);
+  const patientId = "60000000-0000-4000-8000-000000000006";
+  await page.goto(`/app/pacientes/${patientId}`);
+
+  const edit = page.getByRole("link", { name: "Editar cadastro" });
+  await expect(edit).toBeVisible();
+  expect((await edit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({
+    path: "test-results/pacientes-ficha-editar-cadastro.png",
+    fullPage: true,
+  });
+  await edit.click();
+
+  await expect(
+    page.getByRole("heading", { name: "Editar cadastro" }),
+  ).toBeVisible();
+  const updated = page.waitForRequest(
+    (request) =>
+      request.url().endsWith(`/patients/${patientId}`) && request.method() === "PUT",
+  );
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await updated;
+
+  await expect(page).toHaveURL(new RegExp(`/app/pacientes/${patientId}$`));
+  await expect(page.getByRole("navigation", { name: "Seções do paciente" })).toBeVisible();
+});
+
 test("visão geral sem laudo validado orienta a próxima coleta", async ({
   page,
 }) => {

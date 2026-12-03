@@ -5,6 +5,7 @@ import type { ClinicRole, Patient } from "../../api/types";
 import { EditPatientPage } from "./EditPatientPage";
 
 let requestMock = vi.fn();
+const { navigateMock } = vi.hoisted(() => ({ navigateMock: vi.fn() }));
 let session: { userClinicId: string; clinicRole: ClinicRole; isAdmin: boolean };
 
 const patient: Patient = {
@@ -29,7 +30,7 @@ vi.mock("../../auth/AuthProvider", () => ({
 }));
 vi.mock("../../app/navigation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../app/navigation")>();
-  return { ...actual, useNavigate: () => vi.fn() };
+  return { ...actual, useNavigate: () => navigateMock };
 });
 vi.mock("../patient-actions/DoctorAccessPanel", () => ({
   DoctorAccessPanel: () => null,
@@ -45,6 +46,7 @@ function newQueryClient() {
 function renderAs(role: ClinicRole, data: Patient = patient, client = newQueryClient()) {
   session = { userClinicId: "membership-1", clinicRole: role, isAdmin: false };
   requestMock = vi.fn().mockResolvedValue(data);
+  navigateMock.mockReset();
   return render(
     <QueryClientProvider client={client}>
       <EditPatientPage patientId={data.id} />
@@ -71,6 +73,39 @@ describe("EditPatientPage", () => {
     await screen.findByRole("heading", { name: "Editar cadastro" });
     expect(screen.queryByRole("link", { name: "Agendar consulta" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Receitas" })).not.toBeInTheDocument();
+  });
+
+  it("médico volta para a ficha do paciente, de onde abriu a edição", async () => {
+    const user = userEvent.setup();
+    renderAs("Doctor");
+
+    expect(
+      await screen.findByRole("link", { name: "Voltar para a ficha do paciente" }),
+    ).toHaveAttribute("href", "/app/pacientes/patient-1");
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes/patient-1"));
+  });
+
+  it("médico que cancela a edição também volta para a ficha", async () => {
+    const user = userEvent.setup();
+    renderAs("Doctor");
+
+    await user.click(await screen.findByRole("button", { name: "Cancelar" }));
+
+    expect(navigateMock).toHaveBeenCalledWith("/app/pacientes/patient-1");
+  });
+
+  it("secretaria volta para a lista de pacientes ao salvar", async () => {
+    const user = userEvent.setup();
+    renderAs("Secretary");
+
+    expect(
+      await screen.findByRole("link", { name: "Voltar para a lista de pacientes" }),
+    ).toHaveAttribute("href", "/app/pacientes");
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes"));
   });
 
   it("não oferece agendar consulta para paciente inativo", async () => {
