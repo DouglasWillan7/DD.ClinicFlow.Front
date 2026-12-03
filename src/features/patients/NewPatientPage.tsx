@@ -13,6 +13,8 @@ import { documentTypesFor } from "../../auth/documentIdentity";
 import { can } from "../../auth/permissions";
 import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
+import { InlineError } from "../../components/Feedback";
+import { patientPhotoPath, uploadPhoto } from "../../components/usePhoto";
 import { ExistingPatientConfirmation } from "./ExistingPatientConfirmation";
 import { PatientDocumentStep } from "./PatientDocumentStep";
 import { PatientRegistrationForm } from "./PatientRegistrationForm";
@@ -37,7 +39,9 @@ import styles from "./PatientsPage.module.css";
 type Phase =
   | { kind: "document" }
   | { kind: "register"; document: PatientDocumentValue }
-  | { kind: "confirm"; document: PatientDocumentValue; patient: ExistingPatientPreview };
+  | { kind: "confirm"; document: PatientDocumentValue; patient: ExistingPatientPreview }
+  // O cadastro foi gravado e só a foto não chegou: a pessoa reenvia ou segue sem ela.
+  | { kind: "photo-failed"; patient: Patient; photo: Blob };
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof ApiError ? error.message : fallback;
@@ -107,13 +111,30 @@ export function NewPatientPage() {
   });
 
   const create = useMutation({
-    mutationFn: (values: PatientFormValue) =>
-      request<Patient>("/patients", {
+    mutationFn: async ({ values, photo }: { values: PatientFormValue; photo?: Blob }) => {
+      const patient = await request<Patient>("/patients", {
         method: "POST",
         body: JSON.stringify(toPatientPayload(values)),
-      }),
-    onSuccess: (patient) => finish(patient.id),
-    onError: (error, values) => {
+      });
+      if (!photo) return { patient, photoSaved: true };
+      // A foto vai depois do cadastro, que é o que dá a ela um paciente. Se ela falhar o
+      // cadastro continua válido: repetir o envio inteiro criaria um documento duplicado.
+      try {
+        await uploadPhoto(request, patientPhotoPath(patient.id), photo);
+        return { patient, photoSaved: true };
+      } catch {
+        return { patient, photoSaved: false };
+      }
+    },
+    onSuccess: ({ patient, photoSaved }, { photo }) => {
+      if (photoSaved || !photo) {
+        finish(patient.id);
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: ["patients"] });
+      setPhase({ kind: "photo-failed", patient, photo });
+    },
+    onError: (error, { values }) => {
       // Alguém cadastrou o mesmo documento entre a consulta e o envio: consultar de
       // novo leva à confirmação do cadastro que agora existe.
       if (error instanceof ApiError && error.status === 409) {
@@ -133,6 +154,12 @@ export function NewPatientPage() {
         body: JSON.stringify(toPatientDocumentPayload(document)),
       }),
     onSuccess: (patient) => finish(patient.id),
+  });
+
+  const retryPhoto = useMutation({
+    mutationFn: ({ patient, photo }: { patient: Patient; photo: Blob }) =>
+      uploadPhoto(request, patientPhotoPath(patient.id), photo),
+    onSuccess: (_, { patient }) => finish(patient.id),
   });
 
   function backToDocument() {
@@ -201,7 +228,7 @@ export function NewPatientPage() {
         {phase.kind === "register" ? (
           <PatientRegistrationForm
             initialValue={{ ...emptyPatientForm, ...phase.document, name: suggestedName }}
-            onSubmit={(values) => create.mutate(values)}
+            onSubmit={(values, photo) => create.mutate({ values, photo })}
             onCancel={() => navigate(returnTo)}
             onResetServerError={create.reset}
             pending={create.isPending || lookup.isPending}
@@ -213,6 +240,42 @@ export function NewPatientPage() {
             documentLocked
             onChangeDocument={backToDocument}
           />
+        ) : null}
+
+        {phase.kind === "photo-failed" ? (
+          <section className={registrationStyles.card} aria-labelledby="photo-failed-title">
+            <header className={registrationStyles.header}>
+              <h1 id="photo-failed-title">Paciente cadastrado, mas a foto não foi salva</h1>
+              <p>
+                O cadastro de {phase.patient.name} está gravado. Só a foto não chegou: envie de
+                novo agora ou siga sem ela e inclua depois, em Editar cadastro.
+              </p>
+            </header>
+            {retryPhoto.isError ? (
+              <InlineError>
+                {errorMessage(retryPhoto.error, "Não foi possível enviar a foto.")}
+              </InlineError>
+            ) : null}
+            <div className={registrationStyles.actions}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={retryPhoto.isPending}
+                onClick={() => finish(phase.patient.id)}
+              >
+                Continuar sem a foto
+              </Button>
+              <Button
+                type="button"
+                className={registrationStyles.primary}
+                loading={retryPhoto.isPending}
+                loadingLabel="Enviando a foto…"
+                onClick={() => retryPhoto.mutate({ patient: phase.patient, photo: phase.photo })}
+              >
+                Enviar a foto de novo
+              </Button>
+            </div>
+          </section>
         ) : null}
 
         {phase.kind === "confirm" ? (

@@ -1,0 +1,235 @@
+/* A folga em cima impede que a rolagem do corpo do diálogo corte o anel de foco do recorte. */
+.body {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: 5px;
+}
+
+/* Origem da foto: os dois botões seguem o desenho das abas (SettingsTabs). */
+.origins {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--color-border-hairline);
+}
+
+.origin {
+  position: relative;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  color: var(--color-text-body);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.origin:hover,
+.origin[aria-pressed="true"] {
+  color: var(--color-primary);
+  background: var(--color-primary-subtle);
+}
+
+.origin[aria-pressed="true"]::after {
+  position: absolute;
+  right: var(--space-3);
+  bottom: 0;
+  left: var(--space-3);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  content: "";
+}
+
+.origin:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Quadro da câmera e do recorte: quadrado, como a foto que será gravada. */
+.stage {
+  position: relative;
+  width: min(320px, 100%);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-ink);
+}
+
+.stage video,
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Espelhada só na prévia, como um espelho; a foto gravada fica na orientação real. */
+.stage video {
+  transform: scaleX(-1);
+}
+
+/* Guia circular: escurece o que fica fora do recorte redondo em que a foto aparece. */
+.guide {
+  position: absolute;
+  inset: 5%;
+  border: 2px solid color-mix(in srgb, var(--color-surface) 90%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 999px color-mix(in srgb, var(--color-ink) 50%, transparent);
+  pointer-events: none;
+}
+
+.cropper {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.cropper:active {
+  cursor: grabbing;
+}
+
+.message {
+  display: flex;
+  min-height: 320px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border-radius: var(--radius-control);
+  color: var(--color-text-body);
+  background: var(--color-app-background);
+  font-size: 14px;
+  text-align: center;
+}
+
+.message > svg {
+  color: var(--color-text-muted);
+}
+
+.message strong {
+  color: var(--color-ink);
+  font-size: 15px;
+}
+
+.message p {
+  max-width: 44ch;
+  margin: 0;
+}
+
+.messageActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: spin 650ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.cameraPicker {
+  width: min(320px, 100%);
+  margin: 0 auto;
+}
+
+.zoom {
+  display: flex;
+  width: min(320px, 100%);
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 auto;
+  color: var(--color-text-muted);
+}
+
+.zoom input {
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--color-primary);
+}
+
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-7) var(--space-5);
+  border: 1.5px dashed color-mix(in srgb, var(--color-ink) 22%, transparent);
+  border-radius: var(--radius-control);
+  color: var(--color-text-body);
+  background: var(--color-surface);
+  font-size: 14px;
+  text-align: center;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.dropzoneOver {
+  border-color: var(--color-primary);
+  background: var(--color-primary-subtle);
+}
+
+.dropzone > svg {
+  color: var(--color-primary);
+}
+
+.dropzone strong {
+  color: var(--color-ink);
+  font-size: 15px;
+}
+
+.dropzone small {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* "Tirar outra" fica à esquerda, longe da ação principal. */
+.retake {
+  margin-right: auto;
+}
+
+@media (max-width: 639px) {
+  .retake {
+    margin-right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .origin,
+  .dropzone {
+    transition: none;
+  }
+
+  .spinner {
+    animation: none;
+  }
+}

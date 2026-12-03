@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { ApiError } from "../api/client";
 import type { AuthResponse } from "../api/types";
 import { App } from "./App";
+import { queryClient } from "./queryClient";
 
 const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 
@@ -51,6 +52,9 @@ describe("App routing", () => {
     window.history.replaceState({}, "", "/");
     apiRequest.mockReset();
     apiRequest.mockResolvedValue([]);
+    // A barra superior lê o perfil em toda tela: sem esvaziar o cache, o perfil de um caso
+    // serviria ao seguinte, que troca a sessão sem passar pelo login.
+    queryClient.clear();
   });
 
   test("abre o login ao acessar a raiz sem sessão", async () => {

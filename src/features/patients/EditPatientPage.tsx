@@ -13,6 +13,7 @@ import { DoctorAccessPanel } from "../patient-actions/DoctorAccessPanel";
 // A extensão distingue PatientForm.tsx de patientForm.ts em discos sem diferença de caixa.
 import { PatientForm } from "./PatientForm.tsx";
 import { formatMedicalRecord, formatPatientDocument } from "./patientFormatters";
+import { PatientPhotoField } from "./PatientPhotoField";
 import { toPatientPayload, type PatientFormValue } from "./patientForm";
 import styles from "./PatientsPage.module.css";
 
@@ -136,6 +137,7 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
             <dt>Prontuário</dt>
             <dd>{formatMedicalRecord(patient.data.medicalRecordNumber)}</dd>
           </dl>
+          <PatientPhotoField patient={patient.data} />
           <PatientForm
             initialValue={toPatientFormValue(patient.data)}
             submitLabel="Salvar alterações"

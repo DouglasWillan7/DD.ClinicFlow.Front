@@ -49,6 +49,7 @@ import { FilterChips } from "../../components/FilterChips";
 import { StatusBadge } from "../../components/StatusBadge";
 import { ClinicMemberForm, type MemberPlansSource } from "./ClinicMemberForm";
 import type { ClinicMemberPayload } from "./memberFormModel";
+import { MemberPhotoField } from "./MemberPhotoField";
 import { MemberProfileHeader } from "./MemberProfileHeader";
 import {
   hasDoctorSections,
@@ -58,7 +59,6 @@ import {
   type MemberProfileSection,
 } from "./memberProfilePaths";
 import {
-  memberInitials,
   memberName,
   statusBadges,
   statusLabels,
@@ -810,6 +810,7 @@ export function TeamPage({
       initialRole={editor.mode === "create" ? initialRole : undefined}
       plans={plansSource}
       timeZone={timeZone}
+      photo={selectedMember ? <MemberPhotoField member={selectedMember} /> : undefined}
       pending={save.isPending}
       serverError={
         save.isError
@@ -1172,9 +1173,6 @@ export function TeamPage({
                 : { cooldownSeconds: 0, reissuing: false, error: undefined };
               return (
                 <li key={member.userClinicId} aria-label={name}>
-                  <span className={styles.memberAvatar} aria-hidden="true">
-                    {memberInitials(member)}
-                  </span>
                   <span className={styles.memberIdentity}>
                     <span className={styles.memberName}>
                       <strong>{name}</strong>

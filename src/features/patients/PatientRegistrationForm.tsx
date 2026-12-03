@@ -11,6 +11,9 @@ import {
 import { Button } from "../../components/Button";
 import { InlineError } from "../../components/Feedback";
 import { Field, SelectField, TextAreaField } from "../../components/Field";
+import { PhotoField } from "../../components/PhotoField";
+import { blobToDataUrl } from "../../components/photoImage";
+import { getInitials } from "../appointments/appointmentLabels";
 import { bloodTypeOptions, formatPatientDocument } from "./patientFormatters";
 import { patientSchema, type PatientFormValue } from "./patientForm";
 import { PatientPhoneField } from "./PatientPhoneField";
@@ -18,7 +21,8 @@ import styles from "./PatientRegistrationForm.module.css";
 
 interface PatientRegistrationFormProps {
   initialValue: PatientFormValue;
-  onSubmit: (value: PatientFormValue) => void;
+  /** `photo` é a foto tirada ou escolhida na etapa de identificação, já recortada. */
+  onSubmit: (value: PatientFormValue, photo?: Blob) => void;
   onCancel: () => void;
   onResetServerError?: () => void;
   pending: boolean;
@@ -62,6 +66,8 @@ export function PatientRegistrationForm({
   onChangeDocument,
 }: PatientRegistrationFormProps) {
   const [step, setStep] = useState<RegistrationStep>(1);
+  // O paciente ainda não existe: a foto fica aqui e segue junto com o cadastro.
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const {
     register,
     control,
@@ -75,6 +81,7 @@ export function PatientRegistrationForm({
   });
   const documentCountryCode = useWatch({ control, name: "documentCountryCode" });
   const documentType = useWatch({ control, name: "documentType" });
+  const name = useWatch({ control, name: "name" });
   const currentStep = steps[step - 1];
 
   async function continueRegistration() {
@@ -93,7 +100,7 @@ export function PatientRegistrationForm({
       void continueRegistration();
       return;
     }
-    void handleSubmit((value) => onSubmit(value))(event);
+    void handleSubmit((value) => (photo ? onSubmit(value, photo.blob) : onSubmit(value)))(event);
   }
 
   return (
@@ -138,6 +145,16 @@ export function PatientRegistrationForm({
 
         {step === 1 ? (
           <div className={styles.fields}>
+            <PhotoField
+              title="Foto do paciente"
+              hint="Opcional. Tire na hora ou envie um arquivo; ela é salva junto com o cadastro."
+              name={name.trim() || "novo paciente"}
+              initials={getInitials(name)}
+              photoUrl={photo?.url ?? null}
+              savedMessage="Foto pronta. Ela é salva junto com o cadastro."
+              onSave={async (blob) => setPhoto({ blob, url: await blobToDataUrl(blob) })}
+              onRemove={async () => setPhoto(null)}
+            />
             <Field
               label="Nome completo"
               autoComplete="name"

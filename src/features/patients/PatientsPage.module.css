@@ -115,19 +115,6 @@
   gap: 12px;
 }
 
-.avatar {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  place-items: center;
-  color: var(--color-primary);
-  border-radius: 50%;
-  background: var(--color-primary-soft);
-  font-size: 14px;
-  font-weight: 600;
-}
-
 .identityCopy {
   display: flex;
   min-width: 0;
@@ -256,19 +243,13 @@
 
 /* ------------------------------------------------- Skeleton, erro e vazio --- */
 
+/* Mesma altura de uma linha carregada, que não tem círculo de iniciais nem foto. */
 .skeletonRow {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px;
+  padding: 15px 12px;
   border-top: 1px solid var(--divider);
-}
-
-.skeletonAvatar {
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  border-radius: 50%;
 }
 
 .skeletonLine {
@@ -277,7 +258,6 @@
   border-radius: var(--radius-pill);
 }
 
-.skeletonAvatar,
 .skeletonLine {
   background: var(--color-app-background);
   animation: pulse 1.4s ease-in-out infinite;
@@ -290,7 +270,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeletonAvatar,
   .skeletonLine {
     animation: none;
   }

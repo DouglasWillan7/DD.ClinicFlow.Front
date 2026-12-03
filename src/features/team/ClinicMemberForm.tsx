@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarClock, IdCard, RotateCcw, ShieldCheck, Stethoscope } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import {
   useConfirmDiscard,
@@ -109,6 +109,7 @@ export function ClinicMemberForm({
   initialRole,
   plans,
   timeZone,
+  photo,
   pending,
   serverError,
   onCancel,
@@ -116,6 +117,11 @@ export function ClinicMemberForm({
 }: {
   mode: "create" | "edit";
   member?: ClinicMember;
+  /**
+   * Foto da pessoa, só para ver, no topo da Identificação da edição. Vem de fora porque
+   * carregar a imagem depende da sessão e este formulário não.
+   */
+  photo?: ReactNode;
   initialRole?: ClinicRole;
   plans?: MemberPlansSource;
   /** Fuso da clínica, só para dizer em que horário a semana é interpretada. */
@@ -356,6 +362,7 @@ export function ClinicMemberForm({
           title="Identificação"
           description="Dados do cadastro da pessoa. São os mesmos em todas as clínicas em que ela atua e não mudam por este vínculo."
         >
+          {photo}
           <div className={formStyles.grid}>
             <Field
               className={formStyles.wide}

@@ -9,6 +9,7 @@ import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 import { FormSection } from "../../components/FormSection";
 import { ProfileHeader } from "../../components/ProfileHeader";
 import { StatusBadge } from "../../components/StatusBadge";
+import { ownPhotoPath, usePhoto } from "../../components/usePhoto";
 import { getInitials } from "../appointments/appointmentLabels";
 import { useCurrentUser } from "./profileQueries";
 import {
@@ -52,6 +53,7 @@ export function ProfileSettingsFrame({
   const { session } = useAuth();
   const profile = useCurrentUser();
   const isDoctor = actsAsDoctor(session);
+  const photoUrl = usePhoto(ownPhotoPath, profile.data?.photoUpdatedAtUtc);
   const name = profile.data?.name ?? session?.name ?? "Meu perfil";
   const contacts = [
     profile.data?.email ?? session?.email,
@@ -74,6 +76,7 @@ export function ProfileSettingsFrame({
       <ProfileHeader
         crumbs={crumbs}
         initials={getInitials(name)}
+        photoUrl={photoUrl}
         name={name}
         metadata={contacts}
         badges={

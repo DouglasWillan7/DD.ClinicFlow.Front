@@ -23,7 +23,6 @@ import { ContextBar } from "../../components/ContextBar";
 import { EmptyState, ErrorBlock } from "../../components/Feedback";
 import { FilterChips } from "../../components/FilterChips";
 import { StatusBadge, type StatusTone } from "../../components/StatusBadge";
-import { getInitials } from "../appointments/appointmentLabels";
 import { getAge } from "./patientFormatters";
 import {
   countBySituation,
@@ -173,7 +172,6 @@ export function PatientsPage() {
           <div role="status" aria-label="Carregando pacientes">
             {Array.from({ length: 6 }, (_, index) => (
               <div key={index} className={styles.skeletonRow}>
-                <span className={styles.skeletonAvatar} />
                 <span className={styles.skeletonLine} />
               </div>
             ))}
@@ -203,9 +201,6 @@ export function PatientsPage() {
                     aria-label={`${canReadClinicalRecord ? "Abrir detalhes" : "Editar dados"} de ${patient.name}${sharing ? `, ${sharingLabels[sharing].toLocaleLowerCase("pt-BR")}` : ""}`}
                   >
                     <span className={styles.identity}>
-                      <span className={styles.avatar} aria-hidden="true">
-                        {getInitials(patient.name)}
-                      </span>
                       <span className={styles.identityCopy}>
                         <span className={styles.name}>{patient.name}</span>
                         {sharing ? (

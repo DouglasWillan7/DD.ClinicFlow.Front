@@ -121,6 +121,9 @@ test("lista pacientes com resumo, contador e badges de situação", async () => 
   expect(screen.getByText("3 de 3")).toBeVisible();
 
   const mohammad = rows[2];
+  // A linha não tem círculo de iniciais nem foto: começa pelo nome.
+  expect(within(mohammad).queryByText("MJ")).not.toBeInTheDocument();
+  expect(within(mohammad).queryByRole("img", { name: /Foto/ })).not.toBeInTheDocument();
   expect(within(mohammad).getByText("+5511999990000")).toBeVisible();
   // 14:00 UTC → 11:00 em São Paulo.
   expect(within(mohammad).getByText("03/08/2026")).toBeVisible();

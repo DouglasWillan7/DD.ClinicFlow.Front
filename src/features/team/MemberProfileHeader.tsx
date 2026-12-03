@@ -12,6 +12,7 @@ import {
   teamPath,
   type MemberProfileSection,
 } from "./memberProfilePaths";
+import { useMemberPhoto } from "./memberPhoto";
 import {
   memberInitials,
   memberName,
@@ -34,6 +35,7 @@ export function MemberProfileHeader({
   section: MemberProfileSection;
 }) {
   const name = memberName(member);
+  const photoUrl = useMemberPhoto(member);
   const withTabs = hasDoctorSections(member);
   const crumbs: ContextCrumb[] = withTabs
     ? [
@@ -53,6 +55,7 @@ export function MemberProfileHeader({
       back={{ label: "Voltar para a equipe", to: teamPath }}
       crumbs={crumbs}
       initials={memberInitials(member)}
+      photoUrl={photoUrl}
       name={name}
       metadata={[member.email, member.phone].filter(Boolean).join(" · ")}
       badges={

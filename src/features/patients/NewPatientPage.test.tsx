@@ -48,6 +48,14 @@ const existing: PatientDocumentLookup = {
 vi.mock("../../auth/AuthProvider", () => ({
   useAuth: () => ({ request: requestMock, session: null }),
 }));
+// A janela de captura tem os próprios testes; aqui ela só entrega uma foto pronta.
+vi.mock("../../components/PhotoDialog", () => ({
+  PhotoDialog: ({ onConfirm }: { onConfirm(photo: Blob): Promise<void> }) => (
+    <button type="button" onClick={() => void onConfirm(new Blob(["foto"], { type: "image/jpeg" }))}>
+      Usar foto de teste
+    </button>
+  ),
+}));
 vi.mock("../../app/navigation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../app/navigation")>();
   return { ...actual, useNavigate: () => navigateMock };
@@ -302,4 +310,92 @@ test("mantém o formulário e apresenta a falha do cadastro", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível salvar agora.");
   expect(screen.getByLabelText("Observações")).toBeVisible();
+});
+
+async function submitPatientWithPhoto(user: ReturnType<typeof userEvent.setup>) {
+  await submitDocument(user);
+  await user.type(await screen.findByLabelText("Nome completo"), "Marina Oliveira");
+  await user.type(screen.getByLabelText("WhatsApp"), "11999990000");
+  await user.click(screen.getByRole("button", { name: "Tirar foto" }));
+  await user.click(screen.getByRole("button", { name: "Usar foto de teste" }));
+  expect(
+    await screen.findByText("Foto pronta. Ela é salva junto com o cadastro."),
+  ).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Continuar" }));
+  await user.click(screen.getByRole("button", { name: "Continuar" }));
+  await user.click(screen.getByRole("button", { name: "Salvar paciente" }));
+}
+
+test("a foto é opcional: sem ela o cadastro não chama a rota da foto", async () => {
+  const user = userEvent.setup();
+  render(<Harness><NewPatientPage /></Harness>);
+  await submitPatient(user);
+
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes"));
+  expect(requestsTo("/patients/patient-1/photo")).toHaveLength(0);
+});
+
+test("a foto tirada no cadastro é enviada logo depois de o paciente ser criado", async () => {
+  const defaultRequest = requestMock;
+  requestMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/patients/patient-1/photo" && init?.method === "PUT") {
+      return { photoUpdatedAtUtc: "2026-12-03T20:00:00Z" };
+    }
+    return defaultRequest(path, init);
+  });
+  const user = userEvent.setup();
+  render(<Harness><NewPatientPage /></Harness>);
+  await submitPatientWithPhoto(user);
+
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes"));
+  const order = requestMock.mock.calls.map(([path]) => path);
+  expect(order.indexOf("/patients")).toBeLessThan(order.indexOf("/patients/patient-1/photo"));
+  const [, upload] = requestsTo("/patients/patient-1/photo")[0];
+  expect((upload.body as FormData).get("file")).toBeInstanceOf(Blob);
+});
+
+test("se só a foto falhar, o cadastro vale e a pessoa reenvia a foto ou segue sem ela", async () => {
+  const defaultRequest = requestMock;
+  let photoAttempts = 0;
+  requestMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/patients/patient-1/photo") {
+      photoAttempts += 1;
+      if (photoAttempts < 3) throw new ApiError("Serviço indisponível.", 503);
+      return { photoUpdatedAtUtc: "2026-12-03T20:00:00Z" };
+    }
+    return defaultRequest(path, init);
+  });
+  const user = userEvent.setup();
+  render(<Harness><NewPatientPage /></Harness>);
+  await submitPatientWithPhoto(user);
+
+  expect(
+    await screen.findByRole("heading", { name: "Paciente cadastrado, mas a foto não foi salva" }),
+  ).toBeVisible();
+  expect(screen.getByText(/O cadastro de Marina Oliveira está gravado/)).toBeVisible();
+  // O cadastro não é reenviado: repetir criaria um documento duplicado.
+  expect(requestsTo("/patients")).toHaveLength(1);
+  expect(navigateMock).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Enviar a foto de novo" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Serviço indisponível.");
+
+  await user.click(screen.getByRole("button", { name: "Enviar a foto de novo" }));
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes"));
+  expect(requestsTo("/patients")).toHaveLength(1);
+});
+
+test("seguir sem a foto conclui o cadastro", async () => {
+  const defaultRequest = requestMock;
+  requestMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/patients/patient-1/photo") throw new ApiError("Serviço indisponível.", 503);
+    return defaultRequest(path, init);
+  });
+  const user = userEvent.setup();
+  render(<Harness><NewPatientPage /></Harness>);
+  await submitPatientWithPhoto(user);
+
+  await user.click(await screen.findByRole("button", { name: "Continuar sem a foto" }));
+
+  expect(navigateMock).toHaveBeenCalledWith("/app/pacientes");
 });

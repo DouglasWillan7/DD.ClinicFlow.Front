@@ -19,6 +19,7 @@ import { RqeField } from "../../components/RqeField";
 import { rqeMaxLength, rqeWithoutSpecialtyMessage } from "../../components/rqe";
 import { SpecialtySelectField } from "../../components/SpecialtySelectField";
 import { onboardingKey } from "../onboarding/onboarding";
+import { ProfilePhotoField } from "./ProfilePhotoField";
 import { currentUserKey } from "./profileQueries";
 import styles from "./ProfileSettings.module.css";
 import { NoDoctorPracticeNote, ProfileSettingsFrame } from "./ProfileSettingsFrame";
@@ -79,15 +80,18 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
   // Com abas, trocar de seção desmonta o formulário: o que foi digitado só some após confirmação.
   useUnsavedChangesGuard(isDirty);
 
+  // Depende só dos campos que o formulário edita: a foto é gravada à parte e atualiza o
+  // perfil em cache, o que não pode desfazer o que a pessoa está digitando.
+  const { name, medicalLicense, medicalLicenseState, specialty, rqe } = profile;
   useEffect(() => {
     reset({
-      name: profile.name,
-      medicalLicense: profile.medicalLicense,
-      medicalLicenseState: normalizeRegion(profile.medicalLicenseState) || null,
-      specialty: profile.specialty,
-      rqe: profile.rqe ?? null,
+      name,
+      medicalLicense,
+      medicalLicenseState: normalizeRegion(medicalLicenseState) || null,
+      specialty,
+      rqe: rqe ?? null,
     });
-  }, [profile, reset]);
+  }, [name, medicalLicense, medicalLicenseState, specialty, rqe, reset]);
 
   const mutation = useMutation({
     mutationFn: (values: ProfileForm) =>
@@ -117,8 +121,8 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
       noValidate
     >
       <FormIntro title="Editar conta">
-        Seu nome é o mesmo em todas as clínicas em que você atua. Os demais dados
-        pertencem ao seu vínculo com esta clínica.
+        Seu nome e sua foto são os mesmos em todas as clínicas em que você atua. Os
+        demais dados pertencem ao seu vínculo com esta clínica.
       </FormIntro>
 
       <FormSection
@@ -127,6 +131,7 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
         title="Identificação"
         description="Como você aparece para a equipe e nos atendimentos."
       >
+        <ProfilePhotoField profile={profile} />
         <div className={formStyles.grid}>
           <Field
             className={formStyles.wide}

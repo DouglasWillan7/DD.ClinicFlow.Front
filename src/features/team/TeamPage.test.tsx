@@ -168,6 +168,8 @@ test("lista vínculos com um papel, administração, status e confirmação de c
 
   expect(await screen.findByRole("heading", { level: 1, name: "Equipe" })).toBeVisible();
   const ownerRow = screen.getByRole("listitem", { name: /Ana Martins/ });
+  // A linha não tem círculo de iniciais nem foto: começa pelo nome.
+  expect(within(ownerRow).queryByText("AM")).not.toBeInTheDocument();
   expect(within(ownerRow).getByText("Médico")).toBeVisible();
   expect(within(ownerRow).getByText("Administração")).toBeVisible();
   expect(within(ownerRow).getByText("Proprietária")).toBeVisible();

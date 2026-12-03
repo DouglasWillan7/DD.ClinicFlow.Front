@@ -4,7 +4,9 @@ import type { PatientDemographic } from "../../api/types";
 import { useNavigate } from "../../app/navigation";
 import { ButtonLink } from "../../components/ButtonLink";
 import { ContextBar } from "../../components/ContextBar";
+import { PhotoAvatar } from "../../components/PhotoAvatar";
 import { StatusBadge } from "../../components/StatusBadge";
+import { patientPhotoPath, usePhoto } from "../../components/usePhoto";
 import { getInitials } from "../appointments/appointmentLabels";
 import { getAge } from "./patientFormatters";
 import { type PatientSection, PatientSectionNav } from "./PatientSectionNav";
@@ -33,6 +35,7 @@ export function PatientHeader({
   staffView?: boolean;
 }) {
   const navigate = useNavigate();
+  const photoUrl = usePhoto(patientPhotoPath(patient.id), patient.photoUpdatedAtUtc);
   const age = getAge(patient.birthDate);
   const metadata = [
     age === null ? null : `${age} anos`,
@@ -62,9 +65,13 @@ export function PatientHeader({
 
       <div className={clsx(styles.patientCard, staffView && styles.withoutSections)}>
         <div className={styles.identityRow}>
-          <span className={styles.avatar} aria-hidden="true">
-            {getInitials(patient.name)}
-          </span>
+          {/* Sem foto ficam só as iniciais. A troca é feita em "Editar cadastro". */}
+          <PhotoAvatar
+            className={styles.avatar}
+            initials={getInitials(patient.name)}
+            name={patient.name}
+            photoUrl={photoUrl}
+          />
 
           <div className={styles.identityCopy}>
             <h1>{patient.name}</h1>

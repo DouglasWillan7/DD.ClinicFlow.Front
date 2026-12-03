@@ -268,6 +268,11 @@ export interface ClinicMember {
   createdAtUtc: string;
   updatedAtUtc: string;
   invitation?: ClinicMembershipInvitationSummary | null;
+  /**
+   * Preenchido quando a pessoa tem foto; a imagem vem de
+   * `GET /clinics/{id}/members/{userClinicId}/photo`. Ausente em API anterior ao campo.
+   */
+  photoUpdatedAtUtc?: string | null;
 }
 
 export interface HealthcarePlan {
@@ -330,6 +335,8 @@ export interface CurrentUser {
   medicalLicenseCountryCode?: string | null;
   specialty: string | null;
   rqe: string | null;
+  /** Preenchido quando a pessoa tem foto; a imagem vem de `GET /users/me/photo`. */
+  photoUpdatedAtUtc?: string | null;
 }
 
 export type AppointmentStatus =
@@ -535,6 +542,11 @@ export interface PatientDemographic {
   phone: string;
   birthDate: string | null;
   isActive: boolean;
+  /**
+   * Preenchido quando o paciente tem foto; a imagem vem de `GET /patients/{id}/photo`. Serve
+   * de versão: muda a cada troca. Ausente em API anterior ao campo e na consulta por documento.
+   */
+  photoUpdatedAtUtc?: string | null;
 }
 
 /** Cadastro completo usado somente por contratos que autorizam esses dados. */

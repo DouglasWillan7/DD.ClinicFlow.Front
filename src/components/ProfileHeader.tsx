@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 import { ContextBar, type BackTarget, type ContextCrumb } from "./ContextBar";
+import { PhotoAvatar } from "./PhotoAvatar";
 import styles from "./ProfileHeader.module.css";
 
 /**
@@ -12,6 +13,7 @@ export function ProfileHeader({
   crumbs,
   back,
   initials,
+  photoUrl = null,
   name,
   metadata,
   badges,
@@ -21,6 +23,8 @@ export function ProfileHeader({
   /** Voltar das telas filhas; com `to` passa pelo aviso de alterações não salvas. */
   back?: BackTarget;
   initials: string;
+  /** Foto da pessoa; sem ela ficam só as iniciais. */
+  photoUrl?: string | null;
   name: string;
   /** Linha discreta abaixo do nome, como "e-mail · telefone". */
   metadata?: string;
@@ -35,9 +39,12 @@ export function ProfileHeader({
 
       <div className={clsx(styles.card, !navigation && styles.withoutTabs)}>
         <div className={styles.identityRow}>
-          <span className={styles.avatar} aria-hidden="true">
-            {initials}
-          </span>
+          <PhotoAvatar
+            className={styles.avatar}
+            initials={initials}
+            name={name}
+            photoUrl={photoUrl}
+          />
 
           <div className={styles.identityCopy}>
             <h1>{name}</h1>

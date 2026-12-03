@@ -1,0 +1,25 @@
+/* A foto ocupa o círculo das iniciais; o tamanho e a cor de fundo vêm de quem usa. */
+.photo {
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.zoomable {
+  cursor: zoom-in;
+}
+
+.zoomImage {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}

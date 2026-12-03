@@ -5,6 +5,7 @@ import type { ClinicRole, Patient } from "../../api/types";
 import { EditPatientPage } from "./EditPatientPage";
 
 let requestMock = vi.fn();
+let requestBlobMock = vi.fn();
 const { navigateMock } = vi.hoisted(() => ({ navigateMock: vi.fn() }));
 let session: { userClinicId: string; clinicRole: ClinicRole; isAdmin: boolean };
 
@@ -26,7 +27,15 @@ const patient: Patient = {
 };
 
 vi.mock("../../auth/AuthProvider", () => ({
-  useAuth: () => ({ request: requestMock, session }),
+  useAuth: () => ({ request: requestMock, requestBlob: requestBlobMock, session }),
+}));
+// A janela de captura tem os próprios testes; aqui ela só entrega uma foto pronta.
+vi.mock("../../components/PhotoDialog", () => ({
+  PhotoDialog: ({ onConfirm }: { onConfirm(photo: Blob): Promise<void> }) => (
+    <button type="button" onClick={() => void onConfirm(new Blob(["foto"], { type: "image/jpeg" }))}>
+      Usar foto de teste
+    </button>
+  ),
 }));
 vi.mock("../../app/navigation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../app/navigation")>();
@@ -46,6 +55,7 @@ function newQueryClient() {
 function renderAs(role: ClinicRole, data: Patient = patient, client = newQueryClient()) {
   session = { userClinicId: "membership-1", clinicRole: role, isAdmin: false };
   requestMock = vi.fn().mockResolvedValue(data);
+  requestBlobMock = vi.fn().mockResolvedValue(new Blob(["foto gravada"], { type: "image/jpeg" }));
   navigateMock.mockReset();
   return render(
     <QueryClientProvider client={client}>
@@ -55,6 +65,55 @@ function renderAs(role: ClinicRole, data: Patient = patient, client = newQueryCl
 }
 
 describe("EditPatientPage", () => {
+  it("sem foto mostra só as iniciais e grava a foto na hora, sem salvar o formulário", async () => {
+    const user = userEvent.setup();
+    renderAs("Secretary");
+    requestMock.mockImplementation(async (path: string, init?: RequestInit) =>
+      path === "/patients/patient-1/photo" && init?.method === "PUT"
+        ? { photoUpdatedAtUtc: "2026-12-03T20:00:00Z" }
+        : patient,
+    );
+
+    await screen.findByRole("heading", { name: "Editar cadastro" });
+    expect(screen.getByText("MO")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Ampliar a foto/ })).not.toBeInTheDocument();
+    expect(requestBlobMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Tirar foto" }));
+    await user.click(screen.getByRole("button", { name: "Usar foto de teste" }));
+
+    expect(await screen.findByText("Foto atualizada.")).toBeVisible();
+    const upload = requestMock.mock.calls.find(([path]) => path === "/patients/patient-1/photo");
+    expect(upload?.[1]).toMatchObject({ method: "PUT" });
+    expect((upload?.[1]?.body as FormData).get("file")).toBeInstanceOf(Blob);
+    // A foto recém-enviada aparece sem ser baixada de volta, e o formulário segue aberto.
+    expect(
+      await screen.findByRole("button", { name: "Ampliar a foto de Marina Oliveira" }),
+    ).toBeVisible();
+    expect(requestBlobMock).not.toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("carrega a foto do cadastro e a remove depois da confirmação", async () => {
+    const user = userEvent.setup();
+    renderAs("Secretary", { ...patient, photoUpdatedAtUtc: "2026-12-01T10:00:00Z" });
+
+    expect(
+      await screen.findByRole("button", { name: "Ampliar a foto de Marina Oliveira" }),
+    ).toBeVisible();
+    expect(requestBlobMock).toHaveBeenCalledWith("/patients/patient-1/photo");
+
+    await user.click(screen.getByRole("button", { name: "Remover" }));
+    expect(screen.getByRole("alertdialog", { name: "Remover a foto?" })).toHaveTextContent(
+      "A foto de Marina Oliveira deixa de aparecer no cadastro",
+    );
+    await user.click(screen.getByRole("button", { name: "Remover foto" }));
+
+    expect(await screen.findByText("Foto removida.")).toBeVisible();
+    expect(requestMock).toHaveBeenCalledWith("/patients/patient-1/photo", { method: "DELETE" });
+    expect(screen.getByText("MO")).toBeVisible();
+  });
+
   it.each<ClinicRole>(["Secretary", "Nurse"])(
     "oferece agendar consulta para %s já com o paciente escolhido",
     async (role) => {
