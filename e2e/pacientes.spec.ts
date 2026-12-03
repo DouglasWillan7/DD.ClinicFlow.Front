@@ -473,6 +473,7 @@ test("cadastro em etapas e edição enviam o sexo para referência laboratorial"
     page.getByRole("heading", { name: "Comece pelo documento" }),
   ).toBeVisible();
   await page.getByLabel("Documento", { exact: true }).fill("52998224725");
+  await expect(page.getByLabel("Documento", { exact: true })).toHaveValue("529.982.247-25");
   await page.getByRole("button", { name: "Continuar" }).click();
   const stepper = page.getByRole("list", {
     name: "Etapas do cadastro do paciente",
@@ -563,7 +564,12 @@ test("cadastro em etapas e edição enviam o sexo para referência laboratorial"
     page.getByRole("textbox", { name: "WhatsApp", exact: true }),
   ).toHaveValue("(11) 99999-0000");
   await expect(page.getByLabel("Sexo para referência laboratorial")).toHaveValue("");
+  // O cadastro abre com o CPF já com a máscara, e ela se refaz ao redigitar; a API recebe
+  // só os dígitos.
+  await expect(page.getByLabel("Documento", { exact: true })).toHaveValue("412.887.556-01");
+  await page.screenshot({ path: "test-results/pacientes-editar-cpf-com-mascara.png" });
   await page.getByLabel("Documento", { exact: true }).fill("52998224725");
+  await expect(page.getByLabel("Documento", { exact: true })).toHaveValue("529.982.247-25");
   await page
     .getByLabel("Sexo para referência laboratorial")
     .selectOption("Masculino");
@@ -573,6 +579,7 @@ test("cadastro em etapas e edição enviam o sexo para referência laboratorial"
   );
   await page.getByRole("button", { name: "Salvar alterações" }).click();
   expect((await updated).postDataJSON()).toMatchObject({
+    document: "52998224725",
     sexForClinicalUse: "Masculino",
   });
 });

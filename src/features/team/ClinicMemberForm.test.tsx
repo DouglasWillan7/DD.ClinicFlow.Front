@@ -63,6 +63,32 @@ const doctor: ClinicMember = {
   updatedAtUtc: "2026-08-20T10:00:00Z",
 };
 
+test("documento do novo integrante ganha a máscara de CPF e a perde em outro tipo ou país", async () => {
+  const user = userEvent.setup();
+  render(
+    <ClinicMemberForm mode="create" pending={false} onCancel={vi.fn()} onSubmit={vi.fn()} />,
+  );
+  const document = screen.getByLabelText("Documento");
+
+  await user.type(document, "1234567890199");
+  // Dígitos além do décimo primeiro não entram.
+  expect(document).toHaveValue("123.456.789-01");
+
+  await user.selectOptions(screen.getByLabelText("Tipo de documento"), "PASSPORT");
+  await user.clear(document);
+  await user.type(document, "FX123456789");
+  expect(document).toHaveValue("FX123456789");
+
+  // Voltar para CPF refaz a máscara sobre o que está no campo.
+  await user.selectOptions(screen.getByLabelText("Tipo de documento"), "CPF");
+  expect(document).toHaveValue("123.456.789");
+
+  await user.selectOptions(screen.getByLabelText("País do documento"), "PT");
+  await user.clear(document);
+  await user.type(document, "123456789");
+  expect(document).toHaveValue("123456789");
+});
+
 test("cria um vínculo com papel único, administração independente e telefone canônico", async () => {
   const user = userEvent.setup();
   const onSubmit = vi.fn();

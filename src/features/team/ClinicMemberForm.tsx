@@ -19,6 +19,7 @@ import {
   documentPlaceholder,
   documentTypeLabel,
   documentTypesFor,
+  formatDocumentInput,
 } from "../../auth/documentIdentity";
 import { normalizeRegion, toBrazilianState } from "../../components/address";
 import { Button } from "../../components/Button";
@@ -247,6 +248,18 @@ export function ClinicMemberForm({
     setPendingRole(undefined);
   }
 
+  // Máscara do documento: só o CPF tem formato fixo. Entra pelo setValue porque o campo é do
+  // react-hook-form, que já leu o valor quando estes onChange rodam.
+  function maskDocument() {
+    const current = getValues("document");
+    const formatted = formatDocumentInput(
+      getValues("countryCode"),
+      getValues("documentType"),
+      current,
+    );
+    if (formatted !== current) setValue("document", formatted);
+  }
+
   const country = register("countryCode", {
     onChange: (event) => {
       const nextCountry = event.target.value as string;
@@ -254,6 +267,8 @@ export function ClinicMemberForm({
       if (!availableTypes.some((type) => type.code === getValues("documentType"))) {
         setValue("documentType", availableTypes[0].code);
       }
+      // Trocar o país ou o tipo refaz a máscara sobre o que já foi digitado.
+      maskDocument();
     },
   });
 
@@ -304,7 +319,10 @@ export function ClinicMemberForm({
                 <option key={option.code} value={option.code}>{option.label}</option>
               ))}
             </SelectField>
-            <SelectField label="Tipo de documento" {...register("documentType")}>
+            <SelectField
+              label="Tipo de documento"
+              {...register("documentType", { onChange: maskDocument })}
+            >
               {documentTypesFor(countryCode).map((option) => (
                 <option key={option.code} value={option.code}>{option.label}</option>
               ))}
@@ -315,7 +333,7 @@ export function ClinicMemberForm({
               inputMode={countryCode === "BR" && documentType === "CPF" ? "numeric" : "text"}
               placeholder={documentPlaceholder(countryCode, documentType)}
               error={errors.document?.message}
-              {...register("document")}
+              {...register("document", { onChange: maskDocument })}
             />
           </div>
         </FormSection>

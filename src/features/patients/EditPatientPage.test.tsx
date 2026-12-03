@@ -120,9 +120,7 @@ describe("EditPatientPage", () => {
 
     expect(await screen.findByLabelText("E-mail")).toHaveValue("marina@example.test");
     expect(requestMock).toHaveBeenCalledWith("/patients/patient-1/registration");
-    expect(
-      (screen.getByLabelText("Documento") as HTMLInputElement).value.replace(/\D/g, ""),
-    ).toBe("52998224725");
+    expect(screen.getByLabelText("Documento")).toHaveValue("529.982.247-25");
     expect(screen.getByLabelText("Tipo de documento")).toHaveValue("CPF");
     expect(screen.getByLabelText("Tipo sanguíneo")).toHaveValue("OPositive");
     expect(screen.getByLabelText("Observações")).toHaveValue("Prefere contato à tarde");

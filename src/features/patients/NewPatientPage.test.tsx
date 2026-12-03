@@ -151,7 +151,7 @@ test("alterar documento volta para a consulta", async () => {
 
   await user.click(await screen.findByRole("button", { name: "Alterar documento" }));
 
-  expect(screen.getByLabelText("Documento")).toHaveValue("52998224725");
+  expect(screen.getByLabelText("Documento")).toHaveValue("529.982.247-25");
   expect(screen.queryByLabelText("Nome completo")).not.toBeInTheDocument();
 });
 
@@ -238,7 +238,7 @@ test("voltar da confirmação não cria vínculo", async () => {
   await submitDocument(user);
   await user.click(await screen.findByRole("button", { name: "Voltar" }));
 
-  expect(screen.getByLabelText("Documento")).toHaveValue("52998224725");
+  expect(screen.getByLabelText("Documento")).toHaveValue("529.982.247-25");
   expect(requestsTo("/patients/clinic-link")).toHaveLength(0);
   expect(navigateMock).not.toHaveBeenCalled();
 });

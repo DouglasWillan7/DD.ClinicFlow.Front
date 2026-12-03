@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getSafeReturnTo,
   patientSchema,
+  toPatientDocumentPayload,
   toPatientPayload,
   type PatientFormValue,
 } from "./patientForm";
@@ -58,7 +59,8 @@ describe("patient form contract", () => {
       phone: "+5511999990000",
       documentCountryCode: "BR",
       documentType: "CPF",
-      document: "529.982.247-25",
+      // O CPF vai sem a máscara do campo.
+      document: "52998224725",
       email: null,
       bloodType: "APositive",
       sexForClinicalUse: "Feminino",
@@ -75,6 +77,23 @@ describe("patient form contract", () => {
     expect(toPatientPayload({ ...valid, sexForClinicalUse: value })).toMatchObject({
       sexForClinicalUse: expected,
     });
+  });
+
+  it("consulta o documento sem a máscara de CPF e mantém o de outro país como digitado", () => {
+    expect(
+      toPatientDocumentPayload({
+        documentCountryCode: "BR",
+        documentType: "CPF",
+        document: "529.982.247-25",
+      }),
+    ).toEqual({ documentCountryCode: "BR", documentType: "CPF", document: "52998224725" });
+    expect(
+      toPatientDocumentPayload({
+        documentCountryCode: "UY",
+        documentType: "CI",
+        document: " 1.234.567-8 ",
+      }),
+    ).toEqual({ documentCountryCode: "UY", documentType: "CI", document: "1.234.567-8" });
   });
 
   it("aceita retorno somente para o novo agendamento", () => {
