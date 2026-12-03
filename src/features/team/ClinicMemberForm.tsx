@@ -248,6 +248,15 @@ export function ClinicMemberForm({
     setPendingRole(undefined);
   }
 
+  // Documento do cadastro na edição: inteiro e no formato do tipo (CPF com pontos e traço).
+  const identityDocument = member?.document
+    ? formatDocumentInput(
+        member.documentCountryCode ?? "",
+        member.documentType ?? "",
+        member.document,
+      )
+    : member?.documentMasked;
+
   // Máscara do documento: só o CPF tem formato fixo. Entra pelo setValue porque o campo é do
   // react-hook-form, que já leu o valor quando estes onChange rodam.
   function maskDocument() {
@@ -339,7 +348,8 @@ export function ClinicMemberForm({
         </FormSection>
       ) : (
         // Os mesmos campos do cadastro, só para leitura: a identidade é da pessoa, vale em todas
-        // as clínicas e não muda por este vínculo. O documento é o login e chega mascarado.
+        // as clínicas e não muda por este vínculo. O documento aparece inteiro para quem
+        // administra a clínica; de uma API anterior ele chega só com parte escondida.
         <FormSection
           id="member-identity"
           marker="1"
@@ -353,24 +363,28 @@ export function ClinicMemberForm({
               value={member?.displayName ?? ""}
               readOnly
             />
-            {member?.documentMasked ? (
+            {identityDocument ? (
               <>
                 <Field
                   label="País do documento"
-                  value={documentCountryLabel(member.documentCountryCode ?? "")}
+                  value={documentCountryLabel(member?.documentCountryCode ?? "")}
                   readOnly
                 />
                 <Field
                   label="Tipo de documento"
-                  value={documentTypeLabel(member.documentCountryCode ?? "", member.documentType ?? "")}
+                  value={documentTypeLabel(member?.documentCountryCode ?? "", member?.documentType ?? "")}
                   readOnly
                 />
                 <Field
                   className={formStyles.wide}
                   label="Documento"
-                  value={member.documentMasked}
+                  value={identityDocument}
                   readOnly
-                  hint="O documento é o acesso da pessoa ao sistema, por isso aparece só em parte."
+                  hint={
+                    member?.document
+                      ? "O documento é o acesso da pessoa ao sistema."
+                      : "O documento é o acesso da pessoa ao sistema, por isso aparece só em parte."
+                  }
                 />
               </>
             ) : null}

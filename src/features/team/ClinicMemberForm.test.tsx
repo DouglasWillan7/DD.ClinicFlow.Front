@@ -37,6 +37,7 @@ const doctor: ClinicMember = {
   displayName: "Dra. Helena Martins",
   documentCountryCode: "BR",
   documentType: "CPF",
+  document: "52998224725",
   documentMasked: "***.982.247-**",
   status: "Active",
   role: "Doctor",
@@ -623,7 +624,7 @@ test("áreas de atuação acima de 500 caracteres pedem para remover alguma", as
   expect(onSubmit).not.toHaveBeenCalled();
 });
 
-test("na edição, a identificação do cadastro aparece para leitura, com o documento mascarado", async () => {
+test("na edição, a identificação do cadastro aparece para leitura, com o documento inteiro", async () => {
   const user = userEvent.setup();
   const onSubmit = vi.fn();
   render(
@@ -636,7 +637,9 @@ test("na edição, a identificação do cadastro aparece para leitura, com o doc
   expect(name).toHaveValue("Dra. Helena Martins");
   expect(within(identity).getByLabelText("País do documento")).toHaveValue("Brasil");
   expect(within(identity).getByLabelText("Tipo de documento")).toHaveValue("CPF");
-  expect(document).toHaveValue("***.982.247-**");
+  // Inteiro e no formato do CPF, sem nenhuma parte escondida.
+  expect(document).toHaveValue("529.982.247-25");
+  expect(within(identity).queryByText(/aparece só em parte/)).not.toBeInTheDocument();
   for (const field of within(identity).getAllByRole("textbox")) {
     expect(field).toHaveAttribute("readonly");
   }
@@ -654,7 +657,13 @@ test("na edição, documento de outro país mostra o país e o tipo por extenso"
   render(
     <ClinicMemberForm
       mode="edit"
-      member={{ ...doctor, documentCountryCode: "UY", documentType: "CI", documentMasked: "****5678" }}
+      member={{
+        ...doctor,
+        documentCountryCode: "UY",
+        documentType: "CI",
+        document: "1.234.567-8",
+        documentMasked: "*******67-8",
+      }}
       pending={false}
       onCancel={vi.fn()}
       onSubmit={vi.fn()}
@@ -663,14 +672,36 @@ test("na edição, documento de outro país mostra o país e o tipo por extenso"
 
   expect(screen.getByLabelText("País do documento")).toHaveValue("Uruguai");
   expect(screen.getByLabelText("Tipo de documento")).toHaveValue("Cédula de identidade");
-  expect(screen.getByLabelText("Documento")).toHaveValue("****5678");
+  // Só o CPF tem formato fixo: os demais aparecem como foram cadastrados.
+  expect(screen.getByLabelText("Documento")).toHaveValue("1.234.567-8");
+});
+
+test("na edição, uma API que ainda só manda o documento mascarado mostra o mascarado e diz por quê", () => {
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={{ ...doctor, document: undefined }}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByLabelText("Documento")).toHaveValue("***.982.247-**");
+  expect(screen.getByText(/aparece só em parte/)).toBeVisible();
 });
 
 test("na edição, sem o documento na resposta da API a identificação mostra só o nome", () => {
   render(
     <ClinicMemberForm
       mode="edit"
-      member={{ ...doctor, documentCountryCode: undefined, documentType: undefined, documentMasked: undefined }}
+      member={{
+        ...doctor,
+        documentCountryCode: undefined,
+        documentType: undefined,
+        document: undefined,
+        documentMasked: undefined,
+      }}
       pending={false}
       onCancel={vi.fn()}
       onSubmit={vi.fn()}
