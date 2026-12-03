@@ -131,6 +131,23 @@ async function openConsultation(page: Page, options: {
         },
       ],
     } });
+    // Relato manual e notas do atendimento: a tela não abre sem eles.
+    if (path === `/consultations/${appointmentId}/record`) return route.fulfill({ json: {
+      appointmentId,
+      manualText: "",
+      manualTextUpdatedAtUtc: null,
+      notes: [],
+      capabilities: { canEditRecord: false, canAddNotes: true },
+    } });
+    if (path === "/consultations/transcription-availability") {
+      return route.fulfill({ json: { available: true } });
+    }
+    if (path === "/clinics/current") return route.fulfill({ json: {
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "Clínica Vital",
+      timeZoneId: "America/Sao_Paulo",
+      plan: "Clinic",
+    } });
     if (path === `/consultations/${appointmentId}/important-points` && route.request().method() === "GET") {
       return route.fulfill({ json: {
         sessionId,
@@ -173,7 +190,7 @@ async function openConsultation(page: Page, options: {
   if (options.expectAccess === false) {
     await expect(page).toHaveURL("/app/agenda");
   } else {
-    await expect(page.getByRole("heading", { name: "Transcrição da consulta" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Registro do atendimento" })).toBeVisible();
   }
   return state;
 }
@@ -184,8 +201,17 @@ async function expectNoHorizontalOverflow(page: Page) {
 
 test("mobile 390 mantém ordem de leitura e não cria overflow", async ({ page }) => {
   await openConsultation(page, { width: 390, height: 844 });
+  // O registro vem primeiro, com as vozes dentro da aba da transcrição; notas, pontos e dados
+  // da consulta ficam no painel de contexto, que no celular desce para depois do registro.
+  await expect(
+    page.getByRole("region", { name: "Registro do atendimento" })
+      .getByRole("heading", { name: "Identificação das vozes" }),
+  ).toBeVisible();
   const headings = page.locator("aside h2");
-  await expect(headings).toHaveText(["Pontos importantes", "Identificação das vozes", "Dados da consulta"]);
+  await expect(headings).toHaveText(["Notas e observações", "Pontos importantes", "Dados da consulta"]);
+  const record = await page.getByRole("region", { name: "Registro do atendimento" }).boundingBox();
+  const context = await page.getByRole("complementary", { name: "Notas e contexto do atendimento" }).boundingBox();
+  expect(context!.y).toBeGreaterThanOrEqual(record!.y + record!.height);
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: "test-results/consultation-points/390.png", fullPage: true });
 });
@@ -215,7 +241,8 @@ test("teclado leva foco à evidência literal e respeita movimento reduzido", as
   await evidence.focus();
   await page.keyboard.press("Enter");
 
-  const segment = page.locator('article[data-segment-id="segment-patient"]');
+  // Falas seguidas da mesma pessoa formam um bloco; o alvo da evidência é o trecho dentro dele.
+  const segment = page.locator('[data-segment-id="segment-patient"]');
   await expect(segment).toBeFocused();
   await expect(segment.locator("mark")).toHaveText("dor");
   await expect(segment).toContainText("Sentiu alguma dor?");

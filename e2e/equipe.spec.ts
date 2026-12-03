@@ -421,8 +421,10 @@ test("administração cria médico por documento com contato e duração context
   await page.getByRole("radio", { name: /Médico/ }).check();
   await page.getByLabel("Conselho profissional").fill("CRM");
   await page.getByLabel("Número do registro").fill("12345");
-  await page.getByLabel("Região do registro").fill("SP");
-  await page.getByLabel("Especialidade").fill("Gastroenterologia");
+  // No Brasil a região do registro é a UF, escolhida numa lista.
+  await page.getByLabel("Região do registro").selectOption("SP");
+  // A especialidade segue a lista do CFM.
+  await page.getByLabel("Especialidade").selectOption("Gastroenterologia");
   await page.getByLabel("Duração padrão da consulta").selectOption("30");
   await page.getByRole("button", { name: "Adicionar integrante" }).click();
 

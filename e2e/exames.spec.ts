@@ -540,6 +540,8 @@ async function mockExams(page: Page, options: ExamOptions = {}): Promise<MockSta
     if (
       url.pathname === `/assessments/patients/${patientId}`
       || url.pathname === `/appointments/patients/${patientId}`
+      // Indicador de atendimentos em andamento, na barra superior de todas as telas.
+      || url.pathname === "/appointments/in-progress"
     ) {
       return route.fulfill({ status: 200, json: [] });
     }
@@ -1212,13 +1214,12 @@ for (const viewport of reportViewports) {
     ).toBeVisible();
     expect(await pageOverflow(page)).toBeLessThanOrEqual(1);
     if (viewport.width === 375) {
-      expect(
-        await page
-          .getByRole("navigation", { name: "Seções do paciente" })
-          .evaluate(
-            (element) => element.scrollWidth - element.clientWidth,
-          ),
-      ).toBeLessThanOrEqual(1);
+      // As cinco seções não cabem no celular: a barra rola dentro dela mesma
+      // (PatientSectionNav.module.css) e não pode alargar a página.
+      const sections = await page
+        .getByRole("navigation", { name: "Seções do paciente" })
+        .boundingBox();
+      expect(sections!.x + sections!.width).toBeLessThanOrEqual(viewport.width);
     }
 
     await page.getByRole("link", { name: /CPK 562 U\/L, Elevado/i }).click();
