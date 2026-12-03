@@ -26,6 +26,7 @@ import { formatRoles, roleLabels } from "../auth/roles";
 import { getAuthScope } from "../auth/sessionScope";
 import { BrandMark } from "../components/BrandMark";
 import { LoadingBlock } from "../components/Feedback";
+import { InProgressIndicator } from "../features/appointments/InProgressIndicator";
 import { ClinicContextSelector } from "../features/clinic-context/ClinicContextSelector";
 import { GlobalSearch } from "../features/search/GlobalSearch";
 import { NavLink, useNavigate } from "./navigation";
@@ -271,6 +272,8 @@ export function AppShell({ children }: PropsWithChildren) {
           <GlobalSearch key={railScope} />
 
           <span className={styles.topbarSpacer} />
+
+          <InProgressIndicator />
 
           <div className={styles.userContext} ref={userContextRef}>
             <button
