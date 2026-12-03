@@ -6,7 +6,7 @@ import {
   FileText,
   KeyRound,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { ApiError } from "../api/client";
 import type {
@@ -23,6 +23,7 @@ import {
   documentCredentialsSchema,
   documentPlaceholder,
   documentTypesFor,
+  formatDocumentInput,
   recoveryIdentitySchema,
 } from "./documentIdentity";
 import styles from "./LoginPage.module.css";
@@ -94,6 +95,20 @@ export function LoginPage() {
     }
   }, [recoveryCountryCode, recoveryDocumentType, recoveryForm]);
 
+  // Trocar o país ou o tipo refaz a máscara sobre o que já foi digitado (voltar para CPF
+  // com um passaporte no campo, por exemplo).
+  useEffect(() => {
+    const current = loginForm.getValues("document");
+    const formatted = formatDocumentInput(countryCode, documentType, current);
+    if (formatted !== current) loginForm.setValue("document", formatted);
+  }, [countryCode, documentType, loginForm]);
+
+  useEffect(() => {
+    const current = recoveryForm.getValues("document");
+    const formatted = formatDocumentInput(recoveryCountryCode, recoveryDocumentType, current);
+    if (formatted !== current) recoveryForm.setValue("document", formatted);
+  }, [recoveryCountryCode, recoveryDocumentType, recoveryForm]);
+
   const destination = () => {
     const from = (location.state as { from?: string } | null)?.from;
     // "/app" resolve o início pelo vínculo (getAppStart): médico vai ao Início,
@@ -103,6 +118,33 @@ export function LoginPage() {
 
   const clearFeedback = () => {
     loginForm.clearErrors();
+    setServerError(undefined);
+  };
+
+  // A máscara entra pelo setValue: o campo é do react-hook-form, que já leu o valor digitado
+  // quando este onChange roda. O que vai para a API continua sendo o texto do campo.
+  const maskLoginDocument = (event: ChangeEvent<HTMLInputElement>) => {
+    loginForm.setValue(
+      "document",
+      formatDocumentInput(
+        loginForm.getValues("countryCode"),
+        loginForm.getValues("documentType"),
+        event.target.value,
+      ),
+    );
+    clearFeedback();
+  };
+
+  const maskRecoveryDocument = (event: ChangeEvent<HTMLInputElement>) => {
+    recoveryForm.setValue(
+      "document",
+      formatDocumentInput(
+        recoveryForm.getValues("countryCode"),
+        recoveryForm.getValues("documentType"),
+        event.target.value,
+      ),
+    );
+    recoveryForm.clearErrors();
     setServerError(undefined);
   };
 
@@ -347,14 +389,14 @@ export function LoginPage() {
                         id="recovery-document"
                         autoFocus
                         autoComplete="username"
+                        inputMode={
+                          recoveryCountryCode === "BR" && recoveryDocumentType === "CPF"
+                            ? "numeric"
+                            : "text"
+                        }
                         placeholder={documentPlaceholder(recoveryCountryCode, recoveryDocumentType)}
                         aria-invalid={Boolean(recoveryForm.formState.errors.document)}
-                        {...recoveryForm.register("document", {
-                          onChange: () => {
-                            recoveryForm.clearErrors();
-                            setServerError(undefined);
-                          },
-                        })}
+                        {...recoveryForm.register("document", { onChange: maskRecoveryDocument })}
                       />
                     </label>
                     <button className={styles.submit} type="submit" disabled={recoveryForm.formState.isSubmitting}>
@@ -427,7 +469,7 @@ export function LoginPage() {
                       inputMode={countryCode === "BR" && documentType === "CPF" ? "numeric" : "text"}
                       placeholder={documentPlaceholder(countryCode, documentType)}
                       aria-invalid={Boolean(loginForm.formState.errors.document)}
-                      {...loginForm.register("document", { onChange: clearFeedback })}
+                      {...loginForm.register("document", { onChange: maskLoginDocument })}
                     />
                   </label>
 

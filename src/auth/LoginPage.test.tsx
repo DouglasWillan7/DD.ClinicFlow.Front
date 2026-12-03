@@ -148,6 +148,47 @@ describe("LoginPage", () => {
     expect(screen.queryByText(/documento encontrado/i)).not.toBeInTheDocument();
   });
 
+  test("o CPF ganha a máscara enquanto é digitado, no acesso e na recuperação", async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    const document = screen.getByLabelText("Documento");
+
+    await user.type(document, "5299");
+    expect(document).toHaveValue("529.9");
+    await user.type(document, "8224725999");
+    expect(document).toHaveValue("529.982.247-25");
+
+    // Passaporte não tem máscara; de volta ao CPF, sobram os dígitos já formatados.
+    await user.selectOptions(screen.getByLabelText("Tipo de documento"), "PASSPORT");
+    await user.clear(document);
+    await user.type(document, "FX123456");
+    expect(document).toHaveValue("FX123456");
+    await user.selectOptions(screen.getByLabelText("Tipo de documento"), "CPF");
+    await waitFor(() => expect(document).toHaveValue("123.456"));
+
+    await user.click(screen.getByRole("button", { name: "Esqueci minha senha" }));
+    const recoveryDocument = screen.getByLabelText("Documento");
+    expect(recoveryDocument).toHaveValue("123.456");
+    await user.type(recoveryDocument, "78901");
+    expect(recoveryDocument).toHaveValue("123.456.789-01");
+  });
+
+  test("envia o CPF como aparece no campo, mesmo digitado só com números", async () => {
+    const user = userEvent.setup();
+    loginWithDocumentMock.mockResolvedValue(authenticated);
+    render(<LoginPage />);
+
+    await user.type(screen.getByLabelText("Documento"), "12345678901");
+    await user.type(screen.getByLabelText("Senha"), "Senha123!");
+    await user.click(screen.getByRole("button", { name: "Entrar" }));
+
+    await waitFor(() =>
+      expect(loginWithDocumentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ documentType: "CPF", document: "123.456.789-01" }),
+      ),
+    );
+  });
+
   test("recupera acesso somente por destinos mascarados e seleção opaca", async () => {
     const user = userEvent.setup();
     getRecoveryOptionsMock.mockResolvedValue({

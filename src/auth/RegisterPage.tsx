@@ -15,10 +15,13 @@ import {
 } from "./documentIdentity";
 import {
   adaptAddressToCountry,
+  brazilianStateNames,
+  brazilianStates,
   emptyAddress,
   firstAddressError,
   isAddressBlank,
   toAddressDetails,
+  toBrazilianState,
   validateAddress,
   type AddressValues,
 } from "../components/address";
@@ -156,6 +159,21 @@ export function RegisterPage() {
     setValues((current) => ({
       ...current,
       document: formatDocumentInput(current.countryCode, current.documentType, typed),
+    }));
+    setError("");
+  };
+
+  // No Brasil o registro profissional é por UF: o que foi digitado como texto só continua
+  // valendo se for uma sigla da lista.
+  const updateProfessionalCountry = (event: ChangeEvent<HTMLSelectElement>) => {
+    const professionalRegistrationCountryCode = event.target.value;
+    setValues((current) => ({
+      ...current,
+      professionalRegistrationCountryCode,
+      professionalRegistrationRegion:
+        professionalRegistrationCountryCode === "BR"
+          ? toBrazilianState(current.professionalRegistrationRegion)
+          : current.professionalRegistrationRegion,
     }));
     setError("");
   };
@@ -442,7 +460,7 @@ export function RegisterPage() {
               <Field label="País do registro">
                 <select
                   value={values.professionalRegistrationCountryCode}
-                  onChange={update("professionalRegistrationCountryCode")}
+                  onChange={updateProfessionalCountry}
                 >
                   {documentCountries.map((country) => (
                     <option key={country.code} value={country.code}>{country.label}</option>
@@ -459,11 +477,28 @@ export function RegisterPage() {
                 />
               </Field>
               <Field label="Região / UF">
-                <input
-                  placeholder="SP"
-                  value={values.professionalRegistrationRegion}
-                  onChange={update("professionalRegistrationRegion")}
-                />
+                {values.professionalRegistrationCountryCode === "BR" ? (
+                  <select
+                    value={values.professionalRegistrationRegion}
+                    onChange={update("professionalRegistrationRegion")}
+                    className={
+                      values.professionalRegistrationRegion ? undefined : styles.placeholderSelect
+                    }
+                  >
+                    <option value="">Selecione</option>
+                    {brazilianStates.map((state) => (
+                      <option key={state} value={state}>
+                        {state} - {brazilianStateNames[state]}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    placeholder="Região ou província"
+                    value={values.professionalRegistrationRegion}
+                    onChange={update("professionalRegistrationRegion")}
+                  />
+                )}
               </Field>
             </div>
             <div className={styles.splitFields}>
