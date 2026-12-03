@@ -37,9 +37,9 @@ class FakeMediaStream {
 }
 
 function stubAudioGraph() {
-  const graph = { worklets: [] as { options: unknown }[], mergers: [] as FakeNode[], sockets: [] as FakeSocket[] };
+  const graph = { worklets: [] as FakeWorklet[], mergers: [] as FakeNode[], sockets: [] as FakeSocket[] };
   class FakeWorklet extends FakeNode {
-    port: { onmessage: unknown } = { onmessage: null };
+    port: { onmessage: ((event: { data: ArrayBuffer }) => void) | null } = { onmessage: null };
     constructor(_context: unknown, _name: string, readonly options: unknown) { super(); graph.worklets.push(this); }
   }
   class FakeAudioContext {
@@ -128,6 +128,49 @@ describe("MicrophoneCaptureService na teleconsulta", () => {
     const late = new FakeTrack("audio");
     expect(() => service.attachCall(new FakeMediaStream([late]) as unknown as MediaStream)).toThrow();
     expect(late.stop).toHaveBeenCalled();
+    await service.stop();
+  });
+});
+
+describe("MicrophoneCaptureService ao retomar uma gravação", () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  function frameHeader(frame: unknown) {
+    const view = new DataView(frame as ArrayBuffer);
+    return { sequence: Number(view.getBigInt64(0, true)), offsetMs: Number(view.getBigInt64(8, true)) };
+  }
+
+  it("continua a sequência e o ponto do áudio e pede a troca de stream só na primeira conexão", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const graph = stubAudioGraph();
+    const service = new MicrophoneCaptureService("session", () => "token", {}, {
+      resumeFrom: { sequence: 120, offsetMs: 12_000 },
+    });
+    await service.start();
+
+    expect(audioConfig(graph.sockets[0])).toMatchObject({ channels: 1, resume: true });
+    graph.worklets[0].port.onmessage?.({ data: new ArrayBuffer(8) });
+    const first = frameHeader(graph.sockets[0].sent[1]);
+    expect(first.sequence).toBe(121);
+    expect(first.offsetMs).toBeGreaterThanOrEqual(12_000);
+
+    // Queda de rede: a reconexão reenvia o que não foi confirmado, no mesmo stream.
+    graph.sockets[0].onclose?.();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(graph.sockets).toHaveLength(2);
+    expect(audioConfig(graph.sockets[1])).not.toHaveProperty("resume");
+    expect(frameHeader(graph.sockets[1].sent[1]).sequence).toBe(121);
+    await service.stop();
+  });
+
+  it("uma gravação nova começa do zero e não pede troca de stream", async () => {
+    const graph = stubAudioGraph();
+    const service = new MicrophoneCaptureService("session", () => "token");
+    await service.start();
+
+    expect(audioConfig(graph.sockets[0])).not.toHaveProperty("resume");
+    graph.worklets[0].port.onmessage?.({ data: new ArrayBuffer(8) });
+    expect(frameHeader(graph.sockets[0].sent[1]).sequence).toBe(1);
     await service.stop();
   });
 });

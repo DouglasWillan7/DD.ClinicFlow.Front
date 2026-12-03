@@ -414,6 +414,11 @@ export type TranscriptSpeakerRole = "Unknown" | "Doctor" | "Patient";
 export interface TranscriptionSession {
   id: string; appointmentId: string; startedAtUtc: string; endedAtUtc: string | null;
   status: TranscriptionSessionStatus; lastAudioSequence: number; isDegraded: boolean;
+  /**
+   * Ponto da consulta em que o áudio recebido termina. Só vem na resposta de iniciar a
+   * transcrição: é de onde uma captura nova continua, junto com `lastAudioSequence`.
+   */
+  resumeOffsetMs?: number;
 }
 export interface TranscriptSegment {
   id: string; sequence: number; providerStreamNumber: number; providerSpeakerTag: number | null;

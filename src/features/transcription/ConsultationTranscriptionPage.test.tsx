@@ -2,16 +2,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
+import { UnsavedChangesProvider } from "../../app/unsavedChanges";
 import { ConsultationTranscriptionPage } from "./ConsultationTranscriptionPage";
 
 interface CaptureDouble {
   callbacks: { onCallLost?: () => void; onCallLeak?: () => void };
-  options: { call?: unknown };
+  options: { call?: unknown; resumeFrom?: { sequence: number; offsetMs: number } };
+  stop: ReturnType<typeof vi.fn>;
   attachCall: ReturnType<typeof vi.fn>;
 }
 
-const { authState, requestMock, hubMock, captures, pickCallAudioMock } = vi.hoisted(() => ({
+const { authState, requestMock, hubMock, captures, captureStart, pickCallAudioMock } = vi.hoisted(() => ({
   captures: [] as CaptureDouble[],
+  /** Motivo pelo qual a próxima captura não abre (microfone negado); null quando abre. */
+  captureStart: { failure: null as string | null },
   pickCallAudioMock: vi.fn(),
   authState: {
     session: {
@@ -44,7 +48,7 @@ vi.mock("@microsoft/signalr", () => ({
 
 vi.mock("./MicrophoneCaptureService", () => ({
   MicrophoneCaptureService: class {
-    start = vi.fn(() => Promise.resolve());
+    start = vi.fn(() => captureStart.failure ? Promise.reject(new Error(captureStart.failure)) : Promise.resolve());
     pause = vi.fn(() => Promise.resolve());
     resume = vi.fn(() => Promise.resolve());
     stop = vi.fn(() => Promise.resolve());
@@ -128,7 +132,9 @@ let pointsPayload: {
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = render(<QueryClientProvider client={client}>
-    <ConsultationTranscriptionPage appointmentId={appointmentId} />
+    <UnsavedChangesProvider>
+      <ConsultationTranscriptionPage appointmentId={appointmentId} />
+    </UnsavedChangesProvider>
   </QueryClientProvider>);
   return { ...rendered, client };
 }
@@ -185,6 +191,7 @@ beforeEach(() => {
   requestMock.mockReset();
   hubMock.on.mockClear(); hubMock.start.mockClear(); hubMock.invoke.mockClear(); hubMock.stop.mockClear();
   captures.length = 0;
+  captureStart.failure = null;
   pickCallAudioMock.mockReset();
   requestMock.mockImplementation(withRecordRoutes((path: string) => {
     if (path === `/appointments/${appointmentId}`) return Promise.resolve({
@@ -871,4 +878,133 @@ test("junta as falas seguidas da mesma pessoa num bloco, com nome e horário uma
   expect(within(blocks[1]).getByText("Marina Oliveira")).toBeVisible();
   // Cada fala continua sendo um alvo próprio para a evidência dos pontos.
   expect(blocks[0].querySelectorAll("[data-segment-id]")).toHaveLength(2);
+});
+
+const openSession = {
+  id: sessionId, appointmentId, startedAtUtc: "2026-08-12T12:05:00Z", endedAtUtc: null,
+  status: "Recording", lastAudioSequence: 0, isDegraded: false,
+};
+
+/** Atendimento em andamento em que Gravar abre a sessão e a pausa da saída é aceita. */
+function mockRecording(started: Record<string, unknown> = openSession) {
+  mockInProgress((path, init) => {
+    if (path === transcriptionStart[0] && init?.method === "POST") return Promise.resolve(started);
+    if (path === `/transcription-sessions/${sessionId}/pause` && init?.method === "POST") return Promise.resolve(null);
+    return undefined;
+  });
+}
+
+const pauseOnLeave = [`/transcription-sessions/${sessionId}/pause`, { method: "POST" }] as const;
+
+test("ao voltar a um atendimento com a gravação aberta, oferece retomar e continua de onde o áudio parou", async () => {
+  mockRecording({ ...openSession, status: "Paused", lastAudioSequence: 120, resumeOffsetMs: 12_000 });
+  // A sessão ficou aberta na API, mas esta tela acabou de ser montada: não há microfone captando.
+  transcriptPayload = {
+    session: { ...openSession, lastAudioSequence: 80 },
+    segments: [
+      { id: "one", sequence: 1, providerStreamNumber: 1, providerSpeakerTag: 0, speakerRole: "Doctor", startTimeMs: 0, endTimeMs: 1_000, text: "Como você está?" },
+    ],
+  };
+  const user = userEvent.setup();
+  renderPage();
+
+  expect(await screen.findByText("Gravação pausada")).toBeVisible();
+  expect(screen.getByText(/não está captando o áudio da consulta agora/)).toBeVisible();
+  expect(screen.getByText("Como você está?")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Pausar" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Gravar" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Retomar gravação" }));
+
+  await waitFor(() => expect(captures).toHaveLength(1));
+  expect(requestMock).toHaveBeenCalledWith(...transcriptionStart);
+  // A sequência e o ponto do áudio vêm da resposta de iniciar, não do que a tela tinha em cache.
+  expect(captures[0].options.resumeFrom).toEqual({ sequence: 120, offsetMs: 12_000 });
+  expect(await screen.findByRole("button", { name: "Pausar" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Retomar gravação" })).not.toBeInTheDocument();
+});
+
+test("uma gravação nova não é tratada como retomada", async () => {
+  mockRecording({ ...openSession, status: "Starting" });
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.click(await screen.findByRole("button", { name: "Gravar" }));
+
+  await waitFor(() => expect(captures).toHaveLength(1));
+  expect(captures[0].options.resumeFrom).toBeUndefined();
+});
+
+test("sair da tela no meio da gravação encerra a captura e pausa a sessão na API", async () => {
+  mockRecording();
+  const user = userEvent.setup();
+  const { unmount } = renderPage();
+  await user.click(await screen.findByRole("button", { name: "Gravar" }));
+  expect(await screen.findByRole("button", { name: "Pausar" })).toBeVisible();
+
+  unmount();
+
+  expect(captures[0].stop).toHaveBeenCalled();
+  expect(requestMock).toHaveBeenCalledWith(...pauseOnLeave);
+});
+
+test("sair da tela sem gravação em curso não pausa nada", async () => {
+  mockRecording();
+  const { unmount } = renderPage();
+  expect(await screen.findByRole("button", { name: "Gravar" })).toBeVisible();
+
+  unmount();
+
+  expect(requestMock).not.toHaveBeenCalledWith(...pauseOnLeave);
+});
+
+test("um link para fora do atendimento avisa que a gravação será pausada antes de sair", async () => {
+  mockRecording();
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await screen.findByRole("button", { name: "Gravar" }));
+  expect(await screen.findByRole("button", { name: "Pausar" })).toBeVisible();
+
+  await user.click(screen.getByRole("link", { name: "Pacientes" }));
+
+  const dialog = await screen.findByRole("alertdialog", { name: "Sair do atendimento?" });
+  expect(dialog).toHaveTextContent("A gravação fica pausada enquanto você estiver fora desta tela.");
+  expect(window.location.pathname).toBe(`/app/consultas/${appointmentId}`);
+  await user.click(within(dialog).getByRole("button", { name: "Continuar no atendimento" }));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(window.location.pathname).toBe(`/app/consultas/${appointmentId}`);
+
+  await user.click(screen.getByRole("link", { name: "Pacientes" }));
+  await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Pausar e sair" }));
+  expect(window.location.pathname).toBe("/app/pacientes");
+});
+
+test("sem gravação em curso, sair do atendimento não pede confirmação", async () => {
+  mockRecording();
+  const user = userEvent.setup();
+  renderPage();
+  expect(await screen.findByRole("button", { name: "Gravar" })).toBeVisible();
+
+  await user.click(screen.getByRole("link", { name: "Pacientes" }));
+
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(window.location.pathname).toBe("/app/pacientes");
+});
+
+test("microfone negado ao gravar deixa a tela pronta para tentar de novo", async () => {
+  mockRecording({ ...openSession, status: "Starting" });
+  captureStart.failure = "Permissão do microfone negada. Libere o acesso para iniciar a gravação.";
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.click(await screen.findByRole("button", { name: "Gravar" }));
+
+  expect(await screen.findByText(/Permissão do microfone negada/)).toBeVisible();
+  // A sessão já foi aberta na API; sem isto a tela ficava em "Iniciando", sem botão nenhum.
+  captureStart.failure = null;
+  await user.click(screen.getByRole("button", { name: "Retomar gravação" }));
+
+  await waitFor(() => expect(captures).toHaveLength(2));
+  expect(captures[1].options.resumeFrom).toBeUndefined();
+  expect(await screen.findByRole("button", { name: "Pausar" })).toBeVisible();
 });

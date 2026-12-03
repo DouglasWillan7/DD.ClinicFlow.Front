@@ -57,6 +57,7 @@ class FakeConnection implements ExamRealtimeConnection {
   onreconnected(handler: () => void) { this.reconnectedHandler = handler; }
   onclose(handler: () => void) { this.closeHandler = handler; }
   emit(payload: unknown) { this.events.get("examUploadUpdated")?.(payload); }
+  emitAppointmentChanged(payload: unknown) { this.events.get("appointmentChanged")?.(payload); }
   reconnecting() { this.reconnectingHandler?.(); }
   reconnected() { this.reconnectedHandler?.(); }
   close() { this.closeHandler?.(); }
@@ -267,4 +268,16 @@ test("análise indisponível avisa que o documento ficou salvo", async () => {
   expect(toast).toHaveTextContent("Documento salvo; a análise por IA está indisponível");
   await user.click(screen.getByRole("button", { name: "Abrir exame" }));
   expect(select).toHaveBeenCalledWith("exam-1");
+});
+
+test("consulta alterada por alguém da clínica refaz a agenda e os atendimentos em andamento", async () => {
+  const client = new QueryClient();
+  const invalidate = vi.spyOn(client, "invalidateQueries").mockResolvedValue(undefined);
+  const rendered = renderRealtime({}, undefined, client);
+  await act(async () => undefined);
+
+  act(() => rendered.connection.emitAppointmentChanged({ appointmentId: "appointment-1" }));
+
+  // O prefixo cobre o mês da agenda, o detalhe da consulta e a lista de quem está atendendo.
+  expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: ["appointments"] });
 });

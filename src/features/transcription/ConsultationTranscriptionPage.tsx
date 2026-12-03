@@ -27,6 +27,7 @@ import type {
 } from "../../api/types";
 import { getApiUrl } from "../../api/client";
 import { Link, useNavigate } from "../../app/navigation";
+import { type LeavePrompt, useUnsavedChangesGuard } from "../../app/unsavedChanges";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
 import { Button } from "../../components/Button";
@@ -40,6 +41,7 @@ import {
   canStartAppointment,
   isAppointmentInProgress,
 } from "../appointments/appointmentStatus";
+import { inProgressKey } from "../appointments/inProgress";
 import { formatDateTimeInZone, useClinicTimeZone } from "../clinic/clinicTimeZone";
 import { ConsultationNotesPanel } from "../patients/consultations/ConsultationNotesPanel";
 import { consultationKeys, consultationsPath } from "../patients/consultations/consultationQueries";
@@ -67,6 +69,24 @@ const liveSessionStatuses: readonly TranscriptionSessionStatus[] = [
   "Draining",
   "Recovering",
 ];
+
+/** Sessões que uma captura nova pode continuar; em "StopRequested" e "Draining" já está encerrando. */
+const resumableSessionStatuses: readonly TranscriptionSessionStatus[] = [
+  "Starting",
+  "Recording",
+  "Paused",
+  "Recovering",
+];
+
+// A captura do microfone vive nesta tela: sair dela interrompe a gravação.
+const leaveWhileRecording: LeavePrompt = {
+  title: "Sair do atendimento?",
+  description:
+    "A gravação fica pausada enquanto você estiver fora desta tela. O que já foi transcrito está guardado, e você retoma a gravação ao voltar.",
+  stayLabel: "Continuar no atendimento",
+  leaveLabel: "Pausar e sair",
+  icon: <Mic size={20} />,
+};
 
 function currentTime() {
   return Date.now();
@@ -181,6 +201,9 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   const captureRef = useRef<MicrophoneCaptureService | null>(null);
+  // A captura some quando a tela é fechada ou recarregada, mas a sessão continua aberta na API.
+  const [capturing, setCapturing] = useState(false);
+  const leaveRef = useRef<{ request: typeof request; sessionId: string | null }>({ request, sessionId: null });
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const autoScrollRef = useRef(true);
   const evidenceTimeoutRef = useRef<number | null>(null);
@@ -258,8 +281,18 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     const element = transcriptRef.current; if (!element || !autoScrollRef.current) return;
     element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
   }, [partial, segments]);
+  const recordingHere = capturing && session?.status === "Recording";
+  useUnsavedChangesGuard(recordingHere, leaveWhileRecording);
+  useEffect(() => {
+    leaveRef.current = { request, sessionId: recordingHere && session ? session.id : null };
+  }, [recordingHere, request, session]);
   useEffect(() => () => {
     void captureRef.current?.stop();
+    // Saída no meio da gravação: a sessão fica pausada na API, com as últimas falas fechadas,
+    // e a tela oferece "Retomar gravação" na volta. Se a página for recarregada isto não roda,
+    // e a retomada funciona do mesmo jeito.
+    const { request: send, sessionId } = leaveRef.current;
+    if (sessionId) void send(`/transcription-sessions/${sessionId}/pause`, { method: "POST" }).catch(() => undefined);
     if (evidenceTimeoutRef.current !== null) window.clearTimeout(evidenceTimeoutRef.current);
   }, []);
 
@@ -267,6 +300,9 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
   const hasTranscript = segments.length > 0;
   const hasManualText = manual.text.trim().length > 0;
   const recordingLive = Boolean(session && liveSessionStatuses.includes(session.status));
+  // Sessão aberta sem captura nesta tela: o médico saiu e voltou, recarregou a página ou o
+  // microfone não chegou a abrir. Nada está sendo gravado até ele retomar.
+  const detached = Boolean(session && resumableSessionStatuses.includes(session.status)) && !capturing;
   // Sem IA disponível, o relato manual é a forma de registro; com algo já registrado, abre o que existe.
   const defaultTab: RecordTab = !aiAvailable
     ? "manual"
@@ -310,6 +346,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
   const status = session?.status ?? "idle";
   const appointmentStatus = appointment.data?.status;
   const statusCopy = useMemo(() => {
+    if (detached) return "Gravação pausada";
     if (status === "Recording") return connection === "degraded" ? "Reconectando" : "Gravando";
     if (status === "Paused") return "Gravação pausada";
     if (status === "Starting") return "Iniciando";
@@ -320,7 +357,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     if (appointmentStatus === "Completed") return "Sem gravação neste atendimento";
     if (appointmentStatus === "InProgress") return "Pronta para gravar";
     return "Inicie o atendimento para gravar";
-  }, [appointmentStatus, connection, status]);
+  }, [appointmentStatus, connection, detached, status]);
 
   async function startConsultation() {
     setError(null);
@@ -331,6 +368,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
         { method: "POST" },
       );
       queryClient.setQueryData(["appointments", "detail", appointmentId], started);
+      void queryClient.invalidateQueries({ queryKey: inProgressKey });
       void queryClient.invalidateQueries({ queryKey: consultationKeys.patient(started.patientId) });
       void queryClient.invalidateQueries({ queryKey: consultationKeys.record(appointmentId) });
     } catch (cause) {
@@ -343,6 +381,8 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
    * Na teleconsulta a gravação leva o áudio da videochamada junto do microfone, em canais
    * separados, e a API já sabe quem é o médico e quem é o paciente. `withCall` falso é a saída
    * do médico que não quer ou não consegue capturar a chamada: grava só o microfone, como presencial.
+   * Com a sessão já aberta e sem captura nesta tela, o mesmo caminho retoma a gravação: a API
+   * devolve a sessão ativa e diz de onde a captura nova continua.
    */
   async function startRecording(withCall = appointment.data?.type === "Teleconsultation") {
     setError(null);
@@ -362,19 +402,22 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     try {
       const active = await request<TranscriptionSession>(`/consultations/${appointmentId}/transcription/start`, { method: "POST" });
       setSession(active);
+      const resumeFrom = active.lastAudioSequence > 0 || active.status !== "Starting"
+        ? { sequence: active.lastAudioSequence, offsetMs: active.resumeOffsetMs ?? 0 }
+        : undefined;
       const capture = new MicrophoneCaptureService(active.id, () => auth!.tokens.accessToken, {
         onConnectionState: setConnection,
         onDeviceLost: () => setError("O microfone foi desconectado. Pause a gravação e escolha outro dispositivo."),
         onError: (value) => setError(value.message),
         onCallLost: () => { setCallSurface(undefined); setCallNotice({ kind: "lost" }); },
         onCallLeak: () => setCallNotice((value) => value ?? { kind: "leak" }),
-      }, { call });
-      captureRef.current = capture; await capture.start();
+      }, { call, resumeFrom });
+      captureRef.current = capture; setCapturing(true); await capture.start();
       setSession((value) => value ? { ...value, status: "Recording" } : value);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível iniciar a gravação.");
       setCallSurface(undefined);
-      await captureRef.current?.stop(); captureRef.current = null;
+      await captureRef.current?.stop(); captureRef.current = null; setCapturing(false);
       call?.getTracks().forEach((track) => track.stop());
     }
   }
@@ -408,7 +451,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
       // A gravação é encerrada antes, para os últimos trechos entrarem no registro.
       if (session && liveSessionStatuses.includes(session.status)) {
         setSession({ ...session, status: "StopRequested" });
-        await captureRef.current?.stop(); captureRef.current = null;
+        await captureRef.current?.stop(); captureRef.current = null; setCapturing(false);
         await request(`/transcription-sessions/${session.id}/finish`, { method: "POST" });
       }
       const completed = await request<Appointment>(
@@ -416,6 +459,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
         { method: "POST" },
       );
       queryClient.setQueryData(["appointments", "detail", appointmentId], completed);
+      void queryClient.invalidateQueries({ queryKey: inProgressKey });
       void queryClient.invalidateQueries({ queryKey: consultationKeys.patient(completed.patientId) });
       void queryClient.invalidateQueries({ queryKey: consultationKeys.record(appointmentId) });
       void queryClient.invalidateQueries({ queryKey: ["transcription", appointmentId] });
@@ -487,7 +531,8 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
   const inProgress = isAppointmentInProgress(current.status);
   const completed = current.status === "Completed";
   const consultationElapsed = current.actualStartUtc ? now - new Date(current.actualStartUtc).getTime() : 0;
-  const statusState = status === "Recording" && connection !== "degraded" ? "recording"
+  const statusState = detached ? "paused"
+    : status === "Recording" && connection !== "degraded" ? "recording"
     : status === "Paused" ? "paused"
       : status === "Completed" ? "completed"
         : status === "Failed" ? "failed"
@@ -609,17 +654,18 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
             {canRecord ? (
               <div className={styles.recorderActions}>
                 {!session || status === "Failed" ? <Button onClick={() => void startRecording()}><Mic size={17} aria-hidden="true" /> Gravar</Button> : null}
-                {status === "Recording" ? <Button variant="secondary" onClick={() => void pause()}><Pause size={17} aria-hidden="true" /> Pausar</Button> : null}
-                {status === "Paused" ? <Button onClick={() => void resume()}><Play size={17} aria-hidden="true" /> Retomar</Button> : null}
+                {detached ? <Button onClick={() => void startRecording()}><Mic size={17} aria-hidden="true" /> Retomar gravação</Button> : null}
+                {status === "Recording" && !detached ? <Button variant="secondary" onClick={() => void pause()}><Pause size={17} aria-hidden="true" /> Pausar</Button> : null}
+                {status === "Paused" && !detached ? <Button onClick={() => void resume()}><Play size={17} aria-hidden="true" /> Retomar</Button> : null}
               </div>
             ) : null}
           </div> : null}
-          {canRecord && teleconsultation && !session && !callNotice ? (
+          {canRecord && teleconsultation && (!session || detached) && !callNotice ? (
             <p className={styles.callHint}>
               Ao gravar, escolha a aba ou a janela da videochamada. O áudio dela entra como a fala de {current.patientName}.
             </p>
           ) : null}
-          {status === "Recording" && callSurface !== undefined ? (
+          {status === "Recording" && !detached && callSurface !== undefined ? (
             <p className={styles.callLink}>
               <Video aria-hidden="true" />
               Videochamada conectada{callSurface ? ` · ${callSurfaceLabels[callSurface]}` : ""}
@@ -653,7 +699,11 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
               </div>
             </div>
           ) : null}
-          {status === "Paused" ? <p className={styles.pauseNotice}><Pause aria-hidden="true" />Gravação pausada: o áudio da consulta não está sendo capturado.</p> : null}
+          {detached ? (
+            <p className={styles.pauseNotice}><Pause aria-hidden="true" />A gravação não está captando o áudio da consulta agora. O que já foi transcrito está guardado{canRecord ? "; retome para continuar." : "."}</p>
+          ) : status === "Paused" ? (
+            <p className={styles.pauseNotice}><Pause aria-hidden="true" />Gravação pausada: o áudio da consulta não está sendo capturado.</p>
+          ) : null}
           {error ? <p className={styles.error} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}
           {showVoiceStrip ? (
             <section className={styles.voiceStrip} aria-labelledby="voices-title">
@@ -723,7 +773,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
 
         <div className={styles.tabPanel} role="tabpanel" id="record-panel-manual" aria-labelledby="record-tab-manual" hidden={activeTab !== "manual"}>
           <div className={styles.manualPanel}>
-            {status === "Recording" ? (
+            {status === "Recording" && !detached ? (
               <p className={styles.recordingBanner}>
                 <Mic aria-hidden="true" />
                 A gravação por IA continua enquanto você escreve · {formatTime(elapsed)}

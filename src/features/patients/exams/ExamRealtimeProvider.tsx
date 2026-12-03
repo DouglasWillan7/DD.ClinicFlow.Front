@@ -177,6 +177,12 @@ export function ExamRealtimeProvider({
         scope,
       });
     });
+    // A mesma conexão avisa quando alguém da clínica muda uma consulta (inicia, finaliza, cancela,
+    // remarca). O aviso só traz o id: cada tela busca de novo o que a sessão pode ver.
+    connection.on("appointmentChanged", () => {
+      if (!active) return;
+      void queryClient.invalidateQueries({ queryKey: ["appointments"] });
+    });
     connection.onreconnecting(() => updateConnectionState("disconnected"));
     connection.onreconnected(() => updateConnectionState("connected"));
     connection.onclose(() => updateConnectionState("disconnected"));
