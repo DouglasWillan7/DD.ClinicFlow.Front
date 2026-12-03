@@ -1,6 +1,6 @@
-import clsx from "clsx";
 import {
   Activity,
+  ChevronRight,
   FileQuestion,
   FileText,
   FileUp,
@@ -15,22 +15,18 @@ import { useState } from "react";
 import type {
   ExamCategory,
   ExamListFilters,
-  ExamStatus,
   PatientExamCapabilities,
   PatientExamPage,
   PatientExamSummary,
 } from "../../../api/types";
 import { Button } from "../../../components/Button";
+import { FilterChips } from "../../../components/FilterChips";
 import { fallbackTimeZone } from "../../clinic/clinicTimeZone";
 import { examDocumentUnavailableMessage } from "./examDocument";
-import { flattenExamPages, groupExams } from "./examList";
-import { examStatusLabels } from "./examQueries";
+import { examStatusScopes, flattenExamPages, statusScopeOf, statusesForScope } from "./examList";
 import { ExamStatusBadge } from "./ExamStatusBadge";
 import styles from "./ExamListPanel.module.css";
 
-const statusOptions: ExamStatus[] = [
-  "Pendente", "Processando", "Em revisão", "Validado", "Falhou", "Sem análise", "Cancelado",
-];
 const categoryOptions: ExamCategory[] = [
   "Não classificado", "Laboratório", "Imagem", "Endoscopia", "Cardiologia",
 ];
@@ -46,7 +42,6 @@ export interface ExamListPanelProps {
   pages: PatientExamPage[];
   capabilities: PatientExamCapabilities;
   filters: ExamListFilters;
-  selectedExamId: string | null;
   isLoading: boolean;
   error: Error | null;
   isFetchingNextPage: boolean;
@@ -67,7 +62,6 @@ export interface ExamListPanelProps {
 
 function ExamRow({
   exam,
-  selected,
   timeZone,
   openingDocument,
   onSelect,
@@ -75,7 +69,6 @@ function ExamRow({
 }: {
   timeZone: string;
   exam: PatientExamSummary;
-  selected: boolean;
   openingDocument: boolean;
   onSelect(): void;
   onOpenDocument?(): void;
@@ -83,45 +76,62 @@ function ExamRow({
   const CategoryIcon = categoryIcons[exam.category];
   const date = new Intl.DateTimeFormat("pt-BR", { timeZone }).format(new Date(exam.updatedAtUtc));
   const nameId = `exam-row-name-${exam.id}`;
-  const showDocument = exam.hasDocument && onOpenDocument;
   return (
-    <div className={clsx(styles.examRowWrap, selected && styles.examRowSelected)}>
-      <button
-        type="button"
-        className={styles.examRow}
-        aria-pressed={selected}
-        onClick={onSelect}
-      >
-        <span className={styles.categoryIcon} aria-hidden="true">
-          <CategoryIcon size={18} />
-        </span>
-        <span className={styles.examCopy}>
-          <strong id={nameId}>{exam.name}</strong>
-          <span>{date} · {exam.category}</span>
-        </span>
-        <ExamStatusBadge status={exam.status} />
-      </button>
-      {showDocument ? (
-        // Fora do botão da linha: botão dentro de botão é inválido e some para o leitor de tela.
-        // O nome do exame entra como descrição, para o rótulo curto bastar em cada linha.
-        <button
-          type="button"
-          className={styles.documentButton}
-          aria-label="Abrir PDF"
-          aria-describedby={nameId}
-          aria-busy={openingDocument}
-          title="Abrir PDF"
-          disabled={openingDocument}
-          onClick={onOpenDocument}
-        >
-          {openingDocument
-            ? <LoaderCircle className={styles.spinning} size={18} aria-hidden="true" />
-            : <FileText size={18} aria-hidden="true" />}
-          <span>PDF</span>
+    // O clique em qualquer ponto da linha abre o exame; teclado e leitor de tela usam o botão do nome.
+    <tr className={styles.row} onClick={onSelect}>
+      <th scope="row" className={styles.nameCell}>
+        <button type="button" id={nameId} className={styles.nameButton}>
+          {exam.name}
         </button>
-      ) : null}
-    </div>
+      </th>
+      <td className={styles.categoryCell}>
+        <span className={styles.category}>
+          <CategoryIcon size={16} aria-hidden="true" />
+          {exam.category}
+        </span>
+      </td>
+      <td className={styles.dateCell}>{date}</td>
+      <td className={styles.statusCell}>
+        <ExamStatusBadge status={exam.status} />
+      </td>
+      <td className={styles.documentCell}>
+        {exam.hasDocument && onOpenDocument ? (
+          // O nome do exame entra como descrição, para o rótulo curto bastar em cada linha.
+          <button
+            type="button"
+            className={styles.documentButton}
+            aria-label="Abrir PDF"
+            aria-describedby={nameId}
+            aria-busy={openingDocument}
+            title="Abrir PDF"
+            disabled={openingDocument}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenDocument();
+            }}
+          >
+            {openingDocument
+              ? <LoaderCircle className={styles.spinning} size={16} aria-hidden="true" />
+              : <FileText size={16} aria-hidden="true" />}
+            <span>PDF</span>
+          </button>
+        ) : (
+          <span className="srOnly">Sem documento</span>
+        )}
+      </td>
+      <td className={styles.openCell} aria-hidden="true">
+        <span className={styles.openHint}>
+          Abrir
+          <ChevronRight size={16} />
+        </span>
+      </td>
+    </tr>
   );
+}
+
+function countLabel(count: number, filtered: boolean) {
+  const label = `${count} ${count === 1 ? "laudo" : "laudos"}`;
+  return filtered ? `${label} neste filtro` : label;
 }
 
 export function ExamListPanel(props: ExamListPanelProps) {
@@ -143,55 +153,48 @@ export function ExamListPanel(props: ExamListPanelProps) {
   }
 
   const items = flattenExamPages(props.pages);
-  const groups = groupExams(items);
   const filtered = Boolean(
     props.filters.search.trim() ||
     props.filters.statuses.length ||
     props.filters.categories.length ||
     props.filters.includeCancelled,
   );
+  // A API pagina sem total: a contagem só é dita quando tudo já foi carregado.
+  const allLoaded = !props.isLoading && !props.error && !props.hasNextPage && items.length > 0;
 
   return (
     <section className={styles.panel} aria-labelledby="exam-list-title">
       <header className={styles.header}>
-        <h2 id="exam-list-title">Exames</h2>
+        <div className={styles.heading}>
+          <h2 id="exam-list-title">Exames</h2>
+          <p>{allLoaded ? countLabel(items.length, filtered) : "Laudos e revisões do paciente."}</p>
+        </div>
         {props.capabilities.canAttachDocument ? (
           <Button type="button" onClick={props.onAttach}>
             <FileUp size={17} aria-hidden="true" />
             Anexar laudo
           </Button>
         ) : null}
-        <p>Laudos e revisões do paciente.</p>
       </header>
 
-      <div className={styles.searchWrap}>
-        <Search size={18} aria-hidden="true" />
-        <input
-          type="search"
-          aria-label="Buscar exames"
-          placeholder="Buscar por nome"
-          value={props.filters.search}
-          onChange={(event) => props.onFiltersChange({ ...props.filters, search: event.target.value })}
+      <div className={styles.toolbar} role="group" aria-label="Filtros de exames">
+        <div className={styles.searchWrap}>
+          <Search size={18} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Buscar exames"
+            placeholder="Buscar por nome"
+            value={props.filters.search}
+            onChange={(event) => props.onFiltersChange({ ...props.filters, search: event.target.value })}
+          />
+        </div>
+        <FilterChips
+          label="Filtrar por estado"
+          options={examStatusScopes}
+          value={statusScopeOf(props.filters.statuses)}
+          onChange={(scope) => props.onFiltersChange({ ...props.filters, statuses: statusesForScope(scope) })}
         />
-      </div>
-
-      <div className={styles.filters} aria-label="Filtros de exames">
-        <label>
-          <span>Status</span>
-          <select
-            value={props.filters.statuses[0] ?? ""}
-            onChange={(event) => props.onFiltersChange({
-              ...props.filters,
-              statuses: event.target.value ? [event.target.value as ExamStatus] : [],
-            })}
-          >
-            <option value="">Todos</option>
-            {statusOptions.map((status) => (
-              <option key={status} value={status}>{examStatusLabels[status]}</option>
-            ))}
-          </select>
-        </label>
-        <label>
+        <label className={styles.categoryFilter}>
           <span>Categoria</span>
           <select
             value={props.filters.categories[0] ?? ""}
@@ -238,7 +241,7 @@ export function ExamListPanel(props: ExamListPanelProps) {
           )}
         </div>
       ) : (
-        <div className={styles.groups}>
+        <div className={styles.results}>
           {props.error ? (
             <div className={styles.error} role="alert">
               <span>Não foi possível atualizar a lista.</span>
@@ -251,24 +254,32 @@ export function ExamListPanel(props: ExamListPanelProps) {
               <button type="button" onClick={() => setDocumentError(null)}>Fechar aviso</button>
             </div>
           ) : null}
-          {groups.map((group) => (
-            <section key={group.label} className={styles.group} aria-labelledby={`exam-group-${group.label}`}>
-              <h3 id={`exam-group-${group.label}`}>{group.label}</h3>
-              <div className={styles.rows}>
-                {group.items.map((exam) => (
+          <div className={styles.tableWrap}>
+            <table className={styles.table} aria-labelledby="exam-list-title">
+              <thead>
+                <tr>
+                  <th scope="col">Exame</th>
+                  <th scope="col">Categoria</th>
+                  <th scope="col">Atualizado em</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Documento</th>
+                  <td aria-hidden="true" />
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((exam) => (
                   <ExamRow
                     key={exam.id}
                     exam={exam}
-                    selected={exam.id === props.selectedExamId}
                     timeZone={props.timeZone ?? fallbackTimeZone}
                     openingDocument={openingDocumentId === exam.id}
                     onSelect={() => props.onSelect(exam.id)}
                     onOpenDocument={onOpenDocument ? () => void openDocument(exam.id) : undefined}
                   />
                 ))}
-              </div>
-            </section>
-          ))}
+              </tbody>
+            </table>
+          </div>
           {props.hasNextPage ? (
             <button
               type="button"

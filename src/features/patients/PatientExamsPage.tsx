@@ -3,7 +3,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ArrowLeft, FileSearch } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { ApiError } from "../../api/client";
 import type {
@@ -24,6 +23,7 @@ import { Field } from "../../components/Field";
 import { useClinicTimeZone } from "../clinic/clinicTimeZone";
 import { ExamDetailPanel } from "./exams/ExamDetailPanel";
 import { ExamListPanel } from "./exams/ExamListPanel";
+import { ExamPager } from "./exams/ExamPager";
 import { clinicalReportKeys, useClinicalExamReport } from "./exams/clinicalReportQueries";
 import { flattenExamPages } from "./exams/examList";
 import { openExamDocumentInNewTab } from "./exams/examDocument";
@@ -130,15 +130,23 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
 
   const pageCapabilities = pages[0]?.capabilities ?? { canAttachDocument: false };
 
-  const selectExam = useCallback((examId: string | null) => {
+  // Anterior e próximo seguem a ordem da tabela, com os filtros que estiverem aplicados.
+  const selectedIndex = selectedExamId ? visibleExams.findIndex((exam) => exam.id === selectedExamId) : -1;
+  const previousExam = selectedIndex > 0 ? visibleExams[selectedIndex - 1] : null;
+  const nextExam = selectedIndex >= 0 ? visibleExams[selectedIndex + 1] ?? null : null;
+
+  // Abrir um exame troca a tabela pelo exame: quem abre pela tabela ou volta para ela ganha uma
+  // entrada no histórico, para o Voltar do navegador devolver a tabela. O resto substitui a atual.
+  const selectExam = useCallback((examId: string | null, { push = false }: { push?: boolean } = {}) => {
     setParams((previous) => {
       const next = new URLSearchParams(previous);
       if (examId) next.set("exame", examId);
       else next.delete("exame");
       next.delete("acao");
       return next;
-    }, { replace: true });
+    }, { replace: !push });
   }, [setParams]);
+  const openExam = useCallback((examId: string) => selectExam(examId, { push: true }), [selectExam]);
 
   const openAttach = useCallback(() => {
     setParams((previous) => {
@@ -181,7 +189,7 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
     patientName: patient.data?.name ?? "Paciente",
     exams: visibleExams.map(({ id, name, status }) => ({ id, name, status })),
     onPoll: poll,
-    onSelectExam: selectExam,
+    onSelectExam: openExam,
   });
 
   async function uploadExam(body: FormData, signal: AbortSignal) {
@@ -264,7 +272,12 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
   }
 
   if (patient.isLoading) {
-    return <div className={styles.initialLoading} role="status"><span>Carregando paciente e exames…</span><i data-testid="exam-list-initial-skeleton" aria-hidden="true" /><i data-testid="exam-detail-initial-skeleton" aria-hidden="true" /></div>;
+    return (
+      <div className={styles.initialLoading} role="status">
+        <span>Carregando paciente e exames…</span>
+        <i data-testid={selectedExamId ? "exam-detail-initial-skeleton" : "exam-list-initial-skeleton"} aria-hidden="true" />
+      </div>
+    );
   }
   if (patient.isError || !patient.data) {
     return <ErrorBlock message={patient.error instanceof ApiError && patient.error.status === 404 ? "Este paciente não existe ou não está no seu escopo de atendimento." : "Não foi possível carregar o paciente."} retry={() => void patient.refetch()} />;
@@ -299,38 +312,35 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
           setAttachedExamId(examId);
           if (examId) invalidate();
         }}
-        onOpenExam={selectExam}
+        onOpenExam={openExam}
         onClose={closeAttach}
       />
 
-      {selected?.status === "Em revisão" && selected.draftRevision && selected.capabilities.canEditRevision ? (
-        <div className={styles.reviewMode}>
-          <Button className={styles.reviewBack} type="button" variant="ghost" onClick={() => selectExam(null)}><ArrowLeft size={16} aria-hidden="true" />Voltar aos exames</Button>
-          <ExamRevisionEditor
-            exam={selected}
-            loadDocument={loadSelectedDocument}
-            onClassify={classifyExam}
-            onSaveDraft={saveDraft}
-            onValidate={validateRevision}
-            onDiscard={discardFailedExam}
-            onCompleted={complete}
-            onReload={() => void detail.refetch()}
-          />
-        </div>
+      {!selectedExamId ? (
+        <ExamListPanel timeZone={timeZone} pages={pages} capabilities={pageCapabilities} filters={filters} isLoading={list.isLoading} error={list.error instanceof Error ? list.error : null} isFetchingNextPage={list.isFetchingNextPage} hasNextPage={list.hasNextPage} onFiltersChange={setFilters} onSelect={openExam} onLoadMore={() => void list.fetchNextPage()} onRetry={() => void list.refetch()} onAttach={openAttach} onOpenDocument={openListDocument} />
       ) : (
-      <div className={`${styles.workspace} ${selectedExamId ? styles.hasSelection : ""}`}>
-        <div className={styles.listColumn}>
-          <ExamListPanel timeZone={timeZone} pages={pages} capabilities={pageCapabilities} filters={filters} selectedExamId={selectedExamId} isLoading={list.isLoading} error={list.error instanceof Error ? list.error : null} isFetchingNextPage={list.isFetchingNextPage} hasNextPage={list.hasNextPage} onFiltersChange={setFilters} onSelect={selectExam} onLoadMore={() => void list.fetchNextPage()} onRetry={() => void list.refetch()} onAttach={openAttach} onOpenDocument={openListDocument} />
-        </div>
-
-        <div className={styles.detailColumn}>
-          {selectedExamId ? <Button className={styles.mobileBack} type="button" variant="ghost" onClick={() => selectExam(null)}><ArrowLeft size={16} aria-hidden="true" />Voltar aos exames</Button> : null}
-          {!selectedExamId ? (
-            <section className={styles.detailEmpty}><FileSearch size={28} aria-hidden="true" /><h2>Selecione um exame</h2><p>Abra um laudo em processamento, em revisão ou validado para ver os detalhes.</p></section>
-          ) : detail.isLoading ? (
+        <div className={styles.openExam}>
+          <ExamPager
+            position={selectedIndex < 0 ? null : { index: selectedIndex, total: list.hasNextPage ? null : visibleExams.length }}
+            onBack={() => selectExam(null, { push: true })}
+            onPrevious={previousExam ? () => selectExam(previousExam.id) : undefined}
+            onNext={nextExam ? () => selectExam(nextExam.id) : undefined}
+          />
+          {detail.isLoading ? (
             <section className={styles.detailFeedback}><LoadingBlock label="Carregando o exame…" /></section>
           ) : detail.isError || !selected ? (
             <section className={styles.detailFeedback}><ErrorBlock message="Não foi possível carregar este exame." retry={() => void detail.refetch()} /></section>
+          ) : selected.status === "Em revisão" && selected.draftRevision && selected.capabilities.canEditRevision ? (
+            <ExamRevisionEditor
+              exam={selected}
+              loadDocument={loadSelectedDocument}
+              onClassify={classifyExam}
+              onSaveDraft={saveDraft}
+              onValidate={validateRevision}
+              onDiscard={discardFailedExam}
+              onCompleted={complete}
+              onReload={() => void detail.refetch()}
+            />
           ) : (
             <>
               <ExamDetailPanel exam={selected} timeZone={timeZone} report={selected.status === "Validado" ? clinicalReport.data : undefined} loadDocument={loadSelectedDocument} analysisAvailability={analysisAvailability.data ?? null} onRetry={reprocessExam} onDiscard={discardFailedExam} onReload={() => void detail.refetch()} onOpenCorrection={() => setOpeningCorrection(true)} onEditRevision={() => document.getElementById("exam-revision-editor")?.focus()} onShowHistory={() => setHistoryOpen((value) => !value)} />
@@ -345,7 +355,6 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
             </>
           )}
         </div>
-      </div>
       )}
     </div>
   );
