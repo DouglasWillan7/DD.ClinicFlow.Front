@@ -4,10 +4,13 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { RegisterPage } from "./RegisterPage";
 
-const { navigateMock, registerClinicOwnerMock } = vi.hoisted(() => ({
+const { navigateMock, registerClinicOwnerMock, lookupCepMock } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
   registerClinicOwnerMock: vi.fn(),
+  lookupCepMock: vi.fn(),
 }));
+
+vi.mock("../components/cepLookup", () => ({ lookupCep: lookupCepMock }));
 
 vi.mock("./AuthProvider", () => ({
   useAuth: () => ({ registerClinicOwner: registerClinicOwnerMock }),
@@ -43,6 +46,16 @@ describe("RegisterPage", () => {
   beforeEach(() => {
     navigateMock.mockReset();
     registerClinicOwnerMock.mockReset();
+    lookupCepMock.mockReset();
+    lookupCepMock.mockResolvedValue({
+      kind: "found",
+      address: {
+        street: "Avenida Paulista",
+        neighborhood: "Bela Vista",
+        city: "São Paulo",
+        state: "SP",
+      },
+    });
   });
 
   test("usa documento como login e exige os contatos do vínculo", async () => {
@@ -65,8 +78,30 @@ describe("RegisterPage", () => {
     await user.click(screen.getByRole("button", { name: "Voltar" }));
 
     expect(screen.getByLabelText("Nome completo")).toHaveValue("Marina Lopes");
-    expect(screen.getByLabelText("Documento")).toHaveValue("52998224725");
+    expect(screen.getByLabelText("Documento")).toHaveValue("529.982.247-25");
     expect(screen.getByLabelText("E-mail nesta clínica")).toHaveValue("marina@clinica.com.br");
+  });
+
+  test("o CPF ganha a máscara enquanto é digitado e a perde ao trocar para passaporte", async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+    const document = screen.getByLabelText("Documento");
+
+    await user.type(document, "5299");
+    expect(document).toHaveValue("529.9");
+    await user.type(document, "8224725999");
+    expect(document).toHaveValue("529.982.247-25");
+    // Apagar os dois dígitos finais leva o hífen junto, sem deixá-lo pendurado.
+    await user.type(document, "{Backspace}{Backspace}");
+    expect(document).toHaveValue("529.982.247");
+
+    await user.selectOptions(screen.getByLabelText("Tipo"), "PASSPORT");
+    await user.clear(document);
+    await user.type(document, "FX123456");
+    expect(document).toHaveValue("FX123456");
+
+    await user.selectOptions(screen.getByLabelText("Tipo"), "CPF");
+    expect(document).toHaveValue("123.456");
   });
 
   test("RQE sem especialidade não avança: pede a especialidade a que ele se refere", async () => {
@@ -88,8 +123,12 @@ describe("RegisterPage", () => {
     await reachClinicStep(user);
 
     await user.type(screen.getByLabelText("Nome da clínica"), "Clínica Horizonte");
-    await user.type(screen.getByLabelText("Registro da clínica"), "11.444.777/0001-61");
-    await user.type(screen.getByLabelText("Endereço"), "Av. Paulista, 1000, São Paulo - SP");
+    await user.type(screen.getByLabelText("Registro da clínica"), "11444777000161");
+    expect(screen.getByLabelText("Registro da clínica")).toHaveValue("11.444.777/0001-61");
+    await user.type(screen.getByLabelText("CEP"), "01310100");
+    expect(await screen.findByDisplayValue("Avenida Paulista")).toBeVisible();
+    await user.type(screen.getByLabelText("Número"), "1000");
+    await user.type(screen.getByLabelText("Complemento"), "Sala 12");
     await user.click(screen.getByText(/Li e aceito/));
     await user.click(screen.getByRole("button", { name: "Concluir cadastro" }));
 
@@ -106,7 +145,17 @@ describe("RegisterPage", () => {
       clinicRegistrationCountryCode: "BR",
       clinicRegistrationType: "CNPJ",
       clinicRegistrationNumber: "11.444.777/0001-61",
-      clinicAddress: "Av. Paulista, 1000, São Paulo - SP",
+      clinicAddress: null,
+      clinicAddressDetails: {
+        countryCode: "BR",
+        postalCode: "01310-100",
+        street: "Avenida Paulista",
+        number: "1000",
+        complement: "Sala 12",
+        neighborhood: "Bela Vista",
+        city: "São Paulo",
+        state: "SP",
+      },
       professionalAuthority: "CRM",
       professionalRegistrationNumber: "123456",
       professionalRegistrationRegion: "SP",
@@ -118,6 +167,71 @@ describe("RegisterPage", () => {
       termsVersion: "clinicflow-terms-v1",
     });
     expect(navigateMock).toHaveBeenCalledWith("/app/configuracoes/clinica", { replace: true });
+  });
+
+  test("endereço começado e incompleto não conclui: pede o que falta", async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+    await reachClinicStep(user);
+    await user.type(screen.getByLabelText("Nome da clínica"), "Clínica Horizonte");
+    await user.type(screen.getByLabelText("Registro da clínica"), "11444777000161");
+    await user.type(screen.getByLabelText("CEP"), "01310100");
+    expect(await screen.findByDisplayValue("Avenida Paulista")).toBeVisible();
+    await user.click(screen.getByText(/Li e aceito/));
+    await user.click(screen.getByRole("button", { name: "Concluir cadastro" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Informe o número do endereço.");
+    expect(registerClinicOwnerMock).not.toHaveBeenCalled();
+  });
+
+  test("sem endereço o cadastro segue, com os dois campos de endereço nulos", async () => {
+    const user = userEvent.setup();
+    registerClinicOwnerMock.mockResolvedValue({});
+    render(<RegisterPage />);
+    await reachClinicStep(user);
+    await user.type(screen.getByLabelText("Nome da clínica"), "Clínica Horizonte");
+    await user.type(screen.getByLabelText("Registro da clínica"), "11444777000161");
+    await user.click(screen.getByText(/Li e aceito/));
+    await user.click(screen.getByRole("button", { name: "Concluir cadastro" }));
+
+    expect(registerClinicOwnerMock).toHaveBeenCalledWith(
+      expect.objectContaining({ clinicAddress: null, clinicAddressDetails: null }),
+    );
+    expect(lookupCepMock).not.toHaveBeenCalled();
+  });
+
+  test("clínica de outro país troca CEP e UF por código postal e região, sem busca", async () => {
+    const user = userEvent.setup();
+    registerClinicOwnerMock.mockResolvedValue({});
+    render(<RegisterPage />);
+    await reachClinicStep(user);
+    await user.type(screen.getByLabelText("Nome da clínica"), "Clínica Tejo");
+    await user.selectOptions(screen.getByLabelText("País do registro"), "PT");
+    await user.type(screen.getByLabelText("Registro da clínica"), "501234567");
+    await user.type(screen.getByLabelText("Código postal"), "1000-001");
+    await user.type(screen.getByLabelText("Logradouro"), "Avenida da Liberdade");
+    await user.type(screen.getByLabelText("Número"), "10");
+    await user.type(screen.getByLabelText("Cidade"), "Lisboa");
+    await user.type(screen.getByLabelText("Estado / região"), "Lisboa");
+    await user.click(screen.getByText(/Li e aceito/));
+    await user.click(screen.getByRole("button", { name: "Concluir cadastro" }));
+
+    expect(lookupCepMock).not.toHaveBeenCalled();
+    expect(registerClinicOwnerMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clinicRegistrationNumber: "501234567",
+        clinicAddressDetails: {
+          countryCode: "PT",
+          postalCode: "1000-001",
+          street: "Avenida da Liberdade",
+          number: "10",
+          complement: null,
+          neighborhood: null,
+          city: "Lisboa",
+          state: "Lisboa",
+        },
+      }),
+    );
   });
 
   test("preserva o formulário e mostra conflito retornado pela API", async () => {

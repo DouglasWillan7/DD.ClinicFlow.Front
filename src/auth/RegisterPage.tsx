@@ -7,10 +7,23 @@ import { InternationalPhoneField } from "../components/InternationalPhoneField";
 import { useAuth } from "./AuthProvider";
 import {
   documentCountries,
+  documentForRequest,
   documentPlaceholder,
   documentTypesFor,
+  formatDocumentInput,
   recoveryIdentitySchema,
 } from "./documentIdentity";
+import {
+  adaptAddressToCountry,
+  emptyAddress,
+  firstAddressError,
+  isAddressBlank,
+  toAddressDetails,
+  validateAddress,
+  type AddressValues,
+} from "../components/address";
+import { AddressFields } from "../components/AddressFields";
+import { formatCnpj } from "../components/masks";
 import { medicalSpecialties } from "../components/medicalSpecialties";
 import { normalizeRqe, rqeWithoutSpecialtyMessage } from "../components/rqe";
 import { validPassword } from "./passwordPolicy";
@@ -49,7 +62,7 @@ interface RegisterValues {
   clinicRegistrationCountryCode: string;
   clinicRegistrationType: string;
   clinicRegistrationNumber: string;
-  clinicAddress: string;
+  clinicAddress: AddressValues;
 }
 
 const initialValues: RegisterValues = {
@@ -72,11 +85,16 @@ const initialValues: RegisterValues = {
   clinicRegistrationCountryCode: "BR",
   clinicRegistrationType: "CNPJ",
   clinicRegistrationNumber: "",
-  clinicAddress: "",
+  clinicAddress: emptyAddress,
 };
 
 function registrationTypesFor(countryCode: string) {
   return clinicRegistrationTypes[countryCode] ?? [{ code: "TAX", label: "Registro fiscal" }];
+}
+
+/** Só o CNPJ tem formato fixo; os registros dos outros países ficam como foram digitados. */
+function formatClinicRegistration(registrationType: string, value: string) {
+  return registrationType === "CNPJ" ? formatCnpj(value) : value;
 }
 
 function passwordStrength(password: string) {
@@ -110,20 +128,60 @@ export function RegisterPage() {
       setError("");
     };
 
+  // Trocar o país ou o tipo refaz a máscara sobre o que já foi digitado.
   const updateDocumentCountry = (event: ChangeEvent<HTMLSelectElement>) => {
     const countryCode = event.target.value;
     const documentType = documentTypesFor(countryCode)[0].code;
-    setValues((current) => ({ ...current, countryCode, documentType }));
+    setValues((current) => ({
+      ...current,
+      countryCode,
+      documentType,
+      document: formatDocumentInput(countryCode, documentType, current.document),
+    }));
+    setError("");
+  };
+
+  const updateDocumentType = (event: ChangeEvent<HTMLSelectElement>) => {
+    const documentType = event.target.value;
+    setValues((current) => ({
+      ...current,
+      documentType,
+      document: formatDocumentInput(current.countryCode, documentType, current.document),
+    }));
+    setError("");
+  };
+
+  const updateDocument = (event: ChangeEvent<HTMLInputElement>) => {
+    const typed = event.target.value;
+    setValues((current) => ({
+      ...current,
+      document: formatDocumentInput(current.countryCode, current.documentType, typed),
+    }));
     setError("");
   };
 
   const updateClinicCountry = (event: ChangeEvent<HTMLSelectElement>) => {
     const clinicRegistrationCountryCode = event.target.value;
     const clinicRegistrationType = registrationTypesFor(clinicRegistrationCountryCode)[0].code;
+    // O endereço é do mesmo país do registro: CEP e UF só valem para o Brasil.
     setValues((current) => ({
       ...current,
       clinicRegistrationCountryCode,
       clinicRegistrationType,
+      clinicRegistrationNumber: formatClinicRegistration(
+        clinicRegistrationType,
+        current.clinicRegistrationNumber,
+      ),
+      clinicAddress: adaptAddressToCountry(clinicRegistrationCountryCode, current.clinicAddress),
+    }));
+    setError("");
+  };
+
+  const updateClinicRegistrationNumber = (event: ChangeEvent<HTMLInputElement>) => {
+    const typed = event.target.value;
+    setValues((current) => ({
+      ...current,
+      clinicRegistrationNumber: formatClinicRegistration(current.clinicRegistrationType, typed),
     }));
     setError("");
   };
@@ -189,6 +247,17 @@ export function RegisterPage() {
       setError("Informe o nome e o registro da clínica.");
       return;
     }
+    // O endereço segue opcional no cadastro, mas começado tem de estar completo.
+    const hasAddress = !isAddressBlank(values.clinicAddress);
+    if (hasAddress) {
+      const addressError = firstAddressError(
+        validateAddress(values.clinicRegistrationCountryCode, values.clinicAddress),
+      );
+      if (addressError) {
+        setError(addressError);
+        return;
+      }
+    }
     if (!termsAccepted) {
       setError("É preciso aceitar os Termos de Uso para concluir.");
       return;
@@ -197,7 +266,7 @@ export function RegisterPage() {
     const request: RegisterClinicOwnerRequest = {
       countryCode: values.countryCode,
       documentType: values.documentType,
-      document: values.document.trim(),
+      document: documentForRequest(values.countryCode, values.documentType, values.document),
       name: values.name.trim(),
       email: values.email.trim().toLowerCase(),
       phone: values.phone,
@@ -207,7 +276,10 @@ export function RegisterPage() {
       clinicRegistrationCountryCode: values.clinicRegistrationCountryCode,
       clinicRegistrationType: values.clinicRegistrationType,
       clinicRegistrationNumber: values.clinicRegistrationNumber.trim(),
-      clinicAddress: values.clinicAddress.trim() || null,
+      clinicAddress: null,
+      clinicAddressDetails: hasAddress
+        ? toAddressDetails(values.clinicRegistrationCountryCode, values.clinicAddress)
+        : null,
       professionalAuthority: values.professionalAuthority.trim(),
       professionalRegistrationNumber: values.professionalRegistrationNumber.trim(),
       professionalRegistrationRegion: values.professionalRegistrationRegion.trim() || null,
@@ -277,7 +349,7 @@ export function RegisterPage() {
                 </select>
               </Field>
               <Field label="Tipo">
-                <select value={values.documentType} onChange={update("documentType")}>
+                <select value={values.documentType} onChange={updateDocumentType}>
                   {documentTypesFor(values.countryCode).map((type) => (
                     <option key={type.code} value={type.code}>{type.label}</option>
                   ))}
@@ -290,7 +362,7 @@ export function RegisterPage() {
                 inputMode={values.countryCode === "BR" && values.documentType === "CPF" ? "numeric" : "text"}
                 placeholder={documentPlaceholder(values.countryCode, values.documentType)}
                 value={values.document}
-                onChange={update("document")}
+                onChange={updateDocument}
               />
             </Field>
             <Field label="E-mail nesta clínica">
@@ -470,19 +542,23 @@ export function RegisterPage() {
             </div>
             <Field label="Registro da clínica">
               <input
+                inputMode={values.clinicRegistrationType === "CNPJ" ? "numeric" : "text"}
                 placeholder={values.clinicRegistrationType === "CNPJ" ? "00.000.000/0000-00" : "Número do registro"}
                 value={values.clinicRegistrationNumber}
-                onChange={update("clinicRegistrationNumber")}
+                onChange={updateClinicRegistrationNumber}
               />
             </Field>
-            <Field label="Endereço">
-              <input
-                autoComplete="street-address"
-                placeholder="Rua, número, cidade, região e país"
-                value={values.clinicAddress}
-                onChange={update("clinicAddress")}
-              />
-            </Field>
+            <AddressFields
+              className={styles.address}
+              legend="Endereço da clínica"
+              name="clinic-address"
+              countryCode={values.clinicRegistrationCountryCode}
+              value={values.clinicAddress}
+              onChange={(clinicAddress) => {
+                setValues((current) => ({ ...current, clinicAddress }));
+                setError("");
+              }}
+            />
             <label className={styles.terms}>
               <input
                 type="checkbox"

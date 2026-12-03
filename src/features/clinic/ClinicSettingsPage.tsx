@@ -2,11 +2,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isPossiblePhoneNumber } from "libphonenumber-js";
 import { useEffect, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { ApiError } from "../../api/client";
 import type { Clinic, ClinicPlan } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
+import {
+  emptyAddress,
+  fromAddressDetails,
+  isAddressBlank,
+  toAddressDetails,
+  validateAddress,
+  type AddressErrors,
+  type AddressValues,
+} from "../../components/address";
+import { AddressFields } from "../../components/AddressFields";
 import { Button } from "../../components/Button";
 import {
   ErrorBlock,
@@ -21,20 +31,71 @@ import { ClinicSettingsHeader } from "./ClinicSettingsHeader";
 import { clinicTimeZones } from "./clinicTimeZone";
 import styles from "./SettingsLayout.module.css";
 
-const clinicSchema = z.object({
-  name: z.string().trim().min(2, "Informe o nome da clínica."),
-  phone: z
-    .string()
-    .trim()
-    .refine(
-      (value) => isPossiblePhoneNumber(value),
-      "Informe um telefone válido para o país selecionado.",
-    ),
-  address: z.string().trim().min(5, "Informe o endereço da clínica.").max(300),
-  timeZoneId: z.string().min(1),
-});
+const clinicSchema = z
+  .object({
+    name: z.string().trim().min(2, "Informe o nome da clínica."),
+    phone: z
+      .string()
+      .trim()
+      .refine(
+        (value) => isPossiblePhoneNumber(value),
+        "Informe um telefone válido para o país selecionado.",
+      ),
+    addressCountryCode: z.string().length(2),
+    address: z.object({
+      postalCode: z.string(),
+      street: z.string(),
+      number: z.string(),
+      complement: z.string(),
+      neighborhood: z.string(),
+      city: z.string(),
+      state: z.string(),
+    }),
+    // Texto livre de antes do endereço em campos. Não é editado: só decide se os campos
+    // podem ficar vazios, para a clínica antiga salvar o resto sem redigitar o endereço.
+    legacyAddress: z.string(),
+    timeZoneId: z.string().min(1),
+  })
+  .superRefine((value, context) => {
+    if (isAddressBlank(value.address)) {
+      if (!value.legacyAddress.trim()) {
+        context.addIssue({
+          code: "custom",
+          path: ["address", "postalCode"],
+          message: "Informe o endereço da clínica.",
+        });
+      }
+      return;
+    }
+    const errors = validateAddress(value.addressCountryCode, value.address);
+    for (const [field, message] of Object.entries(errors)) {
+      context.addIssue({ code: "custom", path: ["address", field], message });
+    }
+  });
 
 type ClinicForm = z.infer<typeof clinicSchema>;
+
+function clinicFormValues(clinic: Clinic): ClinicForm {
+  const details = clinic.addressDetails ?? null;
+  return {
+    name: clinic.name,
+    phone: clinic.phone ?? "",
+    addressCountryCode: details?.countryCode ?? "BR",
+    address: fromAddressDetails(details),
+    legacyAddress: details ? "" : (clinic.address ?? ""),
+    timeZoneId: clinic.timeZoneId,
+  };
+}
+
+function addressErrorMessages(
+  errors: Partial<Record<keyof AddressValues, { message?: string }>> | undefined,
+): AddressErrors {
+  const messages: AddressErrors = {};
+  for (const [field, error] of Object.entries(errors ?? {})) {
+    if (error?.message) messages[field as keyof AddressValues] = error.message;
+  }
+  return messages;
+}
 const clinicKey = ["clinic", "current"] as const;
 
 export function ClinicSettingsPage() {
@@ -49,6 +110,7 @@ export function ClinicSettingsPage() {
     register,
     control,
     reset,
+    setValue,
     handleSubmit,
     formState: { errors },
   } = useForm<ClinicForm>({
@@ -56,27 +118,34 @@ export function ClinicSettingsPage() {
     defaultValues: {
       name: "",
       phone: "",
-      address: "",
+      addressCountryCode: "BR",
+      address: emptyAddress,
+      legacyAddress: "",
       timeZoneId: "America/Sao_Paulo",
     },
   });
+  const addressCountryCode = useWatch({ control, name: "addressCountryCode" });
+  const legacyAddress = useWatch({ control, name: "legacyAddress" });
 
   useEffect(() => {
-    if (query.data) {
-      reset({
-        name: query.data.name,
-        phone: query.data.phone ?? "",
-        address: query.data.address ?? "",
-        timeZoneId: query.data.timeZoneId,
-      });
-    }
+    if (query.data) reset(clinicFormValues(query.data));
   }, [query.data, reset]);
 
   const mutation = useMutation({
     mutationFn: (values: ClinicForm) =>
       request<Clinic>("/clinics/current", {
         method: "PUT",
-        body: JSON.stringify(values),
+        body: JSON.stringify({
+          name: values.name,
+          phone: values.phone,
+          timeZoneId: values.timeZoneId,
+          // A linha atual vai junto sem alteração: a API a ignora quando recebe os campos, e
+          // é ela que mantém o texto livre da clínica antiga que salvou sem preenchê-los.
+          address: query.data?.address ?? null,
+          addressDetails: isAddressBlank(values.address)
+            ? null
+            : toAddressDetails(values.addressCountryCode, values.address),
+        }),
       }),
     onSuccess: (clinic) => {
       queryClient.setQueryData(clinicKey, clinic);
@@ -172,13 +241,30 @@ export function ClinicSettingsPage() {
                     </option>
                   ))}
                 </SelectField>
-                <Field
-                  className={styles.wide}
-                  label="Endereço"
-                  placeholder="Rua, número, complemento, bairro e cidade"
-                  error={errors.address?.message}
-                  {...register("address")}
-                />
+                <div className={styles.wide}>
+                  <Controller
+                    name="address"
+                    control={control}
+                    render={({ field }) => (
+                      <AddressFields
+                        legend="Endereço"
+                        countryCode={addressCountryCode}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onCountryChange={(countryCode) =>
+                          setValue("addressCountryCode", countryCode, { shouldDirty: true })
+                        }
+                        errors={addressErrorMessages(errors.address)}
+                      />
+                    )}
+                  />
+                  {legacyAddress ? (
+                    <p className={styles.legacyAddress}>
+                      Endereço atual: <strong>{legacyAddress}</strong>. Ele continua valendo
+                      até você preencher os campos acima.
+                    </p>
+                  ) : null}
+                </div>
                 <div className={styles.actions}>
                   {saved ? <SuccessNote>Dados atualizados.</SuccessNote> : null}
                   {mutation.isError ? (
