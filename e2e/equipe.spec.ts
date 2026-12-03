@@ -416,6 +416,9 @@ test("administração cria médico por documento com contato e duração context
   await createMember.click();
   await page.getByLabel("Nome completo").fill("Dra. Helena Martins");
   await page.getByRole("textbox", { name: "Documento", exact: true }).fill("41288732090");
+  // O campo mostra o CPF com a máscara; a API recebe só os dígitos (conferido no payload).
+  await expect(page.getByRole("textbox", { name: "Documento", exact: true }))
+    .toHaveValue("412.887.320-90");
   await page.getByLabel("E-mail na clínica").fill("helena@centro.test");
   await page.getByRole("textbox", { name: "Telefone", exact: true }).fill("11999998888");
   await page.getByRole("radio", { name: /Médico/ }).check();

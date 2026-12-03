@@ -4,6 +4,7 @@ import type {
   ClinicRole,
   DoctorMembershipProfile,
 } from "../../api/types";
+import { documentForRequest } from "../../auth/documentIdentity";
 import { normalizeRegion } from "../../components/address";
 import { rqeWithoutSpecialtyMessage } from "../../components/rqe";
 import { practiceAreasMaxLength } from "./practiceAreas";
@@ -244,7 +245,8 @@ export function toClinicMemberPayload(
   return {
     documentCountryCode: value.countryCode,
     documentType: value.documentType,
-    document: value.document.trim(),
+    // O CPF vai sem a máscara do campo, como no login.
+    document: documentForRequest(value.countryCode, value.documentType, value.document),
     name: value.name.trim(),
     ...shared,
   };
