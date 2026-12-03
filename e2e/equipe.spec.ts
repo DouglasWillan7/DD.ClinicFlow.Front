@@ -55,6 +55,7 @@ const doctor = {
   displayName: "Dra. Helena Martins",
   documentCountryCode: "BR",
   documentType: "CPF",
+  document: "52998224725",
   documentMasked: "***.982.247-**",
   status: "Active",
   role: "Doctor",
@@ -470,7 +471,9 @@ for (const width of [1440, 390]) {
     await expect(identity.getByLabel("Nome completo")).toHaveValue("Dra. Helena Martins");
     await expect(identity.getByLabel("País do documento")).toHaveValue("Brasil");
     await expect(identity.getByLabel("Tipo de documento")).toHaveValue("CPF");
-    await expect(identity.getByLabel("Documento", { exact: true })).toHaveValue("***.982.247-**");
+    // Quem administra a clínica vê o documento inteiro, no formato do CPF.
+    await expect(identity.getByLabel("Documento", { exact: true })).toHaveValue("529.982.247-25");
+    await page.screenshot({ path: `test-results/equipe-vinculo-documento-inteiro-${width}.png` });
     await expect(identity.getByLabel("Documento", { exact: true })).not.toBeEditable();
     // Continua a ordem do cadastro: identificação, contatos, papel.
     const headings = await page.getByRole("heading", { level: 3 }).allTextContents();

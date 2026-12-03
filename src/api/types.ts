@@ -246,11 +246,13 @@ export interface ClinicMember {
   clinicId: string;
   displayName: string | null;
   /**
-   * Identificação do cadastro. O documento é o login da pessoa e a API só o devolve
-   * mascarado; os três campos faltam em respostas de uma API anterior a eles.
+   * Identificação do cadastro, só nas respostas da administração de vínculos. `document` é o
+   * documento inteiro, como foi cadastrado; uma API anterior a ele manda só `documentMasked`
+   * (parte escondida), e uma anterior aos dois não manda nenhum destes campos.
    */
   documentCountryCode?: string;
   documentType?: string;
+  document?: string;
   documentMasked?: string;
   status: UserClinicStatus;
   role: ClinicRole;
