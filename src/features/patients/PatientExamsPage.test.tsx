@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../../api/client";
@@ -132,16 +132,85 @@ beforeEach(() => {
   requestBlobMock.mockResolvedValue(new Blob(["%PDF-1.7\nfixture"], { type: "application/pdf" }));
 });
 
-test("carregamento inicial preserva skeletons distintos de lista e detalhe", () => {
+test("carregamento inicial mostra o skeleton da tabela, ou o do exame quando o link já abre um", () => {
   requestMock.mockImplementation((path: string, init?: RequestInit) => {
     if (path === `/patients/${patient.id}`) return new Promise(() => undefined);
     return defaultRequest(path, init);
   });
-  renderPage();
+  const view = renderPage();
 
   expect(screen.getByRole("status")).toHaveTextContent("Carregando paciente e exames");
   expect(screen.getByTestId("exam-list-initial-skeleton")).toBeInTheDocument();
+  expect(screen.queryByTestId("exam-detail-initial-skeleton")).not.toBeInTheDocument();
+  view.unmount();
+
+  renderPage(`/app/pacientes/${patient.id}/exames?exame=${summaries[0].id}`);
   expect(screen.getByTestId("exam-detail-initial-skeleton")).toBeInTheDocument();
+  expect(screen.queryByTestId("exam-list-initial-skeleton")).not.toBeInTheDocument();
+});
+
+test("a tabela lista os exames em largura total e não mostra exame até um ser aberto", async () => {
+  renderPage();
+
+  const table = await screen.findByRole("table", { name: "Exames" });
+  expect(within(table).getAllByRole("rowheader").map((header) => header.textContent))
+    .toEqual(["Perfil lipídico", "Hemograma"]);
+  expect(screen.getByText("2 laudos")).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Navegação entre exames" })).not.toBeInTheDocument();
+  expect(requestMock).not.toHaveBeenCalledWith(`/exams/${summaries[0].id}`);
+});
+
+test("abrir pela tabela troca a tabela pelo exame, com posição e vizinhos na ordem da tabela", async () => {
+  const user = userEvent.setup();
+  requestMock.mockImplementation((path: string, init?: RequestInit) => {
+    if (path.startsWith("/exams/") && !path.startsWith("/exams/patients/") && path !== "/exams/analysis-availability" && !init?.method) {
+      return Promise.resolve(rawDetail(path.split("/")[2], { status: "Processando", draftRevision: null, capabilities: { ...capabilities, canEditRevision: false, canValidate: false } }));
+    }
+    return defaultRequest(path, init);
+  });
+  renderPage();
+  const entriesBefore = window.history.length;
+
+  await user.click(await screen.findByRole("button", { name: "Perfil lipídico" }));
+
+  await waitFor(() => expect(window.location.search).toBe(`?exame=${summaries[0].id}`));
+  // Abrir entra no histórico: o Voltar do navegador devolve a tabela.
+  expect(window.history.length).toBe(entriesBefore + 1);
+  expect(await screen.findByRole("heading", { name: "Perfil lipídico" })).toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "Exames" })).not.toBeInTheDocument();
+
+  const pager = screen.getByRole("navigation", { name: "Navegação entre exames" });
+  expect(within(pager).getByText("Exame 1 de 2")).toBeInTheDocument();
+  expect(within(pager).getByRole("button", { name: "Exame anterior" })).toBeDisabled();
+
+  await user.click(within(pager).getByRole("button", { name: "Próximo exame" }));
+  await waitFor(() => expect(window.location.search).toBe(`?exame=${summaries[1].id}`));
+  // Passar para o vizinho não empilha histórico.
+  expect(window.history.length).toBe(entriesBefore + 1);
+  expect(await screen.findByRole("heading", { name: "Hemograma" })).toBeInTheDocument();
+  expect(within(pager).getByText("Exame 2 de 2")).toBeInTheDocument();
+  expect(within(pager).getByRole("button", { name: "Próximo exame" })).toBeDisabled();
+
+  await user.click(within(pager).getByRole("button", { name: "Voltar aos exames" }));
+  await waitFor(() => expect(window.location.search).toBe(""));
+  expect(await screen.findByRole("table", { name: "Exames" })).toBeInTheDocument();
+});
+
+test("exame aberto por link que não está na lista carregada fica sem posição nem vizinhos", async () => {
+  const outsideId = "99999999-9999-4999-8999-999999999999";
+  requestMock.mockImplementation((path: string, init?: RequestInit) => {
+    if (path === `/exams/${outsideId}` && !init?.method) {
+      return Promise.resolve(rawDetail(outsideId, { status: "Processando", draftRevision: null, capabilities: { ...capabilities, canEditRevision: false, canValidate: false } }));
+    }
+    return defaultRequest(path, init);
+  });
+  renderPage(`/app/pacientes/${patient.id}/exames?exame=${outsideId}`);
+
+  expect(await screen.findByRole("heading", { name: "Perfil lipídico" })).toBeInTheDocument();
+  const pager = screen.getByRole("navigation", { name: "Navegação entre exames" });
+  expect(within(pager).getByRole("button", { name: "Voltar aos exames" })).toBeInTheDocument();
+  expect(within(pager).queryByText(/^Exame \d/)).not.toBeInTheDocument();
+  expect(within(pager).queryByRole("button", { name: "Próximo exame" })).not.toBeInTheDocument();
 });
 
 test("deep link de revisão abre o workspace focado e o documento autenticado", async () => {
@@ -294,7 +363,7 @@ test("primeira validação atualiza laudo e resumo já em cache sem remount ou f
   await waitFor(() => expect(client.getQueryData(clinicalReportKeys.summary(patient.id))).toEqual(updatedSummary));
 });
 
-test("loading e falha do relatório validado permanecem na coluna de detalhe", async () => {
+test("loading e falha do relatório validado aparecem junto do exame aberto", async () => {
   const activeRevision = {
     ...rawDetail().draftRevision,
     status: "Validada",
@@ -327,12 +396,12 @@ test("loading e falha do relatório validado permanecem na coluna de detalhe", a
 
   expect(await screen.findByText("Carregando laudo validado…")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Perfil lipídico" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Perfil lipídico/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Voltar aos exames" })).toBeInTheDocument();
 
   deferredReport.reject(new Error("report offline"));
   expect(await screen.findByText("Não foi possível carregar o laudo validado.")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Perfil lipídico" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Perfil lipídico/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Voltar aos exames" })).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   expect(await screen.findByRole("table", { name: "Todos os resultados" })).toBeInTheDocument();
@@ -347,7 +416,7 @@ test("seleção troca somente a query e busca o novo detalhe", async () => {
   expect(requestMock).toHaveBeenCalledWith(`/exams/${summaries[1].id}`);
 });
 
-test("busca, status e categoria consultam a lista sem remover exame selecionado", async () => {
+test("busca, estado e categoria consultam a lista e continuam aplicados depois de abrir um exame", async () => {
   const user = userEvent.setup();
   requestMock.mockImplementation((path: string, init?: RequestInit) => {
     if (path === `/exams/${summaries[0].id}` && !init?.method) {
@@ -355,24 +424,44 @@ test("busca, status e categoria consultam a lista sem remover exame selecionado"
     }
     return defaultRequest(path, init);
   });
-  renderPage(`/app/pacientes/${patient.id}/exames?exame=${summaries[0].id}&origem=atalho`);
-  await screen.findByRole("heading", { name: "Perfil lipídico" });
+  renderPage(`/app/pacientes/${patient.id}/exames?origem=atalho`);
 
-  await user.type(screen.getByRole("searchbox", { name: "Buscar exames" }), "perfil");
-  await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "Em revisão");
+  await user.type(await screen.findByRole("searchbox", { name: "Buscar exames" }), "perfil");
+  await user.click(screen.getByRole("button", { name: "Validados" }));
   await user.selectOptions(screen.getByRole("combobox", { name: "Categoria" }), "Laboratório");
 
   await waitFor(() => expect(requestMock).toHaveBeenCalledWith(
-    `/exams/patients/${patient.id}?search=perfil&statuses=EmRevisao&categories=Laboratorio`,
+    `/exams/patients/${patient.id}?search=perfil&statuses=Validado&categories=Laboratorio`,
   ));
-  expect(window.location.search).toBe(`?exame=${summaries[0].id}&origem=atalho`);
-  expect(screen.getByRole("heading", { name: "Perfil lipídico" })).toBeInTheDocument();
-  expect(screen.getByRole("searchbox", { name: "Buscar exames" })).toHaveValue("perfil");
-  expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("Em revisão");
+  expect(window.location.search).toBe("?origem=atalho");
+
+  await user.click(await screen.findByRole("button", { name: "Perfil lipídico" }));
+  await screen.findByRole("heading", { name: "Perfil lipídico" });
+  expect(window.location.search).toBe(`?origem=atalho&exame=${summaries[0].id}`);
+  await user.click(screen.getByRole("button", { name: "Voltar aos exames" }));
+
+  expect(await screen.findByRole("searchbox", { name: "Buscar exames" })).toHaveValue("perfil");
+  expect(screen.getByRole("button", { name: "Validados" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveValue("Laboratório");
+  expect(window.location.search).toBe("?origem=atalho");
 });
 
-test("carregar mais anexa sem duplicar e preserva filtros e grupos operacionais", async () => {
+test("Em aberto pede à API todos os estados que ainda não foram validados", async () => {
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.click(await screen.findByRole("button", { name: "Em aberto" }));
+
+  await waitFor(() => {
+    const listed = requestMock.mock.calls
+      .map(([path]) => new URL(String(path), "http://clinicflow.test"))
+      .find((url) => url.pathname === `/exams/patients/${patient.id}` && url.searchParams.has("statuses"));
+    expect(listed?.searchParams.get("statuses")?.split(",").sort())
+      .toEqual(["Anexado", "EmRevisao", "Falhou", "Pendente", "Processando"]);
+  });
+});
+
+test("carregar mais anexa sem duplicar, na ordem da API, e preserva os filtros", async () => {
   const user = userEvent.setup();
   const firstPage = [
     { ...summaries[0], id: "30000000-0000-4000-8000-000000000001", name: "Exame para revisar", status: "EmRevisao" },
@@ -407,13 +496,10 @@ test("carregar mais anexa sem duplicar e preserva filtros e grupos operacionais"
   await waitFor(() => expect(requestMock).toHaveBeenCalledWith(
     `/exams/patients/${patient.id}?search=Exame&categories=Laboratorio&cursor=cursor-2`,
   ));
-  expect(screen.getAllByRole("button", { name: /Exame repetido/ })).toHaveLength(1);
-  expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([
-    "Revisar", "Análise com falha", "Em andamento", "Histórico validado",
-  ]);
-  expect(screen.getByRole("button", { name: /Exame para revisar/ })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Exame com falha/ })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Exame validado/ })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getAllByRole("rowheader").map((header) => header.textContent)).toEqual([
+    "Exame para revisar", "Exame repetido", "Exame com falha", "Exame validado",
+  ]));
+  expect(screen.getByText("4 laudos neste filtro")).toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: "Buscar exames" })).toHaveValue("Exame");
   expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveValue("Laboratório");
   expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
@@ -431,13 +517,13 @@ test("nenhum resultado mantém filtros visíveis e limpar filtros reseta todos",
   await screen.findByText("Perfil lipídico");
 
   await user.type(screen.getByRole("searchbox", { name: "Buscar exames" }), "sem correspondência");
-  await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "Falhou");
+  await user.click(screen.getByRole("button", { name: "Em aberto" }));
   await user.selectOptions(screen.getByRole("combobox", { name: "Categoria" }), "Imagem");
   await user.click(screen.getByRole("checkbox", { name: "Incluir cancelados" }));
 
   expect(await screen.findByText("Nenhum exame corresponde aos filtros.")).toBeInTheDocument();
   const filters = screen.getByLabelText("Filtros de exames");
-  expect(within(filters).getByRole("combobox", { name: "Status" })).toHaveValue("Falhou");
+  expect(within(filters).getByRole("button", { name: "Em aberto" })).toHaveAttribute("aria-pressed", "true");
   expect(within(filters).getByRole("combobox", { name: "Categoria" })).toHaveValue("Imagem");
   expect(within(filters).getByRole("checkbox", { name: "Incluir cancelados" })).toBeChecked();
   expect(screen.getByRole("searchbox", { name: "Buscar exames" })).toHaveValue("sem correspondência");
@@ -446,7 +532,7 @@ test("nenhum resultado mantém filtros visíveis e limpar filtros reseta todos",
   await user.click(screen.getByRole("button", { name: "Limpar filtros" }));
   await waitFor(() => expect(requestMock).toHaveBeenCalledWith(`/exams/patients/${patient.id}`));
   expect(screen.getByRole("searchbox", { name: "Buscar exames" })).toHaveValue("");
-  expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("combobox", { name: "Categoria" })).toHaveValue("");
   expect(screen.getByRole("checkbox", { name: "Incluir cancelados" })).not.toBeChecked();
   expect(await screen.findByText("Perfil lipídico")).toBeInTheDocument();
@@ -515,7 +601,8 @@ test("com a lista vazia o anexo abre pelo cabeçalho da lista", async () => {
   expect(window.location.search).toBe("?acao=anexar");
 });
 
-test("falha da lista preserva detalhe selecionado e oferece retry específico", async () => {
+test("falha da lista não derruba o exame aberto e aparece, com retry, ao voltar para a tabela", async () => {
+  const user = userEvent.setup();
   requestMock.mockImplementation((path: string, init?: RequestInit) => {
     if (path.startsWith(`/exams/patients/${patient.id}`) && !init?.method) return Promise.reject(new Error("list offline"));
     if (path === `/exams/${summaries[0].id}` && !init?.method) {
@@ -524,8 +611,12 @@ test("falha da lista preserva detalhe selecionado e oferece retry específico", 
     return defaultRequest(path, init);
   });
   renderPage(`/app/pacientes/${patient.id}/exames?exame=${summaries[0].id}`);
+  expect(await screen.findByRole("heading", { name: "Perfil lipídico" })).toBeInTheDocument();
+  expect(screen.queryByText("Não foi possível carregar os exames.")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Voltar aos exames" }));
   expect(await screen.findByText("Não foi possível carregar os exames.")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Perfil lipídico" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
 });
 
 test("substitui o erro da lista por acesso clínico pendente no HTTP 403", async () => {
@@ -544,18 +635,22 @@ test("substitui o erro da lista por acesso clínico pendente no HTTP 403", async
     .toBeVisible();
   expect(screen.getByRole("button", { name: `Enviar autorização de ${patient.id}` }))
     .toBeVisible();
-  expect(screen.queryByText("Selecione um exame")).not.toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "Exames" })).not.toBeInTheDocument();
   expect(screen.queryByText("Algo saiu do fluxo")).not.toBeInTheDocument();
 });
 
-test("falha do detalhe preserva lista e oferece retry regional", async () => {
+test("falha do exame oferece retry no lugar e a tabela continua a um Voltar", async () => {
+  const user = userEvent.setup();
   requestMock.mockImplementation((path: string, init?: RequestInit) => {
     if (path === `/exams/${summaries[0].id}` && !init?.method) return Promise.reject(new Error("detail offline"));
     return defaultRequest(path, init);
   });
   renderPage(`/app/pacientes/${patient.id}/exames?exame=${summaries[0].id}`);
   expect(await screen.findByText("Não foi possível carregar este exame.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Perfil lipídico/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Voltar aos exames" }));
+  expect(await screen.findByRole("button", { name: "Perfil lipídico" })).toBeInTheDocument();
 });
 
 test("reprocessa falha pelo endpoint tipado e preserva seleção", async () => {
@@ -694,7 +789,7 @@ test("troca entre falhas cacheadas exige nova confirmação para o exame selecio
   await user.click(await screen.findByRole("button", { name: "Descartar laudo" }));
   expect(screen.getByRole("region", { name: "Confirmar descarte do laudo" })).toBeInTheDocument();
 
-  await user.click(screen.getByRole("button", { name: /Hemograma/ }));
+  await user.click(await screen.findByRole("button", { name: "Próximo exame" }));
   await waitFor(() => expect(window.location.search).toBe(`?exame=${secondId}`));
 
   expect(screen.getByRole("heading", { name: "Hemograma" })).toBeInTheDocument();
@@ -873,11 +968,9 @@ test("classificação converte categoria e envia a versão atual ao endpoint ver
   ));
 });
 
-test("mobile detail oferece voltar removendo somente exame da query", async () => {
+test("Voltar aos exames remove somente o exame da query", async () => {
+  const user = userEvent.setup();
   renderPage(`/app/pacientes/${patient.id}/exames?exame=${summaries[0].id}&origem=atalho`);
-  const buttons = await screen.findAllByRole("button", { hidden: true });
-  const back = buttons.find((button) => button.textContent?.includes("Voltar aos exames"));
-  expect(back).toBeDefined();
-  fireEvent.click(back!);
+  await user.click(await screen.findByRole("button", { name: "Voltar aos exames" }));
   await waitFor(() => expect(window.location.search).toBe("?origem=atalho"));
 });

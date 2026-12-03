@@ -46,7 +46,6 @@ function setup(overrides: Partial<React.ComponentProps<typeof ExamListPanel>> = 
     pages,
     capabilities: { canAttachDocument: true },
     filters,
-    selectedExamId: "review",
     isLoading: false,
     error: null,
     isFetchingNextPage: false,
@@ -61,14 +60,34 @@ function setup(overrides: Partial<React.ComponentProps<typeof ExamListPanel>> = 
   return { ...render(<ExamListPanel {...props} />), props };
 }
 
-test("renderiza grupos, categoria, status e seleção sem depender só da cor", () => {
-  setup();
+test("renderiza a tabela com exame, categoria, data, estado e documento na ordem recebida", () => {
+  setup({ onOpenDocument: vi.fn() });
 
-  expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent))
-    .toEqual(["Revisar", "Em andamento", "Histórico validado"]);
-  expect(screen.getByRole("button", { name: /Perfil lipídico/ })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: /Perfil lipídico/ })).toHaveTextContent("Laboratório");
-  expect(screen.getByRole("button", { name: /Perfil lipídico/ })).toHaveTextContent("Em revisão");
+  const table = screen.getByRole("table", { name: "Exames" });
+  expect(within(table).getAllByRole("columnheader").map((header) => header.textContent))
+    .toEqual(["Exame", "Categoria", "Atualizado em", "Estado", "Documento"]);
+  expect(within(table).getAllByRole("rowheader").map((header) => header.textContent))
+    .toEqual(["Perfil lipídico", "HbA1c", "Hemograma completo"]);
+
+  const row = screen.getByRole("row", { name: /Perfil lipídico/ });
+  expect(row).toHaveTextContent("Laboratório");
+  expect(row).toHaveTextContent("02/08/2026");
+  expect(within(row).getByLabelText("Status: Em revisão — revisão clínica necessária")).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Abrir PDF" })).toBeInTheDocument();
+  // Sem os grupos por estado da lista lateral: o estado tem coluna própria.
+  expect(screen.queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
+});
+
+test("diz quantos laudos há quando tudo já foi carregado, e não inventa total com páginas pendentes", () => {
+  const { rerender, props } = setup();
+  expect(screen.queryByText(/^\d+ laudos?/)).not.toBeInTheDocument();
+  expect(screen.getByText("Laudos e revisões do paciente.")).toBeInTheDocument();
+
+  rerender(<ExamListPanel {...props} hasNextPage={false} />);
+  expect(screen.getByText("3 laudos")).toBeInTheDocument();
+
+  rerender(<ExamListPanel {...props} hasNextPage={false} filters={{ ...filters, search: "a" }} />);
+  expect(screen.getByText("3 laudos neste filtro")).toBeInTheDocument();
 });
 
 test("os sete estados combinam rótulo, ícone semântico, tom e nome acessível exato", () => {
@@ -100,21 +119,27 @@ test("os sete estados combinam rótulo, ícone semântico, tom e nome acessível
   }
 });
 
-test("seleciona uma linha por controle de teclado/click", async () => {
+test("abre o exame pelo botão do nome, por teclado, ou clicando em qualquer ponto da linha", async () => {
   const user = userEvent.setup();
   const { props } = setup();
-  await user.click(screen.getByRole("button", { name: /HbA1c/ }));
-  expect(props.onSelect).toHaveBeenCalledWith("processing");
+
+  screen.getByRole("button", { name: "HbA1c" }).focus();
+  await user.keyboard("{Enter}");
+  expect(props.onSelect).toHaveBeenLastCalledWith("processing");
+  expect(props.onSelect).toHaveBeenCalledTimes(1);
+
+  await user.click(within(screen.getByRole("row", { name: /Hemograma completo/ })).getByText("Laboratório"));
+  expect(props.onSelect).toHaveBeenLastCalledWith("validated");
+  expect(props.onSelect).toHaveBeenCalledTimes(2);
 });
 
-test("busca preserva a seleção e altera somente filtros", async () => {
+test("busca altera somente os filtros", async () => {
   const { props } = setup();
   fireEvent.change(screen.getByRole("searchbox", { name: "Buscar exames" }), {
     target: { value: "tireoide" },
   });
   expect(props.onFiltersChange).toHaveBeenLastCalledWith({ ...filters, search: "tireoide" });
   expect(props.onSelect).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: /Perfil lipídico/ })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("cancelados só entram quando o usuário opta pelo filtro", async () => {
@@ -197,8 +222,6 @@ test("todo exame com documento abre o PDF pela linha, em qualquer estado da aná
     onOpenDocument,
   });
 
-  expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent))
-    .toEqual(["Análise com falha", "Documentos sem análise", "Cancelados"]);
   // Registro cancelado antigo, que nunca recebeu laudo, não tem o que abrir.
   const documentButtons = screen.getAllByRole("button", { name: "Abrir PDF" });
   expect(documentButtons).toHaveLength(2);
@@ -208,7 +231,7 @@ test("todo exame com documento abre o PDF pela linha, em qualquer estado da aná
   await user.click(documentButtons[0]);
 
   expect(onOpenDocument).toHaveBeenCalledWith("failed");
-  // Abrir o PDF não troca o exame selecionado.
+  // Abrir o PDF não abre o exame, embora o botão fique dentro da linha clicável.
   expect(props.onSelect).not.toHaveBeenCalled();
 });
 
@@ -230,9 +253,23 @@ test("avisa quando o PDF não abre e mantém a lista", async () => {
   expect(screen.getByText("Ultrassom")).toBeInTheDocument();
 });
 
-test("o filtro de status usa os rótulos da tela, incluindo documento sem análise", () => {
-  setup();
-  const status = screen.getByRole("combobox", { name: "Status" });
-  expect(within(status).getByRole("option", { name: "Análise falhou" })).toHaveValue("Falhou");
-  expect(within(status).getByRole("option", { name: "Sem análise" })).toHaveValue("Sem análise");
+test("os chips de estado filtram por Todos, Em aberto e Validados", async () => {
+  const user = userEvent.setup();
+  const { rerender, props } = setup();
+  const chips = screen.getByRole("group", { name: "Filtrar por estado" });
+  expect(within(chips).getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
+
+  await user.click(within(chips).getByRole("button", { name: "Em aberto" }));
+  const open = vi.mocked(props.onFiltersChange).mock.lastCall![0];
+  expect([...open.statuses].sort())
+    .toEqual(["Em revisão", "Falhou", "Pendente", "Processando", "Sem análise"].sort());
+
+  rerender(<ExamListPanel {...props} filters={open} />);
+  expect(within(chips).getByRole("button", { name: "Em aberto" })).toHaveAttribute("aria-pressed", "true");
+
+  await user.click(within(chips).getByRole("button", { name: "Validados" }));
+  expect(props.onFiltersChange).toHaveBeenLastCalledWith({ ...open, statuses: ["Validado"] });
+
+  await user.click(within(chips).getByRole("button", { name: "Todos" }));
+  expect(props.onFiltersChange).toHaveBeenLastCalledWith({ ...open, statuses: [] });
 });

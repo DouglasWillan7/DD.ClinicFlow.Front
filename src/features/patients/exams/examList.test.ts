@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PatientExamPage, PatientExamSummary } from "../../../api/types";
-import { examGroupLabel, flattenExamPages, groupExams } from "./examList";
+import { examStatusScopes, flattenExamPages, statusScopeOf, statusesForScope } from "./examList";
 
 function exam(id: string, status: PatientExamSummary["status"]): PatientExamSummary {
   return {
@@ -23,44 +23,31 @@ const page = (items: PatientExamSummary[]): PatientExamPage => ({
   capabilities: { canAttachDocument: true },
 });
 
-describe("groupExams", () => {
-  test("agrupa na ordem operacional e omite grupos vazios", () => {
-    const groups = groupExams([
-      exam("validated", "Validado"),
-      exam("pending", "Pendente"),
-      exam("review", "Em revisão"),
-      exam("failed", "Falhou"),
-      exam("stored", "Sem análise"),
-    ]);
-
-    expect(groups.map((group) => [group.label, group.items.map((item) => item.id)]))
-      .toEqual([
-        ["Revisar", ["review"]],
-        ["Análise com falha", ["failed"]],
-        ["Em andamento", ["pending"]],
-        ["Documentos sem análise", ["stored"]],
-        ["Histórico validado", ["validated"]],
-      ]);
+describe("recorte de estado", () => {
+  test("Todos não filtra por estado", () => {
+    expect(statusesForScope("all")).toEqual([]);
+    expect(statusScopeOf([])).toBe("all");
   });
 
-  test("mantém pendentes e processando no mesmo grupo", () => {
-    expect(groupExams([
-      exam("pending", "Pendente"),
-      exam("processing", "Processando"),
-    ])[0].items.map((item) => item.id)).toEqual(["pending", "processing"]);
+  test("Em aberto reúne tudo que ainda não foi validado, sem os cancelados", () => {
+    const open = statusesForScope("open");
+    expect([...open].sort()).toEqual(
+      ["Em revisão", "Falhou", "Pendente", "Processando", "Sem análise"].sort(),
+    );
+    expect(statusScopeOf(open)).toBe("open");
   });
 
-  test("coloca cancelados por último quando recebidos da consulta opt-in", () => {
-    expect(groupExams([exam("cancelled", "Cancelado")])[0].label).toBe("Cancelados");
+  test("Validados filtra só o histórico validado", () => {
+    expect(statusesForScope("validated")).toEqual(["Validado"]);
+    expect(statusScopeOf(["Validado"])).toBe("validated");
   });
 
-  test("mapeia todo estado para um grupo nomeado", () => {
-    expect([
-      "Pendente", "Processando", "Em revisão", "Validado", "Falhou", "Cancelado", "Sem análise",
-    ].map((status) => examGroupLabel(status as PatientExamSummary["status"]))).toEqual([
-      "Em andamento", "Em andamento", "Revisar", "Histórico validado",
-      "Análise com falha", "Cancelados", "Documentos sem análise",
-    ]);
+  test("um estado avulso em aberto continua marcando Em aberto", () => {
+    expect(statusScopeOf(["Falhou"])).toBe("open");
+  });
+
+  test("os chips seguem a ordem Todos, Em aberto, Validados", () => {
+    expect(examStatusScopes.map((scope) => scope.label)).toEqual(["Todos", "Em aberto", "Validados"]);
   });
 });
 

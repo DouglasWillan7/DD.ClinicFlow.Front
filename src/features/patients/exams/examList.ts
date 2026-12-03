@@ -1,24 +1,29 @@
-import type { PatientExamPage, PatientExamSummary } from "../../../api/types";
+import type { ExamStatus, PatientExamPage } from "../../../api/types";
 
-// A ordem acompanha a ordenação da API (`ExamRepository.ListPageAsync`): mudar uma pede a outra.
-const groupOrder = [
-  "Revisar",
-  "Análise com falha",
-  "Em andamento",
-  "Documentos sem análise",
-  "Histórico validado",
-  "Cancelados",
-] as const;
+/**
+ * Recorte de estado da tabela. O filtro continua indo para a API como lista de estados; os chips
+ * só escolhem a lista.
+ */
+export type ExamStatusScope = "all" | "open" | "validated";
 
-type ExamGroupLabel = (typeof groupOrder)[number];
+export const examStatusScopes: readonly { value: ExamStatusScope; label: string }[] = [
+  { value: "all", label: "Todos" },
+  { value: "open", label: "Em aberto" },
+  { value: "validated", label: "Validados" },
+];
 
-export function examGroupLabel(status: PatientExamSummary["status"]): ExamGroupLabel {
-  if (status === "Em revisão") return "Revisar";
-  if (status === "Falhou") return "Análise com falha";
-  if (status === "Sem análise") return "Documentos sem análise";
-  if (status === "Validado") return "Histórico validado";
-  if (status === "Cancelado") return "Cancelados";
-  return "Em andamento";
+// Tudo que ainda pede alguma ação ou espera: revisar, tentar de novo, aguardar ou pedir análise.
+const openStatuses: ExamStatus[] = ["Em revisão", "Falhou", "Pendente", "Processando", "Sem análise"];
+
+export function statusesForScope(scope: ExamStatusScope): ExamStatus[] {
+  if (scope === "open") return [...openStatuses];
+  if (scope === "validated") return ["Validado"];
+  return [];
+}
+
+export function statusScopeOf(statuses: readonly ExamStatus[]): ExamStatusScope {
+  if (statuses.length === 0) return "all";
+  return statuses.every((status) => status === "Validado") ? "validated" : "open";
 }
 
 export function flattenExamPages(pages: PatientExamPage[]) {
@@ -27,12 +32,5 @@ export function flattenExamPages(pages: PatientExamPage[]) {
     if (found.has(item.id)) return false;
     found.add(item.id);
     return true;
-  });
-}
-
-export function groupExams(items: PatientExamSummary[]) {
-  return groupOrder.flatMap((label) => {
-    const groupItems = items.filter((item) => examGroupLabel(item.status) === label);
-    return groupItems.length ? [{ label, items: groupItems }] : [];
   });
 }

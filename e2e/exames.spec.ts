@@ -948,6 +948,8 @@ test("acompanha processamento, expõe falha sanitizada e reprocessa", async ({ p
   await openExams(page, `?exame=${processingId}`);
   await expect(page.getByText("Extraindo resultados do laudo original.")).toBeVisible();
 
+  // O exame aberto ocupa a tela: o outro exame é aberto pela tabela.
+  await page.getByRole("button", { name: "Voltar aos exames" }).click();
   await page.getByRole("button", { name: /Função tireoidiana/ }).click();
   await expect(page.getByRole("alert")).toContainText("O arquivo não pôde ser lido");
   await page.getByRole("button", { name: "Tentar processar novamente" }).click();
@@ -1335,7 +1337,9 @@ test("alvos operacionais medem 44x44 e o foco real permanece visível", async ({
     ["voltar", page.getByRole("button", { name: "Voltar para a lista de pacientes" })],
     ["anexar", page.getByRole("button", { name: "Anexar laudo" })],
     ["buscar", page.getByRole("searchbox", { name: "Buscar exames" })],
-    ["status", page.getByRole("combobox", { name: "Status" })],
+    ["todos", page.getByRole("button", { name: "Todos" })],
+    ["em aberto", page.getByRole("button", { name: "Em aberto" })],
+    ["validados", page.getByRole("button", { name: "Validados" })],
     ["categoria", page.getByRole("combobox", { name: "Categoria" })],
     ["cancelados", page.locator("label").filter({ hasText: "Incluir cancelados" })],
     ["linha", page.getByRole("button", { name: /Perfil lipídico/ })],
@@ -1364,7 +1368,7 @@ test("texto, status e ações atendem contraste renderizado AA", async ({ page }
   await openExams(page);
 
   const common = [
-    ["texto auxiliar", page.getByText("Laudos e revisões do paciente.")],
+    ["texto auxiliar", page.getByText(/^\d+ laudos$/)],
     ["status em revisão", page.getByLabel("Status: Em revisão — revisão clínica necessária")],
     ["ação anexar", page.getByRole("button", { name: "Anexar laudo" })],
   ] as const;
@@ -1455,13 +1459,11 @@ for (const width of [390, 640, 960, 1280, 1440]) {
     await mockExams(page);
     await openExams(page);
 
+    // Em qualquer largura a tabela ocupa a tela e o exame só aparece depois de aberto.
     const list = page.getByLabel("Filtros de exames");
     await expect(list).toBeVisible();
-    if (width < 960) {
-      await expect(page.getByText("Selecione um exame")).toBeHidden();
-    } else {
-      await expect(page.getByText("Selecione um exame")).toBeVisible();
-    }
+    await expect(page.getByRole("navigation", { name: "Navegação entre exames" })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
     await page.getByRole("button", { name: /Perfil lipídico/ }).click();
     await expect(page.getByRole("heading", { name: "Conferir dados extraídos" })).toBeVisible();
@@ -1471,14 +1473,43 @@ for (const width of [390, 640, 960, 1280, 1440]) {
   });
 }
 
+for (const width of [390, 960, 1440]) {
+  test(`tabela de exames cabe na tela e abre o exame em largura total em ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await mockExams(page);
+    await openExams(page);
+
+    const table = page.getByRole("table", { name: "Exames" });
+    await expect(table).toBeVisible();
+    expect(await pageOverflow(page)).toBeLessThanOrEqual(1);
+    // No celular a tabela vira lista: nada de rolagem lateral dentro do cartão.
+    expect(await table.evaluate((element) => {
+      const wrap = element.parentElement!;
+      return wrap.scrollWidth - wrap.clientWidth;
+    })).toBeLessThanOrEqual(1);
+
+    // Clicar em qualquer ponto da linha abre o exame, não só no nome.
+    await page.getByRole("row", { name: /Painel laboratorial sintético/ }).getByText("Validado").click();
+    await expect(page.getByRole("heading", { name: "Todos os resultados" })).toBeVisible();
+    await expect(table).toBeHidden();
+    const pager = page.getByRole("navigation", { name: "Navegação entre exames" });
+    await expect(pager.getByText(/^Exame \d+ de \d+$/)).toBeVisible();
+    expect(await pageOverflow(page)).toBeLessThanOrEqual(1);
+
+    // O Voltar do navegador devolve a tabela, como o botão da barra.
+    await page.goBack();
+    await expect(table).toBeVisible();
+    await expect(pager).toHaveCount(0);
+  });
+}
+
 test("documento sem análise abre o PDF pela lista e aceita o pedido de análise", async ({ page }) => {
   const state = await mockExams(page, { storedDocument: true });
   await openExams(page);
 
-  await expect(page.getByRole("heading", { name: "Documentos sem análise" })).toBeVisible();
   const stored = page.getByRole("button", { name: /Ultrassom de tireoide/ });
-  await expect(stored).toContainText("Sem análise");
-  await expect(page.getByRole("button", { name: /Função tireoidiana/ })).toContainText("Análise falhou");
+  await expect(page.getByRole("row", { name: /Ultrassom de tireoide/ })).toContainText("Sem análise");
+  await expect(page.getByRole("row", { name: /Função tireoidiana/ })).toContainText("Análise falhou");
 
   // O PDF abre pela linha em qualquer estado da análise, sem selecionar o exame.
   const pdfRequest = page.waitForRequest((request) => request.url().endsWith(`/exams/${storedId}/document`));
