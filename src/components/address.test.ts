@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
   adaptAddressToCountry,
+  brazilianStateOptions,
   emptyAddress,
   firstAddressError,
   fromAddressDetails,
   isAddressBlank,
+  normalizeRegion,
   toAddressDetails,
   validateAddress,
   type AddressValues,
@@ -78,5 +80,22 @@ describe("endereço", () => {
     expect(
       fromAddressDetails({ ...toAddressDetails("BR", paulista), complement: "Sala 12" }),
     ).toEqual({ ...paulista, complement: "Sala 12" });
+  });
+
+  test("a lista de UF traz os 27 estados e mantém no topo a região gravada que não é sigla", () => {
+    const states = brazilianStateOptions();
+    expect(states).toHaveLength(27);
+    expect(states[0]).toEqual({ value: "AC", label: "AC - Acre" });
+    expect(brazilianStateOptions(" sp ")).toEqual(states);
+    expect(brazilianStateOptions("Lisboa")).toEqual([
+      { value: "Lisboa", label: "Lisboa" },
+      ...states,
+    ]);
+  });
+
+  test("a região vira a sigla em maiúsculas quando é uma UF e fica como veio nos outros casos", () => {
+    expect(normalizeRegion(" sp ")).toBe("SP");
+    expect(normalizeRegion(" Lisboa ")).toBe("Lisboa");
+    expect(normalizeRegion(null)).toBe("");
   });
 });

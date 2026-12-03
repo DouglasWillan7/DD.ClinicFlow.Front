@@ -175,6 +175,72 @@ test("a especialidade é uma lista do CFM e a gravada fora dela não se perde ao
   });
 });
 
+test("a região do registro é a lista de UFs e a gravada fora dela não se perde ao salvar", async () => {
+  const user = userEvent.setup();
+  requestMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === "/users/me" && init?.method === "PUT") {
+      return { ...profile, ...JSON.parse(String(init.body)) };
+    }
+    if (path === "/users/me") return profile;
+    throw new Error(`Rota inesperada: ${path}`);
+  });
+  const { unmount } = render(<Harness><ProfileSettingsPage /></Harness>);
+
+  const region = await screen.findByLabelText("Região do registro");
+  await waitFor(() => expect(region).toHaveValue("SP"));
+  expect(within(region).getAllByRole("option")).toHaveLength(28);
+  expect(within(region).getByRole("option", { name: "SP - São Paulo" })).toBeInTheDocument();
+
+  await user.selectOptions(region, "RJ");
+  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
+  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  const save = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ medicalLicenseState: "RJ" });
+  unmount();
+
+  // Região gravada que não é UF: continua na lista e volta igual para a API.
+  profile = { ...profile, medicalLicenseState: "LX" };
+  requestMock.mockClear();
+  render(<Harness><ProfileSettingsPage /></Harness>);
+  const foreign = await screen.findByLabelText("Região do registro");
+  await waitFor(() => expect(foreign).toHaveValue("LX"));
+  await user.type(screen.getByLabelText("Nome"), " Silva");
+  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
+  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  const second = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(JSON.parse(String(second?.[1]?.body))).toMatchObject({ medicalLicenseState: "LX" });
+});
+
+test("registro de outro país mantém a região em texto livre; o do Brasil usa a lista", async () => {
+  const user = userEvent.setup();
+  profile = { ...profile, medicalLicenseState: "LISBOA", medicalLicenseCountryCode: "PT" };
+  requestMock.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === "/users/me" && init?.method === "PUT") {
+      return { ...profile, ...JSON.parse(String(init.body)) };
+    }
+    if (path === "/users/me") return profile;
+    throw new Error(`Rota inesperada: ${path}`);
+  });
+  const { unmount } = render(<Harness><ProfileSettingsPage /></Harness>);
+
+  const region = await screen.findByLabelText("Região do registro");
+  expect(region.tagName).toBe("INPUT");
+  await waitFor(() => expect(region).toHaveValue("LISBOA"));
+  await user.clear(region);
+  await user.type(region, "Porto");
+  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
+  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  const save = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
+  expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ medicalLicenseState: "Porto" });
+  unmount();
+
+  profile = { ...profile, medicalLicenseState: "SP", medicalLicenseCountryCode: "BR" };
+  render(<Harness><ProfileSettingsPage /></Harness>);
+  const list = await screen.findByLabelText("Região do registro");
+  expect(list.tagName).toBe("SELECT");
+  await waitFor(() => expect(list).toHaveValue("SP"));
+});
+
 test("o RQE fica ao lado da especialidade, aceita só números e é salvo com a conta", async () => {
   const user = userEvent.setup();
   requestMock.mockImplementation(async (path: string, init?: RequestInit) => {

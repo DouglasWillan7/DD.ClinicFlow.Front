@@ -414,6 +414,80 @@ test("especialidade sai da lista do CFM e a gravada fora dela aparece até ser t
   });
 });
 
+test("registro do Brasil escolhe a UF em lista; outro país volta ao texto livre", async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={doctor}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={onSubmit}
+    />,
+  );
+
+  const region = screen.getByLabelText("Região do registro");
+  expect(region.tagName).toBe("SELECT");
+  expect(region).toHaveValue("SP");
+  expect(within(region).getAllByRole("option")).toHaveLength(28);
+  expect(within(region).getByRole("option", { name: "RJ - Rio de Janeiro" })).toBeInTheDocument();
+  await user.selectOptions(region, "RJ");
+
+  const country = screen.getByLabelText("País do registro");
+  await user.clear(country);
+  await user.type(country, "PT");
+  const freeText = screen.getByLabelText("Região do registro");
+  expect(freeText.tagName).toBe("INPUT");
+  expect(freeText).toHaveValue("RJ");
+  await user.clear(freeText);
+  await user.type(freeText, "Lisboa");
+
+  // De volta ao Brasil, o texto que não é sigla sai: a lista não teria como mostrá-lo.
+  await user.clear(country);
+  await user.type(country, "br");
+  const list = screen.getByLabelText("Região do registro");
+  expect(list.tagName).toBe("SELECT");
+  expect(list).toHaveValue("");
+  await user.selectOptions(list, "MG");
+  await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
+
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+  expect(onSubmit.mock.calls[0][0].doctorProfile).toMatchObject({
+    professionalRegistrationRegion: "MG",
+    professionalRegistrationCountryCode: "br",
+  });
+});
+
+test("região gravada que não é UF continua na lista e é salva sem mudança", async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={{
+        ...doctor,
+        doctorProfile: { ...doctor.doctorProfile!, professionalRegistrationRegion: "SAO PAULO" },
+      }}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={onSubmit}
+    />,
+  );
+
+  const region = screen.getByLabelText("Região do registro");
+  expect(region).toHaveValue("SAO PAULO");
+  expect(within(region).getAllByRole("option")).toHaveLength(29);
+
+  await user.type(screen.getByLabelText("Número do registro"), "6");
+  await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+  expect(onSubmit.mock.calls[0][0].doctorProfile).toMatchObject({
+    professionalRegistrationNumber: "123456",
+    professionalRegistrationRegion: "SAO PAULO",
+  });
+});
+
 test("RQE do médico aceita só números, vai no perfil do vínculo e exige a especialidade", async () => {
   const user = userEvent.setup();
   const onSubmit = vi.fn();

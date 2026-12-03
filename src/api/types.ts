@@ -324,6 +324,8 @@ export interface CurrentUser {
   isAdmin: boolean;
   medicalLicense: string | null;
   medicalLicenseState: string | null;
+  /** País do registro profissional. Ausente em API anterior ao campo: a tela trata como Brasil. */
+  medicalLicenseCountryCode?: string | null;
   specialty: string | null;
   rqe: string | null;
 }

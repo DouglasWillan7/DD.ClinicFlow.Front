@@ -4,6 +4,7 @@ import type {
   ClinicRole,
   DoctorMembershipProfile,
 } from "../../api/types";
+import { normalizeRegion } from "../../components/address";
 import { rqeWithoutSpecialtyMessage } from "../../components/rqe";
 import { practiceAreasMaxLength } from "./practiceAreas";
 
@@ -123,8 +124,9 @@ export function toClinicMemberFormValue(
     professionalAuthority: profile?.professionalAuthority ?? "",
     professionalRegistrationNumber:
       profile?.professionalRegistrationNumber ?? "",
-    professionalRegistrationRegion:
-      profile?.professionalRegistrationRegion ?? "",
+    professionalRegistrationRegion: normalizeRegion(
+      profile?.professionalRegistrationRegion,
+    ),
     professionalRegistrationCountryCode:
       profile?.professionalRegistrationCountryCode ?? "BR",
     specialty: profile?.specialty ?? "",

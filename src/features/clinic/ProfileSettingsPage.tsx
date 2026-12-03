@@ -8,11 +8,13 @@ import { ApiError } from "../../api/client";
 import type { CurrentUser } from "../../api/types";
 import { useUnsavedChangesGuard } from "../../app/unsavedChanges";
 import { useAuth } from "../../auth/AuthProvider";
+import { isBrazil, normalizeRegion } from "../../components/address";
 import { Button } from "../../components/Button";
 import { InlineError, SuccessNote } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
+import { RegistrationRegionSelectField } from "../../components/RegistrationRegionSelectField";
 import { RqeField } from "../../components/RqeField";
 import { rqeMaxLength, rqeWithoutSpecialtyMessage } from "../../components/rqe";
 import { SpecialtySelectField } from "../../components/SpecialtySelectField";
@@ -21,11 +23,14 @@ import { currentUserKey } from "./profileQueries";
 import styles from "./ProfileSettings.module.css";
 import { NoDoctorPracticeNote, ProfileSettingsFrame } from "./ProfileSettingsFrame";
 
+/** Mesmo limite de `UserClinic.MaxRegistrationRegionLength` no backend. */
+const registrationRegionMaxLength = 20;
+
 const profileSchema = z
   .object({
     name: z.string().trim().min(2, "Informe seu nome.").max(120),
     medicalLicense: z.string().trim().max(30).nullable(),
-    medicalLicenseState: z.string().trim().max(30).nullable(),
+    medicalLicenseState: z.string().trim().max(registrationRegionMaxLength).nullable(),
     specialty: z.string().trim().max(120).nullable(),
     rqe: z.string().trim().max(rqeMaxLength).nullable(),
   })
@@ -67,6 +72,10 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
       rqe: null,
     },
   });
+  // O país do registro não é editado aqui. Sem ele, ou no Brasil, a região é a UF em lista;
+  // registro de outro país guarda o texto do emissor.
+  const brazilianRegistration =
+    !profile.medicalLicenseCountryCode || isBrazil(profile.medicalLicenseCountryCode);
   // Com abas, trocar de seção desmonta o formulário: o que foi digitado só some após confirmação.
   useUnsavedChangesGuard(isDirty);
 
@@ -74,7 +83,7 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
     reset({
       name: profile.name,
       medicalLicense: profile.medicalLicense,
-      medicalLicenseState: profile.medicalLicenseState,
+      medicalLicenseState: normalizeRegion(profile.medicalLicenseState) || null,
       specialty: profile.specialty,
       rqe: profile.rqe ?? null,
     });
@@ -146,7 +155,19 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
         >
           <div className={formStyles.grid}>
             <Field label="Registro profissional" {...register("medicalLicense")} />
-            <Field label="Região do registro" {...register("medicalLicenseState")} />
+            {brazilianRegistration ? (
+              <RegistrationRegionSelectField
+                savedValue={profile.medicalLicenseState}
+                {...register("medicalLicenseState")}
+              />
+            ) : (
+              <Field
+                label="Região do registro"
+                placeholder="Região ou província"
+                maxLength={registrationRegionMaxLength}
+                {...register("medicalLicenseState")}
+              />
+            )}
             <SpecialtySelectField
               savedValue={profile.specialty}
               {...register("specialty")}

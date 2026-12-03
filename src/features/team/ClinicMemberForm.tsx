@@ -20,12 +20,14 @@ import {
   documentTypeLabel,
   documentTypesFor,
 } from "../../auth/documentIdentity";
+import { normalizeRegion, toBrazilianState } from "../../components/address";
 import { Button } from "../../components/Button";
 import { InlineError, LoadingBlock } from "../../components/Feedback";
 import { Field, SelectField, TextAreaField } from "../../components/Field";
 import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
 import { InternationalPhoneField } from "../../components/InternationalPhoneField";
+import { RegistrationRegionSelectField } from "../../components/RegistrationRegionSelectField";
 import { RqeField } from "../../components/RqeField";
 import { SpecialtySelectField } from "../../components/SpecialtySelectField";
 import { timeZoneLabel } from "../clinic/clinicTimeZone";
@@ -95,6 +97,11 @@ const roles: Array<{
   },
 ];
 
+/** O país do registro é digitado: vale a sigla em qualquer caixa. */
+function isBrazilianRegistration(countryCode: string) {
+  return countryCode.trim().toUpperCase() === "BR";
+}
+
 export function ClinicMemberForm({
   mode,
   member,
@@ -163,15 +170,17 @@ export function ClinicMemberForm({
   // Cancelar e os links do menu só descartam o que foi digitado após confirmação.
   useUnsavedChangesGuard(isDirty || scheduleDirty || plansDirty);
   const confirmDiscard = useConfirmDiscard();
-  const [countryCode, documentType, role, durationValue] = useWatch({
+  const [countryCode, documentType, role, durationValue, registrationCountryCode] = useWatch({
     control,
     name: [
       "countryCode",
       "documentType",
       "role",
       "defaultAppointmentDurationMinutes",
+      "professionalRegistrationCountryCode",
     ],
   });
+  const savedRegion = normalizeRegion(member?.doctorProfile?.professionalRegistrationRegion);
 
   function changeDraft(
     day: ScheduleDay,
@@ -245,6 +254,19 @@ export function ClinicMemberForm({
       if (!availableTypes.some((type) => type.code === getValues("documentType"))) {
         setValue("documentType", availableTypes[0].code);
       }
+    },
+  });
+
+  // Registro do Brasil escolhe a UF em lista. Ao voltar para o Brasil só fica o que a lista
+  // tem: uma sigla ou a região que já estava gravada.
+  const registrationCountry = register("professionalRegistrationCountryCode", {
+    onChange: (event) => {
+      if (!isBrazilianRegistration(event.target.value as string)) return;
+      const region = normalizeRegion(getValues("professionalRegistrationRegion"));
+      setValue(
+        "professionalRegistrationRegion",
+        region === savedRegion ? region : toBrazilianState(region),
+      );
     },
   });
 
@@ -427,12 +449,23 @@ export function ClinicMemberForm({
           <div className={formStyles.grid}>
             <Field label="Conselho profissional" placeholder="CRM" {...register("professionalAuthority")} />
             <Field label="Número do registro" {...register("professionalRegistrationNumber")} />
-            <Field label="Região do registro" placeholder="SP" {...register("professionalRegistrationRegion")} />
+            {isBrazilianRegistration(registrationCountryCode) ? (
+              <RegistrationRegionSelectField
+                savedValue={savedRegion}
+                {...register("professionalRegistrationRegion")}
+              />
+            ) : (
+              <Field
+                label="Região do registro"
+                placeholder="Região ou província"
+                {...register("professionalRegistrationRegion")}
+              />
+            )}
             <Field
               label="País do registro"
               maxLength={2}
               placeholder="BR"
-              {...register("professionalRegistrationCountryCode")}
+              {...registrationCountry}
             />
             <SpecialtySelectField
               savedValue={member?.doctorProfile?.specialty}

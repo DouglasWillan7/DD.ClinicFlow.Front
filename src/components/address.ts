@@ -79,6 +79,26 @@ export function toBrazilianState(value: string): BrazilianState | "" {
   return (brazilianStates as readonly string[]).includes(state) ? (state as BrazilianState) : "";
 }
 
+/** A UF em maiúsculas quando o texto é uma sigla; qualquer outro texto volta só sem espaços nas pontas. */
+export function normalizeRegion(value: string | null | undefined) {
+  const text = value?.trim() ?? "";
+  return toBrazilianState(text) || text;
+}
+
+/**
+ * Opções de uma lista de UF, como `SP - São Paulo`. Um valor gravado que não é sigla (texto livre
+ * anterior à lista ou região de outro país) entra no topo: sem ele o select apareceria vazio e
+ * salvar o formulário apagaria o valor sem aviso.
+ */
+export function brazilianStateOptions(saved?: string | null) {
+  const states: Array<{ value: string; label: string }> = brazilianStates.map((state) => ({
+    value: state,
+    label: `${state} - ${brazilianStateNames[state]}`,
+  }));
+  const legacy = normalizeRegion(saved);
+  return legacy && !toBrazilianState(legacy) ? [{ value: legacy, label: legacy }, ...states] : states;
+}
+
 const addressFieldOrder: Array<keyof AddressValues> = [
   "postalCode",
   "street",
