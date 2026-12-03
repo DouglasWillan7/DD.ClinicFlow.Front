@@ -3,6 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import {
   createContext,
   type PropsWithChildren,
+  type ReactNode,
   useContext,
   useEffect,
   useMemo,
@@ -12,9 +13,21 @@ import {
 import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 
+/**
+ * Pergunta própria para uma saída que interrompe algo sem descartar nada, como uma gravação em
+ * curso. Sem ela vale a pergunta padrão, de descarte.
+ */
+export interface LeavePrompt {
+  title: string;
+  description: string;
+  stayLabel: string;
+  leaveLabel: string;
+  icon?: ReactNode;
+}
+
 interface UnsavedChangesContextValue {
   /** Marca um formulário com alterações pendentes; devolve a função que desmarca. */
-  track(): () => void;
+  track(prompt?: LeavePrompt): () => void;
   hasUnsavedChanges(): boolean;
   /** Executa a ação na hora ou, havendo alterações pendentes, só depois da confirmação. */
   confirmDiscard(action: () => void): void;
@@ -35,52 +48,63 @@ const UnsavedChangesContext = createContext<UnsavedChangesContextValue>({
  * (`useNavigate`) não é interceptada de propósito.
  */
 export function UnsavedChangesProvider({ children }: PropsWithChildren) {
-  const dirtySources = useRef(0);
-  const [pendingAction, setPendingAction] = useState<() => void>();
+  const sources = useRef<Array<{ prompt?: LeavePrompt }>>([]);
+  const [pending, setPending] = useState<{ action(): void; prompt?: LeavePrompt }>();
 
   const value = useMemo<UnsavedChangesContextValue>(
     () => ({
-      track() {
-        dirtySources.current += 1;
+      track(prompt) {
+        const source = { prompt };
+        sources.current.push(source);
         return () => {
-          dirtySources.current -= 1;
+          sources.current = sources.current.filter((item) => item !== source);
         };
       },
-      hasUnsavedChanges: () => dirtySources.current > 0,
+      hasUnsavedChanges: () => sources.current.length > 0,
       confirmDiscard(action) {
-        if (dirtySources.current === 0) {
+        if (sources.current.length === 0) {
           action();
           return;
         }
-        setPendingAction(() => action);
+        // Perder o que foi digitado pesa mais: com um formulário alterado na tela, a pergunta
+        // é a de descarte, mesmo que outra origem tenha aviso próprio.
+        const prompt = sources.current.every((source) => source.prompt)
+          ? sources.current.at(-1)?.prompt
+          : undefined;
+        setPending({ action, prompt });
       },
     }),
     [],
   );
 
+  const keep = () => setPending(undefined);
+  const leave = () => {
+    setPending(undefined);
+    pending?.action();
+  };
+
   return (
     <UnsavedChangesContext.Provider value={value}>
       {children}
-      {pendingAction ? (
-        <DiscardChangesDialog
-          onKeep={() => setPendingAction(undefined)}
-          onDiscard={() => {
-            setPendingAction(undefined);
-            pendingAction();
-          }}
-        />
+      {pending?.prompt ? (
+        <LeaveDialog prompt={pending.prompt} onStay={keep} onLeave={leave} />
+      ) : pending ? (
+        <DiscardChangesDialog onKeep={keep} onDiscard={leave} />
       ) : null}
     </UnsavedChangesContext.Provider>
   );
 }
 
-/** Declara que o formulário atual tem alterações não salvas enquanto `dirty` for verdadeiro. */
-export function useUnsavedChangesGuard(dirty: boolean) {
+/**
+ * Declara que o formulário atual tem alterações não salvas enquanto `dirty` for verdadeiro.
+ * `prompt` troca a pergunta de descarte por um aviso próprio; passe sempre o mesmo objeto.
+ */
+export function useUnsavedChangesGuard(dirty: boolean, prompt?: LeavePrompt) {
   const { track } = useContext(UnsavedChangesContext);
 
   useEffect(() => {
     if (!dirty) return;
-    const release = track();
+    const release = track(prompt);
     // Fechar a aba ou recarregar só pode ser confirmado pelo aviso nativo do navegador.
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
@@ -90,7 +114,7 @@ export function useUnsavedChangesGuard(dirty: boolean) {
       release();
       window.removeEventListener("beforeunload", warnBeforeUnload);
     };
-  }, [dirty, track]);
+  }, [dirty, prompt, track]);
 }
 
 export function useConfirmDiscard() {
@@ -99,6 +123,40 @@ export function useConfirmDiscard() {
 
 export function useHasUnsavedChanges() {
   return useContext(UnsavedChangesContext).hasUnsavedChanges;
+}
+
+function LeaveDialog({
+  prompt,
+  onStay,
+  onLeave,
+}: {
+  prompt: LeavePrompt;
+  onStay(): void;
+  onLeave(): void;
+}) {
+  // Mesma regra do descarte: Esc e clique no fundo equivalem a ficar.
+  return (
+    <Dialog
+      size="sm"
+      tone="warning"
+      role="alertdialog"
+      icon={prompt.icon}
+      title={prompt.title}
+      description={prompt.description}
+      closeLabel={null}
+      onClose={onStay}
+      footer={
+        <>
+          <Button type="button" variant="secondary" autoFocus onClick={onStay}>
+            {prompt.stayLabel}
+          </Button>
+          <Button type="button" onClick={onLeave}>
+            {prompt.leaveLabel}
+          </Button>
+        </>
+      }
+    />
+  );
 }
 
 function DiscardChangesDialog({

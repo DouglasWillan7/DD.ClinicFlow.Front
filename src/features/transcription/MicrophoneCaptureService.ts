@@ -18,6 +18,11 @@ export interface MicrophoneCaptureOptions {
    * canal 1 segue em silêncio até `attachCall`.
    */
   call?: MediaStream | null;
+  /**
+   * Continua uma gravação cuja captura anterior se perdeu (o médico saiu da tela do atendimento ou
+   * recarregou a página): a sequência e o ponto do áudio seguem de onde a API diz que pararam.
+   */
+  resumeFrom?: { sequence: number; offsetMs: number };
 }
 
 interface BufferedFrame { sequence: number; bytes: ArrayBuffer }
@@ -40,7 +45,10 @@ export class MicrophoneCaptureService {
   private readonly leak = new CallLeakDetector();
   private readonly channels: 1 | 2;
   private socket: WebSocket | null = null;
-  private sequence = 0;
+  private sequence: number;
+  private readonly baseOffsetMs: number;
+  // Só a primeira conexão pede a troca de stream; uma reconexão de rede segue no mesmo.
+  private resumePending: boolean;
   private startedAt = 0;
   private pausedAt = 0;
   private pausedDuration = 0;
@@ -58,6 +66,9 @@ export class MicrophoneCaptureService {
   ) {
     this.callStream = options.call ?? null;
     this.channels = this.callStream ? 2 : 1;
+    this.sequence = options.resumeFrom?.sequence ?? 0;
+    this.baseOffsetMs = options.resumeFrom?.offsetMs ?? 0;
+    this.resumePending = Boolean(options.resumeFrom);
   }
 
   async start() {
@@ -163,7 +174,11 @@ export class MicrophoneCaptureService {
     this.socket = socket;
     await new Promise<void>((resolve, reject) => {
       socket.onopen = () => {
-        socket.send(JSON.stringify({ type: "audio.config", encoding: "linear16", sampleRate: this.context!.sampleRate, channels: this.channels }));
+        socket.send(JSON.stringify({
+          type: "audio.config", encoding: "linear16", sampleRate: this.context!.sampleRate, channels: this.channels,
+          ...(this.resumePending ? { resume: true } : {}),
+        }));
+        this.resumePending = false;
         for (const frame of this.unacknowledged) socket.send(frame.bytes);
         this.callbacks.onConnectionState?.("connected"); resolve();
       };
@@ -178,7 +193,7 @@ export class MicrophoneCaptureService {
     const frame = new ArrayBuffer(16 + payload.byteLength);
     const view = new DataView(frame);
     view.setBigInt64(0, BigInt(sequence), true);
-    view.setBigInt64(8, BigInt(Math.max(0, Math.round(performance.now() - this.startedAt - this.pausedDuration))), true);
+    view.setBigInt64(8, BigInt(this.baseOffsetMs + Math.max(0, Math.round(performance.now() - this.startedAt - this.pausedDuration))), true);
     new Uint8Array(frame, 16).set(new Uint8Array(payload));
     this.unacknowledged.push({ sequence, bytes: frame });
     if (this.unacknowledged.length > this.maxBufferedFrames) {
