@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatCpf, onlyDigits } from "../components/masks";
 
 export const documentCountries = [
   { code: "BR", label: "Brasil" },
@@ -47,6 +48,20 @@ export function documentPlaceholder(countryCode: string, documentType: string) {
   if (countryCode === "BR" && documentType === "CPF") return "000.000.000-00";
   if (countryCode === "PT" && documentType === "NIF") return "000 000 000";
   return "Número do documento";
+}
+
+function isCpf(countryCode: string, documentType: string) {
+  return countryCode === "BR" && documentType === "CPF";
+}
+
+/** Máscara enquanto a pessoa digita. Só o CPF tem formato fixo; os demais ficam como vieram. */
+export function formatDocumentInput(countryCode: string, documentType: string, value: string) {
+  return isCpf(countryCode, documentType) ? formatCpf(value) : value;
+}
+
+/** O que vai para a API: o CPF sem a máscara, os demais só sem espaços nas pontas. */
+export function documentForRequest(countryCode: string, documentType: string, value: string) {
+  return isCpf(countryCode, documentType) ? onlyDigits(value) : value.trim();
 }
 
 const documentIdentitySchema = z.object({

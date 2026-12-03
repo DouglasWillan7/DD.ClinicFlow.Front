@@ -1,4 +1,5 @@
 import type { BloodType } from "../../api/types";
+import { formatDocumentInput } from "../../auth/documentIdentity";
 import { bloodTypeLabels } from "../appointments/appointmentLabels";
 
 export const bloodTypeOptions = Object.entries(bloodTypeLabels) as Array<
@@ -10,12 +11,7 @@ export function formatPatientDocument(
   documentType: string,
   value: string,
 ) {
-  if (countryCode !== "BR" || documentType !== "CPF") return value;
-  const digits = value.replace(/\D/g, "").slice(0, 11);
-  return digits
-    .replace(/(\d{3})(\d)/, "$1.$2")
-    .replace(/(\d{3})(\d)/, "$1.$2")
-    .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+  return formatDocumentInput(countryCode, documentType, value);
 }
 
 export function formatBloodType(value: BloodType) {

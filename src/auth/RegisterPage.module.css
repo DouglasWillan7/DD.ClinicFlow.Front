@@ -80,6 +80,16 @@
   line-height: 1.5;
 }
 
+/* O grupo do endereço usa o Field compartilhado. A linha fina o separa dos dados do registro
+   e o título do grupo fica sobre ela, com um respiro à direita. */
+.address {
+  border-top: 1px solid var(--color-border-hairline);
+}
+
+.address legend {
+  padding-right: 12px;
+}
+
 /* Mesma aparência do Field compartilhado; o rótulo envolve o controle. */
 .field {
   display: flex;

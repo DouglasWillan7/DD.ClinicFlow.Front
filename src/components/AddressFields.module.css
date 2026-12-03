@@ -1,0 +1,88 @@
+/* O fieldset só agrupa para leitores de tela: sem a moldura e o recuo padrão do navegador. */
+.group {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.group legend {
+  padding: 0;
+  margin-bottom: 12px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.country,
+.postalCode,
+.number,
+.state {
+  grid-column: span 2;
+}
+
+.street,
+.city {
+  grid-column: span 4;
+}
+
+.complement,
+.neighborhood {
+  grid-column: span 3;
+}
+
+/* Ao lado do CEP, na altura do controle (o rótulo fica acima dele). */
+.status {
+  display: flex;
+  min-height: 44px;
+  grid-column: span 4;
+  gap: 6px;
+  align-items: center;
+  align-self: end;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.statusBesideCountry {
+  grid-column: span 2;
+}
+
+.status svg {
+  flex: 0 0 auto;
+  color: var(--color-success-text);
+}
+
+.statusWarning,
+.statusWarning svg {
+  color: var(--color-warning-text);
+}
+
+@media (max-width: 639px) {
+  .country,
+  .postalCode,
+  .street,
+  .neighborhood {
+    grid-column: 1 / -1;
+  }
+
+  /* Abaixo do CEP, sem reservar a altura de um controle. */
+  .status,
+  .statusBesideCountry {
+    min-height: 0;
+    grid-column: 1 / -1;
+    margin-top: -8px;
+  }
+
+  .complement {
+    grid-column: span 4;
+  }
+}

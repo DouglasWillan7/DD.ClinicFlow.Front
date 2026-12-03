@@ -64,7 +64,9 @@ export interface RegisterClinicOwnerRequest {
   clinicRegistrationCountryCode: string;
   clinicRegistrationType: string;
   clinicRegistrationNumber: string;
+  /** Texto livre anterior; o cadastro manda o endereço em `clinicAddressDetails`. */
   clinicAddress: string | null;
+  clinicAddressDetails: ClinicAddressDetails | null;
   professionalAuthority: string;
   professionalRegistrationNumber: string;
   professionalRegistrationRegion: string | null;
@@ -179,12 +181,27 @@ export type AccountRecoveryIdentity = Pick<
   "countryCode" | "documentType" | "document"
 >;
 
+/** Endereço da clínica em campos. No Brasil, `postalCode` é o CEP (00000-000) e `state` a UF. */
+export interface ClinicAddressDetails {
+  countryCode: string;
+  postalCode: string;
+  street: string;
+  number: string;
+  complement: string | null;
+  neighborhood: string | null;
+  city: string;
+  state: string;
+}
+
 export interface Clinic {
   id: string;
   name: string;
   timeZoneId: string;
   phone: string | null;
+  /** Endereço numa linha, pronto para exibir: derivado dos campos ou o texto livre anterior. */
   address: string | null;
+  /** Nulo (ou ausente, em resposta antiga em cache) enquanto a clínica só tem o texto livre. */
+  addressDetails?: ClinicAddressDetails | null;
   plan: ClinicPlan;
   subscriptionStatus: "Active" | "Suspended" | "Canceled";
   maxDoctors: number | null;

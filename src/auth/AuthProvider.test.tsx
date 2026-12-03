@@ -132,6 +132,7 @@ function Controls() {
             clinicRegistrationType: "CNPJ",
             clinicRegistrationNumber: "11.444.777/0001-61",
             clinicAddress: null,
+            clinicAddressDetails: null,
             professionalAuthority: "CRM",
             professionalRegistrationNumber: "123456",
             professionalRegistrationRegion: "SP",

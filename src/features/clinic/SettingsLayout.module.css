@@ -191,3 +191,16 @@
     transition: none;
   }
 }
+
+/* Texto livre de antes do endereço em campos, mostrado até a clínica preenchê-los. */
+.legacyAddress {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.legacyAddress strong {
+  color: var(--color-text-body);
+  font-weight: 600;
+}
