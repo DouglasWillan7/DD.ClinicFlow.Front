@@ -8,11 +8,13 @@ import { ApiError } from "../../api/client";
 import type { CurrentUser } from "../../api/types";
 import { useUnsavedChangesGuard } from "../../app/unsavedChanges";
 import { useAuth } from "../../auth/AuthProvider";
+import { normalizeRegion } from "../../components/address";
 import { Button } from "../../components/Button";
 import { InlineError, SuccessNote } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
+import { RegistrationRegionSelectField } from "../../components/RegistrationRegionSelectField";
 import { RqeField } from "../../components/RqeField";
 import { rqeMaxLength, rqeWithoutSpecialtyMessage } from "../../components/rqe";
 import { SpecialtySelectField } from "../../components/SpecialtySelectField";
@@ -74,7 +76,7 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
     reset({
       name: profile.name,
       medicalLicense: profile.medicalLicense,
-      medicalLicenseState: profile.medicalLicenseState,
+      medicalLicenseState: normalizeRegion(profile.medicalLicenseState) || null,
       specialty: profile.specialty,
       rqe: profile.rqe ?? null,
     });
@@ -146,7 +148,10 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
         >
           <div className={formStyles.grid}>
             <Field label="Registro profissional" {...register("medicalLicense")} />
-            <Field label="Região do registro" {...register("medicalLicenseState")} />
+            <RegistrationRegionSelectField
+              savedValue={profile.medicalLicenseState}
+              {...register("medicalLicenseState")}
+            />
             <SpecialtySelectField
               savedValue={profile.specialty}
               {...register("specialty")}
