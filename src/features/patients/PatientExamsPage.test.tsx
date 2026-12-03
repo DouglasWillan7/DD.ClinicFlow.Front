@@ -457,27 +457,29 @@ test("query acao anexar abre o modal de anexar laudo", async () => {
   expect(await screen.findByRole("dialog", { name: "Anexar laudo" })).toBeInTheDocument();
 });
 
-test("cabeçalho expõe o anexo como link e reabre o modal após fechar", async () => {
+test("o anexo fica no cabeçalho da lista de exames e reabre o modal após fechar", async () => {
   const user = userEvent.setup();
   renderPage();
   await screen.findByText("Perfil lipídico");
 
-  const attachLink = screen.getByRole("link", { name: "Anexar laudo" });
-  expect(screen.queryByRole("button", { name: "Anexar laudo" }))
-    .not.toBeInTheDocument();
+  // Fora do cabeçalho do paciente: a ação é da aba Exames, não de todas as abas.
+  expect(screen.queryByRole("link", { name: "Anexar laudo" })).not.toBeInTheDocument();
+  const list = screen.getByRole("region", { name: "Exames" });
+  const attach = within(list).getByRole("button", { name: "Anexar laudo" });
 
-  await user.click(attachLink);
+  await user.click(attach);
   expect(await screen.findByRole("dialog", { name: "Anexar laudo" }))
     .toBeVisible();
+  expect(window.location.search).toBe("?acao=anexar");
   await user.click(screen.getByRole("button", { name: "Fechar" }));
   await waitFor(() => expect(window.location.search).toBe(""));
 
-  await user.click(attachLink);
+  await user.click(within(list).getByRole("button", { name: "Anexar laudo" }));
   expect(await screen.findByRole("dialog", { name: "Anexar laudo" }))
     .toBeVisible();
 });
 
-test("sem capacidade de anexar a leitura continua e o anexo some do cabeçalho e do vazio", async () => {
+test("sem capacidade de anexar a leitura continua e o anexo some da lista, vazia ou não", async () => {
   let items: unknown[] = summaries;
   requestMock.mockImplementation((path: string, init?: RequestInit) => {
     if (path.startsWith(`/exams/patients/${patient.id}`) && !init?.method) {
@@ -487,17 +489,16 @@ test("sem capacidade de anexar a leitura continua e o anexo some do cabeçalho e
   });
   const view = renderPage();
   expect(await screen.findByText("Perfil lipídico")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Anexar laudo" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Anexar laudo" })).not.toBeInTheDocument();
   view.unmount();
 
   items = [];
   renderPage();
-  const empty = await screen.findByRole("region", { name: "Começar histórico de exames" });
-  expect(within(empty).queryByRole("button", { name: "Anexar laudo" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Anexar laudo" })).not.toBeInTheDocument();
+  await screen.findByRole("region", { name: "Começar histórico de exames" });
+  expect(screen.queryByRole("button", { name: "Anexar laudo" })).not.toBeInTheDocument();
 });
 
-test("o vazio abre o anexo", async () => {
+test("com a lista vazia o anexo abre pelo cabeçalho da lista", async () => {
   const user = userEvent.setup();
   requestMock.mockImplementation((path: string, init?: RequestInit) => {
     if (path.startsWith(`/exams/patients/${patient.id}`) && !init?.method) {
@@ -507,8 +508,8 @@ test("o vazio abre o anexo", async () => {
   });
   renderPage();
 
-  const empty = await screen.findByRole("region", { name: "Começar histórico de exames" });
-  await user.click(within(empty).getByRole("button", { name: "Anexar laudo" }));
+  await screen.findByRole("region", { name: "Começar histórico de exames" });
+  await user.click(screen.getByRole("button", { name: "Anexar laudo" }));
 
   expect(await screen.findByRole("dialog", { name: "Anexar laudo" })).toBeInTheDocument();
   expect(window.location.search).toBe("?acao=anexar");

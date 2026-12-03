@@ -33,12 +33,10 @@ export function useClinicalExamReport(
 
 export function usePatientClinicalSummary(
   patientId: string,
-  { enabled = true }: { enabled?: boolean } = {},
 ): UseQueryResult<PatientClinicalSummary> {
   const { request } = useAuth();
 
   return useQuery({
-    enabled,
     queryKey: clinicalReportKeys.summary(patientId),
     queryFn: async () => normalizePatientClinicalSummary(
       await request<PatientClinicalSummaryTransport>(

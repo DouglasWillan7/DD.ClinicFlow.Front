@@ -3,6 +3,7 @@ import {
   Activity,
   FileQuestion,
   FileText,
+  FileUp,
   FlaskConical,
   HeartPulse,
   Image,
@@ -19,6 +20,7 @@ import type {
   PatientExamPage,
   PatientExamSummary,
 } from "../../../api/types";
+import { Button } from "../../../components/Button";
 import { fallbackTimeZone } from "../../clinic/clinicTimeZone";
 import { examDocumentUnavailableMessage } from "./examDocument";
 import { flattenExamPages, groupExams } from "./examList";
@@ -152,10 +154,14 @@ export function ExamListPanel(props: ExamListPanelProps) {
   return (
     <section className={styles.panel} aria-labelledby="exam-list-title">
       <header className={styles.header}>
-        <div>
-          <h2 id="exam-list-title">Exames</h2>
-          <p>Laudos e revisões do paciente.</p>
-        </div>
+        <h2 id="exam-list-title">Exames</h2>
+        {props.capabilities.canAttachDocument ? (
+          <Button type="button" onClick={props.onAttach}>
+            <FileUp size={17} aria-hidden="true" />
+            Anexar laudo
+          </Button>
+        ) : null}
+        <p>Laudos e revisões do paciente.</p>
       </header>
 
       <div className={styles.searchWrap}>
@@ -226,16 +232,9 @@ export function ExamListPanel(props: ExamListPanelProps) {
               Limpar filtros
             </button>
           ) : (
-            <>
-              <p>{props.capabilities.canAttachDocument
-                ? "Comece anexando um laudo em PDF ao histórico deste paciente."
-                : "Os exames aparecerão aqui quando um laudo for anexado."}</p>
-              {props.capabilities.canAttachDocument ? (
-                <div className={styles.emptyActions}>
-                  <button type="button" onClick={props.onAttach}>Anexar laudo</button>
-                </div>
-              ) : null}
-            </>
+            <p>{props.capabilities.canAttachDocument
+              ? "Comece anexando um laudo em PDF ao histórico deste paciente em “Anexar laudo”."
+              : "Os exames aparecerão aqui quando um laudo for anexado."}</p>
           )}
         </div>
       ) : (

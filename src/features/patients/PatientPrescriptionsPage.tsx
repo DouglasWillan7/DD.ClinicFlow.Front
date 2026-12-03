@@ -20,7 +20,6 @@ import {
   ClinicalAccessNotice,
   IssuedPrescriptionsUnavailableNotice,
 } from "./ClinicalAccessNotice";
-import { usePatientClinicalSummary } from "./exams/clinicalReportQueries";
 import { isClinicalAccessDenied } from "./patientClinicalAccess";
 import { PatientHeader } from "./PatientHeader";
 import { CancelPrescriptionDialog } from "./prescriptions/CancelPrescriptionDialog";
@@ -67,9 +66,6 @@ export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
     queryKey: listKey,
     queryFn: () => request<PrescriptionList>(`/prescriptions/patients/${patientId}`),
   });
-
-  // Só alimenta as ações de exame do cabeçalho, que são as mesmas em todas as abas do paciente.
-  const clinicalSummary = usePatientClinicalSummary(patientId, { enabled: !staffView });
 
   const items = list.data?.items ?? emptyItems;
   const canIssue = list.data?.capabilities.canIssue ?? false;
@@ -214,12 +210,7 @@ export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
 
   return (
     <div className={styles.content}>
-      <PatientHeader
-        patient={person}
-        activeSection="prescriptions"
-        capabilities={clinicalSummary.data?.capabilities}
-        staffView={staffView}
-      />
+      <PatientHeader patient={person} activeSection="prescriptions" staffView={staffView} />
 
       <div
         className={clsx(

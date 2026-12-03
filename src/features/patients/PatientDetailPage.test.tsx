@@ -120,14 +120,17 @@ test("substitui a anatomia antiga por cabeçalho compartilhado e resumo clínico
   expect(requestedPaths).not.toContain("/clinics/members");
 });
 
-test("cabeçalho leva ao anexo de laudo quando a capacidade permite", async () => {
+test("cabeçalho do paciente não oferece anexar laudo: a ação é da aba Exames", async () => {
   renderPage();
 
-  expect(await screen.findByRole("link", { name: "Anexar laudo" }))
-    .toHaveAttribute(
-      "href",
-      `/app/pacientes/${patient.id}/exames?acao=anexar`,
+  await waitFor(() => {
+    expect(requestMock).toHaveBeenCalledWith(
+      `/exams/patients/${patient.id}/clinical-summary`,
     );
+  });
+  expect(await screen.findByRole("navigation", { name: "Seções do paciente" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Anexar laudo" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Anexar laudo" })).not.toBeInTheDocument();
 });
 
 test("estado vazio da próxima consulta agenda o paciente atual", async () => {

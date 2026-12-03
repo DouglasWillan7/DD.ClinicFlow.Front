@@ -24,7 +24,6 @@ import {
   consultationKeys,
   pickDefaultConsultation,
 } from "./consultations/consultationQueries";
-import { usePatientClinicalSummary } from "./exams/clinicalReportQueries";
 import { isClinicalAccessDenied } from "./patientClinicalAccess";
 import { PatientHeader } from "./PatientHeader";
 import styles from "./PatientConsultationsPage.module.css";
@@ -69,8 +68,6 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
     queryKey: listKey,
     queryFn: () => request<PatientConsultationList>(`/consultations/patients/${patientId}`),
   });
-  // Só alimenta as ações de exame do cabeçalho, que são as mesmas em todas as abas do paciente.
-  const clinicalSummary = usePatientClinicalSummary(patientId);
 
   const start = useMutation({
     mutationFn: (appointmentId: string) =>
@@ -140,11 +137,7 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
 
   return (
     <div className={styles.content}>
-      <PatientHeader
-        patient={person}
-        activeSection="consultations"
-        capabilities={clinicalSummary.data?.capabilities}
-      />
+      <PatientHeader patient={person} activeSection="consultations" />
 
       <div className={clsx(styles.workspace, hasSelection && styles.hasSelection, listOnly && styles.listOnly)}>
         <div className={styles.listColumn}>

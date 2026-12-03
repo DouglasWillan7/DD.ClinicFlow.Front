@@ -143,7 +143,7 @@ test("distingue carregamento inicial, vazio e nenhum resultado", () => {
 test.each([
   {
     capabilities: { canAttachDocument: true },
-    guidance: "Comece anexando um laudo em PDF ao histórico deste paciente.",
+    guidance: "Comece anexando um laudo em PDF ao histórico deste paciente em “Anexar laudo”.",
     attach: true,
   },
   {
@@ -151,17 +151,17 @@ test.each([
     guidance: "Os exames aparecerão aqui quando um laudo for anexado.",
     attach: false,
   },
-])("vazio instrui o fluxo e expõe somente ações permitidas: $guidance", async ({ capabilities, guidance, attach }) => {
+])("vazio instrui o fluxo e o cabeçalho expõe somente a ação permitida: $guidance", async ({ capabilities, guidance, attach }) => {
   const user = userEvent.setup();
   const result = setup({ pages: [], capabilities, hasNextPage: false });
   const empty = screen.getByRole("region", { name: "Começar histórico de exames" });
 
   expect(within(empty).getByText("Nenhum exame registrado.")).toBeInTheDocument();
   expect(within(empty).getByText(guidance)).toBeInTheDocument();
-  if (attach) expect(within(empty).getByRole("button", { name: "Anexar laudo" })).toBeInTheDocument();
-  else expect(within(empty).queryByRole("button", { name: "Anexar laudo" })).not.toBeInTheDocument();
-
-  if (attach) await user.click(within(empty).getByRole("button", { name: "Anexar laudo" }));
+  // A ação fica uma vez só, no cabeçalho do painel, como nas outras abas do paciente.
+  expect(within(empty).queryByRole("button")).not.toBeInTheDocument();
+  if (attach) await user.click(screen.getByRole("button", { name: "Anexar laudo" }));
+  else expect(screen.queryByRole("button", { name: "Anexar laudo" })).not.toBeInTheDocument();
   expect(result.props.onAttach).toHaveBeenCalledTimes(attach ? 1 : 0);
 });
 

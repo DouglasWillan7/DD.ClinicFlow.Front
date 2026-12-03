@@ -286,11 +286,7 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
 
   return (
     <div className={styles.content}>
-      <PatientHeader
-        patient={person}
-        activeSection="exams"
-        capabilities={pageCapabilities}
-      />
+      <PatientHeader patient={person} activeSection="exams" />
 
       <ExamUploadComposer
         canAttachDocument={pageCapabilities.canAttachDocument}
