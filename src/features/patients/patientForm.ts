@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isPossiblePhoneNumber } from "libphonenumber-js";
 import type { BloodType, SexForClinicalUse } from "../../api/types";
+import { documentForRequest } from "../../auth/documentIdentity";
 
 function isIncompleteCpf(value: {
   documentCountryCode: string;
@@ -104,12 +105,15 @@ export const emptyPatientDocument: PatientDocumentValue = {
   document: "",
 };
 
-/** Corpo de POST /patients/lookup e /patients/clinic-link: o documento nunca vai na URL. */
+/**
+ * Corpo de POST /patients/lookup e /patients/clinic-link: o documento nunca vai na URL. O CPF
+ * segue sem a máscara do campo, como no login.
+ */
 export function toPatientDocumentPayload(value: PatientDocumentValue) {
   return {
     documentCountryCode: value.documentCountryCode,
     documentType: value.documentType,
-    document: value.document.trim(),
+    document: documentForRequest(value.documentCountryCode, value.documentType, value.document),
   };
 }
 
@@ -119,7 +123,7 @@ export function toPatientPayload(value: PatientFormValue) {
     phone: value.phone.trim(),
     documentCountryCode: value.documentCountryCode,
     documentType: value.documentType,
-    document: value.document.trim(),
+    document: documentForRequest(value.documentCountryCode, value.documentType, value.document),
     email: value.email.trim() || null,
     bloodType: value.bloodType,
     sexForClinicalUse: value.sexForClinicalUse,

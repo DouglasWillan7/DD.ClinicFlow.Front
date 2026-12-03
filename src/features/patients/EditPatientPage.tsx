@@ -12,7 +12,7 @@ import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 import { DoctorAccessPanel } from "../patient-actions/DoctorAccessPanel";
 // A extensão distingue PatientForm.tsx de patientForm.ts em discos sem diferença de caixa.
 import { PatientForm } from "./PatientForm.tsx";
-import { formatMedicalRecord } from "./patientFormatters";
+import { formatMedicalRecord, formatPatientDocument } from "./patientFormatters";
 import { toPatientPayload, type PatientFormValue } from "./patientForm";
 import styles from "./PatientsPage.module.css";
 
@@ -22,7 +22,12 @@ function toPatientFormValue(patient: Patient): PatientFormValue {
     phone: patient.phone,
     documentCountryCode: patient.documentCountryCode,
     documentType: patient.documentType,
-    document: patient.document,
+    // A API guarda o CPF sem pontuação; o campo mostra com a máscara e devolve só os dígitos.
+    document: formatPatientDocument(
+      patient.documentCountryCode,
+      patient.documentType,
+      patient.document,
+    ),
     email: patient.email ?? "",
     bloodType: patient.bloodType,
     sexForClinicalUse: patient.sexForClinicalUse,

@@ -1,10 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
+import { useEffect, type ChangeEvent } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import {
   documentCountries,
   documentPlaceholder,
   documentTypesFor,
+  formatDocumentInput,
 } from "../../auth/documentIdentity";
 import { Button } from "../../components/Button";
 import { InlineError } from "../../components/Feedback";
@@ -35,6 +37,8 @@ export function PatientForm({
     register,
     control,
     handleSubmit,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm<PatientFormValue>({
     resolver: zodResolver(patientSchema),
@@ -42,6 +46,37 @@ export function PatientForm({
   });
   const documentCountryCode = useWatch({ control, name: "documentCountryCode" });
   const documentType = useWatch({ control, name: "documentType" });
+
+  // O tipo anterior pode não existir no país novo (ex.: CPF fora do Brasil). Sem esta troca a
+  // lista mostrava o primeiro tipo do país, mas o formulário seguia enviando o tipo antigo.
+  // Ela acontece depois do render, quando o <select> já tem as opções do país escolhido.
+  useEffect(() => {
+    const types = documentTypesFor(documentCountryCode);
+    if (!types.some((type) => type.code === documentType)) {
+      setValue("documentType", types[0].code);
+    }
+  }, [documentCountryCode, documentType, setValue]);
+
+  // Trocar o país ou o tipo refaz a máscara sobre o que já foi digitado (voltar para CPF com
+  // um passaporte no campo, por exemplo).
+  useEffect(() => {
+    const current = getValues("document");
+    const formatted = formatDocumentInput(documentCountryCode, documentType, current);
+    if (formatted !== current) setValue("document", formatted);
+  }, [documentCountryCode, documentType, getValues, setValue]);
+
+  // A máscara entra pelo setValue: o campo é do react-hook-form, que já leu o valor digitado
+  // quando este onChange roda.
+  const maskDocument = (event: ChangeEvent<HTMLInputElement>) => {
+    setValue(
+      "document",
+      formatDocumentInput(
+        getValues("documentCountryCode"),
+        getValues("documentType"),
+        event.target.value,
+      ),
+    );
+  };
 
   return (
     <form
@@ -87,7 +122,7 @@ export function PatientForm({
         placeholder={documentPlaceholder(documentCountryCode, documentType)}
         maxLength={80}
         error={errors.document?.message}
-        {...register("document")}
+        {...register("document", { onChange: maskDocument })}
       />
       <Field
         label="E-mail"

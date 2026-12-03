@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ChangeEvent, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
   documentCountries,
   documentPlaceholder,
   documentTypesFor,
+  formatDocumentInput,
 } from "../../auth/documentIdentity";
 import { Button } from "../../components/Button";
 import { InlineError } from "../../components/Feedback";
@@ -42,6 +43,7 @@ export function PatientDocumentStep({
     control,
     handleSubmit,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<PatientDocumentValue>({
     resolver: zodResolver(patientDocumentSchema),
@@ -59,6 +61,27 @@ export function PatientDocumentStep({
       setValue("documentType", types[0].code);
     }
   }, [documentCountryCode, documentType, setValue]);
+
+  // Trocar o país ou o tipo refaz a máscara sobre o que já foi digitado (voltar para CPF com
+  // um passaporte no campo, por exemplo).
+  useEffect(() => {
+    const current = getValues("document");
+    const formatted = formatDocumentInput(documentCountryCode, documentType, current);
+    if (formatted !== current) setValue("document", formatted);
+  }, [documentCountryCode, documentType, getValues, setValue]);
+
+  // A máscara entra pelo setValue: o campo é do react-hook-form, que já leu o valor digitado
+  // quando este onChange roda.
+  const maskDocument = (event: ChangeEvent<HTMLInputElement>) => {
+    setValue(
+      "document",
+      formatDocumentInput(
+        getValues("documentCountryCode"),
+        getValues("documentType"),
+        event.target.value,
+      ),
+    );
+  };
 
   return (
     <div className={styles.registration}>
@@ -97,7 +120,7 @@ export function PatientDocumentStep({
             placeholder={documentPlaceholder(documentCountryCode, documentType)}
             maxLength={80}
             error={errors.document?.message}
-            {...register("document")}
+            {...register("document", { onChange: maskDocument })}
           />
         </div>
 
