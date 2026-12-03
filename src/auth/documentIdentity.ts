@@ -32,6 +32,17 @@ export function documentTypesFor(countryCode: string) {
   return countryDocumentTypes[countryCode] ?? [{ code: "PASSPORT", label: "Passaporte" }];
 }
 
+/** Nome do país e do tipo de documento como aparecem nas listas do cadastro. */
+export function documentCountryLabel(countryCode: string) {
+  return documentCountries.find((country) => country.code === countryCode)?.label ?? countryCode;
+}
+
+export function documentTypeLabel(countryCode: string, documentType: string) {
+  return (
+    documentTypesFor(countryCode).find((type) => type.code === documentType)?.label ?? documentType
+  );
+}
+
 export function documentPlaceholder(countryCode: string, documentType: string) {
   if (countryCode === "BR" && documentType === "CPF") return "000.000.000-00";
   if (countryCode === "PT" && documentType === "NIF") return "000 000 000";

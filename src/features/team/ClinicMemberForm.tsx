@@ -15,7 +15,9 @@ import type {
 } from "../../api/types";
 import {
   documentCountries,
+  documentCountryLabel,
   documentPlaceholder,
+  documentTypeLabel,
   documentTypesFor,
 } from "../../auth/documentIdentity";
 import { Button } from "../../components/Button";
@@ -255,7 +257,6 @@ export function ClinicMemberForm({
       <FormIntro title={mode === "create" ? "Adicionar integrante" : "Editar vínculo"}>
         O papel define a hierarquia operacional. A administração é uma
         permissão independente.
-        {/* Na edição a identidade está no cabeçalho do perfil, logo acima. */}
         {mode === "edit"
           ? " A identidade e o documento não mudam neste vínculo."
           : null}
@@ -296,11 +297,50 @@ export function ClinicMemberForm({
             />
           </div>
         </FormSection>
-      ) : null}
+      ) : (
+        // Os mesmos campos do cadastro, só para leitura: a identidade é da pessoa, vale em todas
+        // as clínicas e não muda por este vínculo. O documento é o login e chega mascarado.
+        <FormSection
+          id="member-identity"
+          marker="1"
+          title="Identificação"
+          description="Dados do cadastro da pessoa. São os mesmos em todas as clínicas em que ela atua e não mudam por este vínculo."
+        >
+          <div className={formStyles.grid}>
+            <Field
+              className={formStyles.wide}
+              label="Nome completo"
+              value={member?.displayName ?? ""}
+              readOnly
+            />
+            {member?.documentMasked ? (
+              <>
+                <Field
+                  label="País do documento"
+                  value={documentCountryLabel(member.documentCountryCode ?? "")}
+                  readOnly
+                />
+                <Field
+                  label="Tipo de documento"
+                  value={documentTypeLabel(member.documentCountryCode ?? "", member.documentType ?? "")}
+                  readOnly
+                />
+                <Field
+                  className={formStyles.wide}
+                  label="Documento"
+                  value={member.documentMasked}
+                  readOnly
+                  hint="O documento é o acesso da pessoa ao sistema, por isso aparece só em parte."
+                />
+              </>
+            ) : null}
+          </div>
+        </FormSection>
+      )}
 
       <FormSection
         id="member-context"
-        marker={mode === "create" ? "2" : "1"}
+        marker="2"
         title="Dados nesta clínica"
         description="E-mail e telefone podem ser diferentes em cada clínica."
       >
@@ -333,7 +373,7 @@ export function ClinicMemberForm({
 
       <FormSection
         id="member-access"
-        marker={mode === "create" ? "3" : "2"}
+        marker="3"
         title="Papel e administração"
         description="Escolha exatamente um papel na hierarquia."
       >

@@ -53,6 +53,9 @@ const doctor = {
   userId: "doctor-user",
   clinicId,
   displayName: "Dra. Helena Martins",
+  documentCountryCode: "BR",
+  documentType: "CPF",
+  documentMasked: "***.982.247-**",
   status: "Active",
   role: "Doctor",
   isAdmin: false,
@@ -447,6 +450,31 @@ test("administração cria médico por documento com contato e duração context
   ).toBeVisible();
   await expect(page.getByText(/O convite está sendo enviado para /)).toBeVisible();
 });
+
+for (const width of [1440, 390]) {
+  test(`o vínculo mostra a identificação do cadastro para leitura em ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await authenticate(page);
+    await page.route(`**/clinics/${clinicId}/members`, (route) =>
+      route.fulfill({ status: 200, json: [owner, doctor] }),
+    );
+
+    await page.goto(`/app/equipe/${doctor.userClinicId}`);
+
+    const identity = page.getByRole("region", { name: "Identificação" });
+    await expect(identity.getByLabel("Nome completo")).toHaveValue("Dra. Helena Martins");
+    await expect(identity.getByLabel("País do documento")).toHaveValue("Brasil");
+    await expect(identity.getByLabel("Tipo de documento")).toHaveValue("CPF");
+    await expect(identity.getByLabel("Documento", { exact: true })).toHaveValue("***.982.247-**");
+    await expect(identity.getByLabel("Documento", { exact: true })).not.toBeEditable();
+    // Continua a ordem do cadastro: identificação, contatos, papel.
+    const headings = await page.getByRole("heading", { level: 3 }).allTextContents();
+    expect(headings.slice(0, 3)).toEqual(["Identificação", "Dados nesta clínica", "Papel e administração"]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  });
+}
 
 test("troca de médico para secretaria exige confirmação e remove o perfil", async ({
   page,

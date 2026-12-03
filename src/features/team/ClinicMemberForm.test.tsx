@@ -35,6 +35,9 @@ const doctor: ClinicMember = {
   userId: "user-doctor",
   clinicId: "clinic-1",
   displayName: "Dra. Helena Martins",
+  documentCountryCode: "BR",
+  documentType: "CPF",
+  documentMasked: "***.982.247-**",
   status: "Active",
   role: "Doctor",
   isAdmin: true,
@@ -518,4 +521,63 @@ test("áreas de atuação acima de 500 caracteres pedem para remover alguma", as
   ).toBeVisible();
   expect(picker).toHaveAttribute("aria-invalid", "true");
   expect(onSubmit).not.toHaveBeenCalled();
+});
+
+test("na edição, a identificação do cadastro aparece para leitura, com o documento mascarado", async () => {
+  const user = userEvent.setup();
+  const onSubmit = vi.fn();
+  render(
+    <ClinicMemberForm mode="edit" member={doctor} pending={false} onCancel={vi.fn()} onSubmit={onSubmit} />,
+  );
+
+  const identity = screen.getByRole("region", { name: "Identificação" });
+  const name = within(identity).getByLabelText("Nome completo");
+  const document = within(identity).getByLabelText("Documento");
+  expect(name).toHaveValue("Dra. Helena Martins");
+  expect(within(identity).getByLabelText("País do documento")).toHaveValue("Brasil");
+  expect(within(identity).getByLabelText("Tipo de documento")).toHaveValue("CPF");
+  expect(document).toHaveValue("***.982.247-**");
+  for (const field of within(identity).getAllByRole("textbox")) {
+    expect(field).toHaveAttribute("readonly");
+  }
+
+  // Ler a identificação não altera o vínculo: o que é salvo continua sem nome e sem documento.
+  await user.type(name, "x");
+  expect(name).toHaveValue("Dra. Helena Martins");
+  await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+  expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("name");
+  expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("document");
+});
+
+test("na edição, documento de outro país mostra o país e o tipo por extenso", () => {
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={{ ...doctor, documentCountryCode: "UY", documentType: "CI", documentMasked: "****5678" }}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByLabelText("País do documento")).toHaveValue("Uruguai");
+  expect(screen.getByLabelText("Tipo de documento")).toHaveValue("Cédula de identidade");
+  expect(screen.getByLabelText("Documento")).toHaveValue("****5678");
+});
+
+test("na edição, sem o documento na resposta da API a identificação mostra só o nome", () => {
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={{ ...doctor, documentCountryCode: undefined, documentType: undefined, documentMasked: undefined }}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByLabelText("Nome completo")).toHaveValue("Dra. Helena Martins");
+  expect(screen.queryByLabelText("Documento")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("País do documento")).not.toBeInTheDocument();
 });
