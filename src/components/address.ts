@@ -35,10 +35,49 @@ export const addressLimits: Record<keyof AddressValues, number> = {
   state: 30,
 };
 
+/** UFs em ordem alfabética da sigla, que é como aparecem nas listas. */
 export const brazilianStates = [
-  "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
-  "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+  "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
+  "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
 ] as const;
+
+export type BrazilianState = (typeof brazilianStates)[number];
+
+export const brazilianStateNames: Record<BrazilianState, string> = {
+  AC: "Acre",
+  AL: "Alagoas",
+  AM: "Amazonas",
+  AP: "Amapá",
+  BA: "Bahia",
+  CE: "Ceará",
+  DF: "Distrito Federal",
+  ES: "Espírito Santo",
+  GO: "Goiás",
+  MA: "Maranhão",
+  MG: "Minas Gerais",
+  MS: "Mato Grosso do Sul",
+  MT: "Mato Grosso",
+  PA: "Pará",
+  PB: "Paraíba",
+  PE: "Pernambuco",
+  PI: "Piauí",
+  PR: "Paraná",
+  RJ: "Rio de Janeiro",
+  RN: "Rio Grande do Norte",
+  RO: "Rondônia",
+  RR: "Roraima",
+  RS: "Rio Grande do Sul",
+  SC: "Santa Catarina",
+  SE: "Sergipe",
+  SP: "São Paulo",
+  TO: "Tocantins",
+};
+
+/** A sigla em maiúsculas se for uma UF; vazio para qualquer outro texto. */
+export function toBrazilianState(value: string): BrazilianState | "" {
+  const state = value.trim().toUpperCase();
+  return (brazilianStates as readonly string[]).includes(state) ? (state as BrazilianState) : "";
+}
 
 const addressFieldOrder: Array<keyof AddressValues> = [
   "postalCode",
@@ -65,11 +104,10 @@ export function formatPostalCodeInput(countryCode: string, value: string) {
 /** Ao trocar de país, o CEP e a UF só continuam valendo se couberem no formato novo. */
 export function adaptAddressToCountry(countryCode: string, address: AddressValues): AddressValues {
   if (!isBrazil(countryCode)) return address;
-  const state = address.state.trim().toUpperCase();
   return {
     ...address,
     postalCode: formatCep(address.postalCode),
-    state: (brazilianStates as readonly string[]).includes(state) ? state : "",
+    state: toBrazilianState(address.state),
   };
 }
 

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiError } from "../api/client";
@@ -36,7 +36,7 @@ async function reachProfessionalStep(user: ReturnType<typeof userEvent.setup>) {
 async function reachClinicStep(user: ReturnType<typeof userEvent.setup>) {
   await reachProfessionalStep(user);
   await user.type(screen.getByLabelText("Número do registro"), "123456");
-  await user.type(screen.getByLabelText("Região / UF"), "SP");
+  await user.selectOptions(screen.getByLabelText("Região / UF"), "SP");
   await user.selectOptions(screen.getByLabelText("Especialidade"), "Gastroenterologia");
   await user.type(screen.getByLabelText("RQE, se tiver"), "RQE 54.321");
   await user.click(screen.getByRole("button", { name: "Continuar" }));
@@ -114,6 +114,40 @@ describe("RegisterPage", () => {
 
     expect(screen.getByText("Selecione a especialidade a que o RQE se refere.")).toBeVisible();
     expect(screen.getByLabelText("RQE, se tiver")).toHaveValue("54321");
+  });
+
+  test("registro profissional no Brasil escolhe a UF numa lista com todos os estados", async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+    await reachProfessionalStep(user);
+
+    const region = screen.getByLabelText("Região / UF");
+    const options = within(region).getAllByRole("option");
+    expect(options).toHaveLength(28);
+    expect(options[0]).toHaveTextContent("Selecione");
+    expect(within(region).getByRole("option", { name: "AC - Acre" })).toHaveValue("AC");
+    expect(within(region).getByRole("option", { name: "DF - Distrito Federal" })).toHaveValue("DF");
+    expect(within(region).getByRole("option", { name: "TO - Tocantins" })).toHaveValue("TO");
+
+    await user.selectOptions(region, "RJ - Rio de Janeiro");
+    expect(region).toHaveValue("RJ");
+  });
+
+  test("registro profissional de outro país volta a ser texto, e a UF não vira região", async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+    await reachProfessionalStep(user);
+    await user.selectOptions(screen.getByLabelText("Região / UF"), "SP");
+
+    await user.selectOptions(screen.getByLabelText("País do registro"), "PT");
+    const region = screen.getByLabelText("Região / UF");
+    expect(region.tagName).toBe("INPUT");
+    await user.clear(region);
+    await user.type(region, "Lisboa");
+
+    // Voltando ao Brasil, "Lisboa" não é uma UF: a lista começa sem escolha.
+    await user.selectOptions(screen.getByLabelText("País do registro"), "BR");
+    expect(screen.getByLabelText("Região / UF")).toHaveValue("");
   });
 
   test("cria a identidade, o perfil médico e a clínica pelo contrato v2", async () => {
