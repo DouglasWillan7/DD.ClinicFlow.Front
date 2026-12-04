@@ -11,13 +11,14 @@ export function FormIntro({
   title,
   children,
 }: {
-  title: string;
+  /** Sem título quando a linha de contexto da tela já o traz como h1. */
+  title?: string;
   children?: ReactNode;
 }) {
   return (
     <header className={styles.heading}>
       <div>
-        <h2>{title}</h2>
+        {title ? <h2>{title}</h2> : null}
         {children ? <p>{children}</p> : null}
       </div>
     </header>

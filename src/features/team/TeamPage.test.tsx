@@ -133,14 +133,48 @@ function invitedDoctor(
 
 let requestMock = vi.fn();
 let currentSession = session;
+/**
+ * A visão geral de um médico lê a agenda e os convênios dele. Os testes que não tratam disso
+ * recebem respostas vazias para essas leituras; os que têm os próprios dados desligam o atalho.
+ */
+let stubOverviewQueries = true;
+
+function overviewStub(path: string): unknown {
+  const schedule = path.match(/^\/doctors\/([^/]+)\/schedule$/);
+  if (schedule) {
+    return { doctorUserId: schedule[1], slotDurationMinutes: 30, intervals: [], blocks: [] };
+  }
+  if (path === "/healthcare-plans") return [];
+  const plans = path.match(/^\/clinics\/clinic-1\/members\/([^/]+)\/healthcare-plans$/);
+  if (plans) return { userClinicId: plans[1], mode: "ClinicDefault", healthcarePlanIds: [] };
+  return undefined;
+}
 
 vi.mock("../../auth/AuthProvider", () => ({
   useAuth: () => ({
     session: currentSession,
-    request: requestMock,
+    request: (path: string, init?: RequestInit) => {
+      const stub = stubOverviewQueries && !init ? overviewStub(path) : undefined;
+      if (stub !== undefined) return Promise.resolve(stub);
+      // Sem `init` a chamada chega ao mock com um argumento só, como a tela a faz.
+      return init === undefined ? requestMock(path) : requestMock(path, init);
+    },
     refreshSession: vi.fn(),
   }),
 }));
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/** A linha da lista abre a visão geral do perfil. */
+async function openProfile(user: User, name: string) {
+  await user.click(await screen.findByRole("button", { name: `Abrir perfil de ${name}` }));
+}
+
+/** A edição do vínculo é uma tela à parte, aberta pelo "Editar vínculo" do perfil. */
+async function openEditor(user: User, name: string) {
+  await openProfile(user, name);
+  await user.click(await screen.findByRole("link", { name: "Editar vínculo" }));
+}
 
 function Harness({ children }: PropsWithChildren) {
   const client = new QueryClient({
@@ -157,6 +191,7 @@ beforeEach(() => {
   // O editor mora na URL; cada teste começa na listagem.
   window.history.replaceState({}, "", "/app/equipe");
   currentSession = session;
+  stubOverviewQueries = true;
   requestMock = vi.fn(async (path: string) => {
     if (path === "/clinics/clinic-1/members") return members;
     throw new Error(`Rota inesperada: ${path}`);
@@ -177,7 +212,7 @@ test("lista vínculos com um papel, administração, status e confirmação de c
   expect(within(ownerRow).getByText("Ativo")).toBeVisible();
   // A linha abre o perfil pelo nome; não há botão Editar à parte.
   expect(
-    within(ownerRow).getByRole("button", { name: "Editar vínculo de Ana Martins" }),
+    within(ownerRow).getByRole("button", { name: "Abrir perfil de Ana Martins" }),
   ).toHaveTextContent("Ana Martins");
   expect(within(ownerRow).getByText(/@/)).toBeVisible();
 
@@ -195,10 +230,12 @@ test("lista vínculos com um papel, administração, status e confirmação de c
 test("bloqueia suspensão e remoção administrativa do proprietário", async () => {
   const user = userEvent.setup();
   render(<Harness><TeamPage /></Harness>);
-  await user.click(await screen.findByRole("button", { name: "Editar vínculo de Ana Martins" }));
+  await openProfile(user, "Ana Martins");
 
+  // A situação do vínculo fica na visão geral; papel e administração, na edição.
+  expect(await screen.findByRole("button", { name: "Suspender vínculo" })).toBeDisabled();
+  await user.click(screen.getByRole("link", { name: "Editar vínculo" }));
   expect(screen.getByRole("checkbox", { name: /Administrador da clínica/ })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Suspender vínculo" })).toBeDisabled();
   expect(screen.getByText(/O proprietário precisa permanecer ativo e administrador/i)).toBeVisible();
 });
 
@@ -213,7 +250,7 @@ test("envia atualização e transição de status pelos endpoints do membership"
       : { ...members[1], isAdmin: true };
   });
   render(<Harness><TeamPage /></Harness>);
-  await user.click(await screen.findByRole("button", { name: "Editar vínculo de Beatriz Lima" }));
+  await openEditor(user, "Beatriz Lima");
   await user.click(screen.getByRole("checkbox", { name: /Administrador da clínica/ }));
   await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
 
@@ -221,6 +258,9 @@ test("envia atualização e transição de status pelos endpoints do membership"
   expect(calls[0].body).toMatchObject({ role: "Nurse", isAdmin: true });
   expect(calls[0].body).not.toHaveProperty("roles");
 
+  // Salvar volta para a visão geral, com o aviso, e é nela que o vínculo é suspenso.
+  expect(await screen.findByText("Vínculo atualizado.")).toBeVisible();
+  expect(window.location.pathname).toBe("/app/equipe/nurse-membership");
   await user.click(screen.getByRole("button", { name: "Suspender vínculo" }));
   await waitFor(() => expect(calls[1]).toEqual({
     path: "/clinics/clinic-1/members/nurse-membership/status",
@@ -235,20 +275,17 @@ test("mostra o erro seguro da API sem descartar o formulário", async () => {
     throw new ApiError("A alteração deve preservar ao menos um contato confirmado no vínculo ativo.", 400);
   });
   render(<Harness><TeamPage /></Harness>);
-  await user.click(await screen.findByRole("button", { name: "Editar vínculo de Beatriz Lima" }));
+  await openEditor(user, "Beatriz Lima");
   await user.click(screen.getByRole("checkbox", { name: /Administrador da clínica/ }));
   await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(/preservar ao menos um contato confirmado/i);
-  expect(screen.getByRole("heading", { name: "Editar vínculo" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Editar vínculo" })).toBeVisible();
+  expect(window.location.pathname).toBe("/app/equipe/nurse-membership/editar");
 });
 
-async function openHelenaProfile(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(
-    await screen.findByRole("button", {
-      name: "Editar vínculo de Dra. Helena Martins",
-    }),
-  );
+async function openHelenaProfile(user: User) {
+  await openProfile(user, "Dra. Helena Martins");
 }
 
 test.each(statusCases)(
@@ -260,7 +297,7 @@ test.each(statusCases)(
     render(<Harness><TeamPage /></Harness>);
     await openHelenaProfile(user);
 
-    const panel = screen.getByRole("region", { name: label });
+    const panel = await screen.findByRole("region", { name: label });
     expect(within(panel).getByText("he***@centro.test")).toBeVisible();
     expect(within(panel).getByText(new RegExp(timingLabel))).toHaveTextContent(
       "30 de agosto de 2026",
@@ -425,7 +462,7 @@ test("permite desistir do cancelamento sem chamar a API", async () => {
   ).toBe(false);
 });
 
-test("explica a invalidação e o reenvio explícito ao editar e-mail pendente", async () => {
+test("explica no perfil a invalidação e o reenvio explícito ao editar e-mail pendente", async () => {
   const user = userEvent.setup();
   requestMock = vi.fn(async (path: string) => {
     if (path === "/clinics/clinic-1/members") return [invitedDoctor("Sent")];
@@ -433,14 +470,10 @@ test("explica a invalidação e o reenvio explícito ao editar e-mail pendente",
   });
   render(<Harness><TeamPage /></Harness>);
 
-  await user.click(
-    await screen.findByRole("button", {
-      name: "Editar vínculo de Dra. Helena Martins",
-    }),
-  );
+  await openHelenaProfile(user);
 
   expect(
-    screen.getByText(/o convite atual será invalidado/i),
+    await screen.findByText(/o convite atual será invalidado/i),
   ).toHaveTextContent(/depois de salvar, use Reenviar convite/i);
 });
 
@@ -576,14 +609,15 @@ test("link Equipe devolve a listagem durante um cadastro sem alterações", asyn
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("cancelar sem alterações volta direto para a listagem", async () => {
+test("cancelar a edição sem alterações volta direto para o perfil", async () => {
   const user = userEvent.setup();
   render(<Harness><TeamPage /></Harness>);
-  await user.click(await screen.findByRole("button", { name: "Editar vínculo de Beatriz Lima" }));
+  await openEditor(user, "Beatriz Lima");
   await user.click(screen.getByRole("button", { name: "Cancelar" }));
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Beatriz Lima" })).toBeVisible();
+  expect(window.location.pathname).toBe("/app/equipe/nurse-membership");
 });
 
 test("cancelar com dados preenchidos pede confirmação antes de descartar", async () => {
@@ -626,12 +660,14 @@ test("depois de salvar, o formulário deixa de pedir confirmação", async () =>
     init ? { ...members[1], isAdmin: true } : members,
   );
   render(<Harness><TeamPage /></Harness>);
-  await user.click(await screen.findByRole("button", { name: "Editar vínculo de Beatriz Lima" }));
+  await openEditor(user, "Beatriz Lima");
   await user.click(screen.getByRole("checkbox", { name: /Administrador da clínica/ }));
   await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
   expect(await screen.findByText("Vínculo atualizado.")).toBeVisible();
+  // Salvar leva de volta à visão geral do perfil, sem perguntar nada.
+  expect(screen.getByRole("heading", { level: 1, name: "Beatriz Lima" })).toBeVisible();
 
-  await user.click(screen.getByRole("button", { name: "Cancelar" }));
+  await user.click(screen.getByRole("link", { name: "Equipe" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();
 });
@@ -666,6 +702,7 @@ function mockTeamWithSchedule(
   } = {},
 ) {
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
+  stubOverviewQueries = false;
   requestMock = vi.fn(async (path: string, init?: RequestInit) => {
     if (!init) {
       if (path === "/clinics/clinic-1/members") return members;
@@ -770,19 +807,39 @@ test("cadastra o médico e grava os convênios no vínculo recém-criado", async
   expect(writes[1].body).toEqual({ mode: "Custom", healthcarePlanIds: ["plan-amil"] });
 });
 
-test("perfil do médico abre com a identidade no cabeçalho e uma aba por rota", async () => {
+test("perfil do médico abre na visão geral de leitura, com uma aba por rota", async () => {
   const user = userEvent.setup();
   mockTeamWithSchedule();
   render(<Harness><TeamPage /></Harness>);
-  await user.click(await screen.findByRole("button", { name: "Editar vínculo de Ana Martins" }));
+  await openProfile(user, "Ana Martins");
 
   expect(window.location.pathname).toBe("/app/equipe/owner-membership");
   expect(screen.getByRole("heading", { level: 1, name: "Ana Martins" })).toBeVisible();
   expect(screen.getByText("ana@centro.test · +5511988887777")).toBeVisible();
   const tabs = within(screen.getByRole("navigation", { name: "Seções do perfil" }));
-  expect(tabs.getByRole("link", { name: "Vínculo" })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByRole("heading", { name: "Editar vínculo" })).toBeVisible();
-  // A semana e os convênios saíram do formulário do vínculo.
+  expect(tabs.getByRole("link", { name: "Visão geral" })).toHaveAttribute("aria-current", "page");
+  expect(tabs.queryByRole("link", { name: "Vínculo" })).not.toBeInTheDocument();
+  // A edição é uma tela à parte, como "Editar cadastro" do paciente.
+  expect(screen.getByRole("link", { name: "Editar vínculo" })).toHaveAttribute(
+    "href",
+    "/app/equipe/owner-membership/editar",
+  );
+  expect(screen.queryByRole("button", { name: "Salvar vínculo" })).not.toBeInTheDocument();
+
+  // A visão geral resume o vínculo, o perfil médico, a semana e os convênios, só para ler.
+  const clinicData = screen.getByRole("region", { name: "Dados nesta clínica" });
+  expect(within(clinicData).getByText("ana@centro.test")).toBeVisible();
+  expect(within(clinicData).getByText("Médico")).toBeVisible();
+  const doctorProfile = screen.getByRole("region", { name: "Perfil médico nesta clínica" });
+  expect(within(doctorProfile).getByText("CRM 123 · SP")).toBeVisible();
+  const availability = screen.getByRole("region", { name: "Disponibilidade" });
+  expect(await within(availability).findByText("08:00–12:00")).toBeVisible();
+  expect(within(availability).getByText("Segunda-feira")).toBeVisible();
+  expect(within(availability).getByText("Nenhuma registrada")).toBeVisible();
+  const plans = screen.getByRole("region", { name: "Convênios aceitos" });
+  expect(await within(plans).findByText("Unimed")).toBeVisible();
+  expect(within(plans).queryByText("Amil")).not.toBeInTheDocument();
+  expect(within(plans).getByText("Segue o padrão da clínica.")).toBeVisible();
   expect(
     screen.queryByRole("heading", { name: "Disponibilidade de atendimento" }),
   ).not.toBeInTheDocument();
@@ -792,14 +849,16 @@ test("perfil do médico abre com a identidade no cabeçalho e uma aba por rota",
   expect(
     await screen.findByRole("heading", { name: "Disponibilidade de atendimento" }),
   ).toBeVisible();
-  expect(screen.queryByRole("heading", { name: "Editar vínculo" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("region", { name: "Perfil médico nesta clínica" }),
+  ).not.toBeInTheDocument();
 
   await user.click(tabs.getByRole("link", { name: "Convênios" }));
   expect(window.location.pathname).toBe("/app/equipe/owner-membership/convenios");
   expect(await screen.findByRole("radio", { name: /Padrão da clínica/ })).toBeChecked();
 });
 
-test("aba Disponibilidade salva só a semana e a aba Vínculo grava a duração nova", async () => {
+test("aba Disponibilidade salva só a semana e Editar vínculo grava a duração nova", async () => {
   const user = userEvent.setup();
   window.history.replaceState({}, "", "/app/equipe/owner-membership/disponibilidade");
   const writes = mockTeamWithSchedule({
@@ -824,8 +883,7 @@ test("aba Disponibilidade salva só a semana e a aba Vínculo grava a duração 
   });
 
   // A duração salva com a semana é a do vínculo: salvar o vínculo não volta a 30.
-  const tabs = within(screen.getByRole("navigation", { name: "Seções do perfil" }));
-  await user.click(tabs.getByRole("link", { name: "Vínculo" }));
+  await user.click(screen.getByRole("link", { name: "Editar vínculo" }));
   await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
   expect(await screen.findByText("Vínculo atualizado.")).toBeVisible();
   expect(writes[1].path).toBe("/clinics/clinic-1/members/owner-membership");
@@ -858,19 +916,19 @@ test("aba Convênios salva só os convênios do médico", async () => {
   });
 });
 
-test("trocar de aba com o vínculo alterado pede confirmação antes de descartar", async () => {
+test("sair da edição com o vínculo alterado pede confirmação antes de descartar", async () => {
   const user = userEvent.setup();
   mockTeamWithSchedule();
   render(<Harness><TeamPage /></Harness>);
-  await user.click(await screen.findByRole("button", { name: "Editar vínculo de Ana Martins" }));
+  await openEditor(user, "Ana Martins");
   await user.selectOptions(screen.getByLabelText("Áreas de atuação"), "Endoscopia digestiva");
   await user.click(screen.getByRole("button", { name: "Adicionar" }));
 
-  const tabs = within(screen.getByRole("navigation", { name: "Seções do perfil" }));
-  await user.click(tabs.getByRole("link", { name: "Disponibilidade" }));
+  // A trilha leva de volta ao perfil: é um link e passa pelo aviso.
+  await user.click(screen.getByRole("link", { name: "Ana Martins" }));
 
   expect(screen.getByRole("dialog", { name: "Descartar alterações?" })).toBeVisible();
-  expect(window.location.pathname).toBe("/app/equipe/owner-membership");
+  expect(window.location.pathname).toBe("/app/equipe/owner-membership/editar");
   await user.click(screen.getByRole("button", { name: "Continuar editando" }));
   expect(
     within(screen.getByRole("list", { name: "Áreas de atuação escolhidas" })).getByText(
@@ -879,14 +937,19 @@ test("trocar de aba com o vínculo alterado pede confirmação antes de descarta
   ).toBeVisible();
 });
 
-test("quem não é médico não tem abas e volta ao vínculo ao abrir a disponibilidade", async () => {
+test("quem não é médico não tem abas e volta à visão geral ao abrir a disponibilidade", async () => {
   window.history.replaceState({}, "", "/app/equipe/nurse-membership/disponibilidade");
+  // Sem o atalho: a agenda de quem não é médico não pode nem ser pedida.
+  stubOverviewQueries = false;
   render(<Harness><TeamPage /></Harness>);
 
-  expect(await screen.findByRole("heading", { name: "Editar vínculo" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Dados nesta clínica" })).toBeVisible();
   expect(window.location.pathname).toBe("/app/equipe/nurse-membership");
   expect(screen.getByRole("heading", { level: 1, name: "Beatriz Lima" })).toBeVisible();
   expect(screen.queryByRole("navigation", { name: "Seções do perfil" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("region", { name: "Perfil médico nesta clínica" }),
+  ).not.toBeInTheDocument();
   expect(
     requestMock.mock.calls.some(([path]) => String(path).includes("/schedule")),
   ).toBe(false);
@@ -923,7 +986,7 @@ test("promover a médico avisa que disponibilidade e convênios ficam nas abas",
     return promoted;
   });
   render(<Harness><TeamPage /></Harness>);
-  await user.click(await screen.findByRole("button", { name: "Editar vínculo de Beatriz Lima" }));
+  await openEditor(user, "Beatriz Lima");
   await user.click(screen.getByRole("radio", { name: /Médico/ }));
   await user.selectOptions(screen.getByLabelText("Duração padrão da consulta"), "40");
   await user.click(screen.getByRole("button", { name: "Salvar vínculo" }));
@@ -949,6 +1012,7 @@ test("cadastro com horários que falham abre a aba Disponibilidade do novo médi
     displayName: "Rui Antunes",
   };
   let createdYet = false;
+  stubOverviewQueries = false;
   requestMock = vi.fn(async (path: string, init?: RequestInit) => {
     if (!init) {
       if (path === "/clinics/clinic-1/members") {

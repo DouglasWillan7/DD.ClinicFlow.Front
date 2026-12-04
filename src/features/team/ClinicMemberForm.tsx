@@ -306,7 +306,8 @@ export function ClinicMemberForm({
       onSubmit={handleSubmit(submit)}
       noValidate
     >
-      <FormIntro title={mode === "create" ? "Adicionar integrante" : "Editar vínculo"}>
+      {/* Na edição o título é o h1 da linha de contexto da tela. */}
+      <FormIntro title={mode === "create" ? "Adicionar integrante" : undefined}>
         O papel define a hierarquia operacional. A administração é uma
         permissão independente.
         {mode === "edit"

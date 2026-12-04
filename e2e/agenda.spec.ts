@@ -1048,11 +1048,12 @@ test("administrador abre o perfil médico contextual pela equipe", async ({
   await page.goto("/app/equipe");
 
   const doctorRow = page.getByRole("button", {
-    name: "Editar vínculo de Dra. Helena Costa",
+    name: "Abrir perfil de Dra. Helena Costa",
   });
   await expect(doctorRow).toBeVisible();
   await doctorRow.click();
-  await expect(page.getByRole("heading", { name: "Editar vínculo" })).toBeVisible();
+  // O perfil abre na visão geral de leitura; a edição fica em "Editar vínculo".
+  await expect(page.getByRole("link", { name: "Editar vínculo" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Perfil médico nesta clínica" })).toBeVisible();
   // A duração da consulta mora na aba Disponibilidade, junto com a semana.
   await page

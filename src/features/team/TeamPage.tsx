@@ -51,6 +51,7 @@ import { RowMark } from "../../components/RowMark";
 import { StatusBadge } from "../../components/StatusBadge";
 import { ClinicMemberForm, type MemberPlansSource } from "./ClinicMemberForm";
 import type { ClinicMemberPayload } from "./memberFormModel";
+import { MemberOverview } from "./MemberOverview";
 import { MemberPhotoField } from "./MemberPhotoField";
 import { MemberProfileHeader } from "./MemberProfileHeader";
 import {
@@ -368,9 +369,13 @@ export function TeamPage({
     ? `${profileRoute.userClinicId}:${profileRoute.section}`
     : undefined;
   const [shownProfileKey, setShownProfileKey] = useState(profileKey);
+  // Salvar o vínculo volta para a visão geral e leva o aviso de sucesso junto.
+  const [keepNoticeOnce, setKeepNoticeOnce] = useState(false);
   if (profileKey !== shownProfileKey) {
     setShownProfileKey(profileKey);
-    if (profileKey && shownProfileKey) {
+    if (keepNoticeOnce) {
+      setKeepNoticeOnce(false);
+    } else if (profileKey && shownProfileKey) {
       setFeedback(undefined);
       setPartialWarning(undefined);
     }
@@ -593,6 +598,9 @@ export function TeamPage({
               : "Vínculo atualizado.",
         );
         setFormRevision((revision) => revision + 1);
+        // Como "Editar cadastro" do paciente: salvar volta para a visão geral do perfil.
+        setKeepNoticeOnce(true);
+        navigate(memberProfilePath(result.member.userClinicId));
       }
       // A etapa "médico" dos primeiros passos depende dos vínculos da clínica, e o resumo
       // (agenda, busca, convênios) traz nome, papel e duração de cada um.
@@ -763,13 +771,13 @@ export function TeamPage({
   }
 
   // Vínculo que não existe nesta clínica volta à listagem; disponibilidade e convênios
-  // de quem não é médico voltam à aba Vínculo.
+  // de quem não é médico voltam à visão geral.
   if (profileRoute && !profileMember) {
     return <Redirect to={teamPath} replace />;
   }
   if (
     editor?.mode === "edit" &&
-    editor.section !== "membership" &&
+    (editor.section === "availability" || editor.section === "plans") &&
     !hasDoctorSections(editor.member)
   ) {
     return <Redirect to={memberProfilePath(editor.member.userClinicId)} replace />;
@@ -810,7 +818,8 @@ export function TeamPage({
         save.reset();
         setFeedback(undefined);
         setPartialWarning(undefined);
-        navigate(teamPath);
+        // Cancelar a edição volta para o perfil; cancelar o cadastro, para a lista.
+        navigate(selectedMember ? memberProfilePath(selectedMember.userClinicId) : teamPath);
       }}
       onSubmit={(payload, schedulePayload, plansPayload) =>
         save.mutate({ payload, schedule: schedulePayload, plans: plansPayload })
@@ -839,8 +848,9 @@ export function TeamPage({
     );
   }
 
-  // Perfil do integrante, como o do paciente: cabeçalho com a identidade e, para médico,
-  // as abas Vínculo, Disponibilidade e Convênios, cada uma com o próprio salvar.
+  // Perfil do integrante, como o do paciente: cabeçalho com a identidade, visão geral de
+  // leitura e, para médico, as abas Disponibilidade e Convênios, cada uma com o próprio
+  // salvar. A edição do vínculo é uma tela à parte, como "Editar cadastro".
   if (editor?.mode === "edit" && selectedMember) {
     const { section } = editor;
     const invitation = selectedMember.invitation;
@@ -958,12 +968,110 @@ export function TeamPage({
           ) : null}
         </>
       ) : null;
+    const lifecycle = (
+      <section
+        className={styles.lifecycle}
+        aria-labelledby="membership-lifecycle-title"
+      >
+        <div>
+          <h3 id="membership-lifecycle-title">Situação do vínculo</h3>
+          <p>
+            Suspender bloqueia novas sessões neste contexto sem apagar o
+            histórico.
+          </p>
+        </div>
+        {selectedMember.isOwner ? (
+          <Button type="button" variant="danger" disabled>
+            Suspender vínculo
+          </Button>
+        ) : selectedMember.status === "Active" ? (
+          <Button
+            type="button"
+            variant="danger"
+            loading={changeStatus.isPending}
+            onClick={() =>
+              changeStatus.mutate({
+                member: selectedMember,
+                status: "Suspended",
+              })
+            }
+          >
+            Suspender vínculo
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            disabled={
+              selectedMember.status === "Pending" &&
+              !hasConfirmedContact
+            }
+            loading={changeStatus.isPending}
+            onClick={() =>
+              changeStatus.mutate({
+                member: selectedMember,
+                status: "Active",
+              })
+            }
+          >
+            {selectedMember.status === "Pending"
+              ? "Ativar vínculo"
+              : "Reativar vínculo"}
+          </Button>
+        )}
+        {selectedMember.status === "Pending" &&
+        !hasConfirmedContact ? (
+          <small>Confirme ao menos um contato antes de ativar.</small>
+        ) : null}
+        {changeStatus.isError ? (
+          <div className={styles.lifecycleError}>
+            <InlineError>
+              {safeError(
+                changeStatus.error,
+                "Não foi possível alterar o status.",
+              )}
+            </InlineError>
+          </div>
+        ) : null}
+      </section>
+    );
+    const notices =
+      feedback || partialWarning ? (
+        <>
+          {feedback ? <SuccessNote>{feedback}</SuccessNote> : null}
+          {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
+        </>
+      ) : null;
+
+    // Edição do vínculo: tela própria, sem o cartão do perfil, como "Editar cadastro".
+    if (section === "membership") {
+      const profilePath = memberProfilePath(selectedMember.userClinicId);
+      return (
+        <div className={styles.content}>
+          {/* O voltar é um link: passa pelo aviso de alterações não salvas. */}
+          <ContextBar
+            currentAs="h1"
+            back={{ label: "Voltar para o perfil do integrante", to: profilePath }}
+            crumbs={[
+              { label: "Equipe", to: teamPath },
+              { label: memberName(selectedMember), to: profilePath, truncate: true },
+              { label: "Editar vínculo" },
+            ]}
+          />
+
+          {notices}
+
+          <section className={styles.editorPanel} aria-label="Editor de vínculo">
+            {memberForm}
+          </section>
+        </div>
+      );
+    }
+
     return (
       <div className={styles.content}>
         <MemberProfileHeader member={selectedMember} section={section} />
 
-        {feedback ? <SuccessNote>{feedback}</SuccessNote> : null}
-        {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
+        {notices}
 
         {section === "availability" ? (
           // A chave remonta os cartões ao trocar de médico: o rascunho de um não vaza para o outro.
@@ -994,75 +1102,13 @@ export function TeamPage({
             onSaved={() => setPartialWarning(undefined)}
           />
         ) : (
-          <section className={styles.editorPanel} aria-label="Editor de vínculo">
-            {profileInvitation}
-            {memberForm}
-
-            <section
-              className={styles.lifecycle}
-              aria-labelledby="membership-lifecycle-title"
-            >
-              <div>
-                <h3 id="membership-lifecycle-title">Situação do vínculo</h3>
-                <p>
-                  Suspender bloqueia novas sessões neste contexto sem apagar o
-                  histórico.
-                </p>
-              </div>
-              {selectedMember.isOwner ? (
-                <Button type="button" variant="danger" disabled>
-                  Suspender vínculo
-                </Button>
-              ) : selectedMember.status === "Active" ? (
-                <Button
-                  type="button"
-                  variant="danger"
-                  loading={changeStatus.isPending}
-                  onClick={() =>
-                    changeStatus.mutate({
-                      member: selectedMember,
-                      status: "Suspended",
-                    })
-                  }
-                >
-                  Suspender vínculo
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  disabled={
-                    selectedMember.status === "Pending" &&
-                    !hasConfirmedContact
-                  }
-                  loading={changeStatus.isPending}
-                  onClick={() =>
-                    changeStatus.mutate({
-                      member: selectedMember,
-                      status: "Active",
-                    })
-                  }
-                >
-                  {selectedMember.status === "Pending"
-                    ? "Ativar vínculo"
-                    : "Reativar vínculo"}
-                </Button>
-              )}
-              {selectedMember.status === "Pending" &&
-              !hasConfirmedContact ? (
-                <small>Confirme ao menos um contato antes de ativar.</small>
-              ) : null}
-              {changeStatus.isError ? (
-                <div className={styles.lifecycleError}>
-                  <InlineError>
-                    {safeError(
-                      changeStatus.error,
-                      "Não foi possível alterar o status.",
-                    )}
-                  </InlineError>
-                </div>
-              ) : null}
-            </section>
-          </section>
+          <MemberOverview
+            key={selectedMember.userClinicId}
+            member={selectedMember}
+            timeZone={timeZone}
+            invitation={profileInvitation}
+            lifecycle={lifecycle}
+          />
         )}
       </div>
     );
@@ -1167,7 +1213,7 @@ export function TeamPage({
                       <button
                         type="button"
                         className={`${list.name} ${styles.openMember}`}
-                        aria-label={`Editar vínculo de ${name}`}
+                        aria-label={`Abrir perfil de ${name}`}
                         onClick={() => openEditor(member.userClinicId)}
                       >
                         {name}

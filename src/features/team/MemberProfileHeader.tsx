@@ -1,6 +1,7 @@
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck, UserRoundPen } from "lucide-react";
 import type { ClinicMember } from "../../api/types";
 import { roleIcons, roleLabels } from "../../auth/roles";
+import { ButtonLink } from "../../components/ButtonLink";
 import type { ContextCrumb } from "../../components/ContextBar";
 import { ProfileHeader } from "../../components/ProfileHeader";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -20,12 +21,12 @@ import {
   statusLabels,
 } from "./teamLabels";
 
-const doctorSections: MemberProfileSection[] = ["membership", "availability", "plans"];
+const doctorSections: MemberProfileSection[] = ["overview", "availability", "plans"];
 
 /**
- * Cabeçalho do perfil de um integrante em Equipe, o mesmo de Meu perfil: trilha, cartão
- * com a identidade e, para médico, as abas Vínculo, Disponibilidade e Convênios. Quem não
- * é médico só tem o vínculo, então fica sem barra de abas.
+ * Cabeçalho do perfil de um integrante em Equipe, o mesmo do paciente: trilha, cartão com a
+ * identidade, "Editar vínculo" à direita e, para médico, as abas Visão geral, Disponibilidade
+ * e Convênios. Quem não é médico só tem a visão geral, então fica sem barra de abas.
  */
 export function MemberProfileHeader({
   member,
@@ -58,6 +59,16 @@ export function MemberProfileHeader({
       photoUrl={photoUrl}
       name={name}
       metadata={[member.email, member.phone].filter(Boolean).join(" · ")}
+      actionsLabel="Ações do integrante"
+      actions={
+        <ButtonLink
+          variant="secondary"
+          to={memberProfilePath(member.userClinicId, "membership")}
+        >
+          <UserRoundPen size={17} aria-hidden="true" />
+          Editar vínculo
+        </ButtonLink>
+      }
       badges={
         <>
           <StatusBadge tone="neutral" icon={roleIcons[member.role]}>
