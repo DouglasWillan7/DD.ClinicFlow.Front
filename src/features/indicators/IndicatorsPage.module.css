@@ -1,0 +1,438 @@
+/* Ritmo vertical de 20px, como Pacientes, Agenda e Início. */
+.page {
+  --series-primary: var(--color-primary);
+  /* Mesmo matiz, mais claro (par validado para daltonismo). Como o contraste com o
+     fundo é baixo, toda leitura por cor vem com legenda, rótulo ou tabela. */
+  --series-secondary: color-mix(in srgb, var(--color-primary) 50%, var(--color-surface));
+
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* O espaçamento vem do gap da página, não da margem da linha de contexto. */
+.page > :first-child {
+  margin-bottom: 0;
+}
+
+.filters {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.doctorSelect {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 9px 14px;
+  color: var(--color-ink);
+  border: 1.5px solid var(--color-border-control);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.doctorSelect:focus-visible {
+  border-color: var(--color-primary);
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.customRange {
+  display: grid;
+  max-width: 420px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.rangeNote {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.panels {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.panel {
+  min-width: 0;
+  padding: var(--space-6) 28px;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.panel > h2 {
+  margin-bottom: var(--space-4);
+}
+
+.panel h3 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+/* Números do período: a figura é o conteúdo, a moldura é só um fio. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px var(--space-4);
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-control);
+}
+
+.tile dt {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.tile dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.tile dd > strong {
+  color: var(--color-ink);
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.tile small {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.delta svg {
+  flex: 0 0 auto;
+}
+
+.good {
+  color: var(--color-success-text);
+}
+
+.bad {
+  color: var(--color-danger-text);
+}
+
+.chartRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  margin-top: var(--space-6);
+}
+
+.chartRow:has(.breakdown) {
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+}
+
+.breakdown {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.meterRows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+
+.meterRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 4px var(--space-2);
+  color: var(--color-text-body);
+  font-size: 14px;
+}
+
+.meterRow strong {
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.meterRow small {
+  min-width: 36px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Trilho num tom mais claro do mesmo azul do preenchimento. */
+.meter {
+  display: block;
+  height: 6px;
+  grid-column: 1 / -1;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-soft);
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+}
+
+.times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 10px 0 0;
+}
+
+.times dt {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.times dd {
+  margin: 2px 0 0;
+  color: var(--color-ink);
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.times small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.splitBlock {
+  margin-top: var(--space-5);
+}
+
+/* Barra dividida: um todo em duas partes, com 2px de superfície entre elas. */
+.split {
+  display: flex;
+  height: 28px;
+  gap: 2px;
+}
+
+.split > span {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 0;
+  align-items: center;
+  padding: 0 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.splitPrivate {
+  color: var(--color-surface);
+  background: var(--series-primary);
+}
+
+.splitPlan {
+  color: var(--color-ink);
+  background: var(--series-secondary);
+}
+
+.splitLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--space-4);
+  padding: 0;
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-body);
+  font-size: 13px;
+  list-style: none;
+}
+
+.splitLegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatchPrivate,
+.swatchPlan {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.swatchPrivate {
+  background: var(--series-primary);
+}
+
+.swatchPlan {
+  background: var(--series-secondary);
+}
+
+.tableBlock {
+  margin-top: var(--space-6);
+}
+
+.tableBlock h3 {
+  margin-bottom: 6px;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th,
+.table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--color-border-hairline);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table th:first-child {
+  padding-left: 2px;
+  text-align: left;
+}
+
+.table thead th {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.table tbody th {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.table tfoot th,
+.table tfoot td {
+  color: var(--color-ink);
+  border-bottom: 0;
+  font-weight: 650;
+}
+
+.unpriced {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) 10px;
+  margin: var(--space-4) 0 0;
+  color: var(--color-text-body);
+  font-size: 14px;
+}
+
+.linkButton {
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--color-primary);
+  border: 0;
+  border-radius: var(--space-1);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.note {
+  max-width: 80ch;
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 1279px) {
+  .chartRow:has(.breakdown) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .breakdown {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-6);
+  }
+}
+
+@media (max-width: 959px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .breakdown {
+    display: flex;
+  }
+}
+
+@media (max-width: 639px) {
+  .page {
+    gap: var(--space-3);
+  }
+
+  .panel {
+    padding: 18px var(--space-4);
+    border-radius: var(--radius-control);
+  }
+
+  .tile dd > strong {
+    font-size: 22px;
+  }
+
+  .doctorSelect {
+    width: 100%;
+  }
+
+  /* Quatro colunas em 390px: menos respiro e título em duas linhas, para a tabela
+     caber sem rolar para o lado. */
+  .table th,
+  .table td {
+    padding: 10px 6px;
+  }
+
+  .table thead th {
+    white-space: normal;
+  }
+}

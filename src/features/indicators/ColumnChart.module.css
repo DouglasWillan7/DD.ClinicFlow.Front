@@ -1,0 +1,277 @@
+/* Gráfico de colunas por mês. A cor é só das marcas: rótulos, valores e legenda
+   usam as tintas de texto. */
+.block {
+  --series-primary: var(--color-primary);
+  /* Mesmo matiz, mais claro: par validado para daltonismo. O contraste com o fundo
+     fica abaixo de 3:1, por isso a legenda e a tabela são obrigatórias. */
+  --series-secondary: color-mix(in srgb, var(--color-primary) 50%, var(--color-surface));
+  --axis-line: color-mix(in srgb, var(--color-ink) 14%, var(--color-surface));
+
+  min-width: 0;
+}
+
+.block h3 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.description {
+  margin: 2px 0 14px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 0;
+  margin: 0 0 12px;
+  color: var(--color-text-body);
+  font-size: 13px;
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.primary {
+  background: var(--series-primary);
+}
+
+.secondary {
+  background: var(--series-secondary);
+}
+
+/* A folga em cima recebe o número da coluna mais alta, que passa do topo da área. */
+.chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  padding-top: 18px;
+}
+
+.axis {
+  position: relative;
+  height: 180px;
+}
+
+.axis span {
+  position: absolute;
+  right: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transform: translateY(50%);
+  white-space: nowrap;
+}
+
+.axis .sizer {
+  position: static;
+  display: block;
+  visibility: hidden;
+  transform: none;
+}
+
+.plot {
+  position: relative;
+  height: 180px;
+  border-bottom: 1px solid var(--axis-line);
+}
+
+.gridline {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--color-border-hairline);
+}
+
+.columns {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  /* Linha presa à altura da área: sem isso o número no topo aumenta a linha e
+     empurra todas as colunas para baixo do eixo. */
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* A coluna inteira é o alvo do mouse e do foco, maior que a marca. O que não
+   couber (o número no topo) transborda para cima, nunca para baixo do eixo. */
+.column {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: 6px 6px 0 0;
+  outline-offset: -2px;
+}
+
+.column:hover,
+.column:focus-visible {
+  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+}
+
+/* Empilhada de baixo para cima, com 2px de superfície entre os segmentos. */
+.stack {
+  display: flex;
+  width: min(24px, 60%);
+  flex-direction: column-reverse;
+  gap: 2px;
+}
+
+.segment {
+  display: block;
+  width: 100%;
+}
+
+.segment:last-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.dimmed .stack {
+  opacity: 0.32;
+}
+
+.top {
+  margin-bottom: 4px;
+  color: var(--color-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  bottom: calc(100% + 6px);
+  left: 50%;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 11px;
+  color: var(--color-surface);
+  border-radius: 10px;
+  background: var(--color-ink);
+  box-shadow: var(--shadow-overlay);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  pointer-events: none;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.tooltip strong {
+  font-weight: 650;
+}
+
+/* Nas pontas o balão alinha pela borda da coluna, para não sair do cartão. */
+.column[data-edge="start"] .tooltip {
+  left: 0;
+  transform: none;
+}
+
+.column[data-edge="end"] .tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.column:hover .tooltip,
+.column:focus-visible .tooltip {
+  display: flex;
+}
+
+.months {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  margin-top: 6px;
+}
+
+.months span {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.months .currentMonth {
+  color: var(--color-ink);
+  font-weight: 650;
+}
+
+.tableView {
+  margin-top: 8px;
+}
+
+.tableView summary {
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  color: var(--color-primary);
+  border-radius: var(--space-1);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.tableView table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.tableView th,
+.tableView td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border-hairline);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tableView th:first-child {
+  padding-left: 2px;
+  text-align: left;
+}
+
+.tableView thead th {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tableView tbody th {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+@media (max-width: 639px) {
+  /* Doze colunas em 390px não comportam o número no topo: fica no tooltip e na tabela. */
+  .top {
+    display: none;
+  }
+}

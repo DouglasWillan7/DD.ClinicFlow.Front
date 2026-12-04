@@ -5,6 +5,7 @@ import {
   can,
   doctorScheduleScope,
   canAccessAppPath,
+  indicatorsScope,
   getAppStart,
   requiredCapabilityForAppPath,
   type ClinicCapability,
@@ -47,6 +48,7 @@ const matrix: Array<{
   { capability: "ViewSchedule", secretary: true, nurse: true, doctor: true, admin: false },
   { capability: "ManageSchedule", secretary: true, nurse: true, doctor: true, admin: false },
   { capability: "ConfigureDoctorSchedule", secretary: false, nurse: false, doctor: true, admin: true },
+  { capability: "ViewIndicators", secretary: false, nurse: false, doctor: true, admin: true },
   { capability: "ManageAppointmentConfirmation", secretary: true, nurse: true, doctor: true, admin: false },
   { capability: "ManagePatientDemographics", secretary: true, nurse: true, doctor: true, admin: false },
   { capability: "PerformPatientCheckIn", secretary: false, nurse: true, doctor: true, admin: false },
@@ -104,6 +106,24 @@ test("alcance da disponibilidade: administração configura todos, médico só a
   expect(doctorScheduleScope(session("Doctor"))).toBe("own");
   expect(doctorScheduleScope(session("Nurse"))).toBe("none");
   expect(doctorScheduleScope(undefined)).toBe("none");
+});
+
+test("alcance dos indicadores: administração vê a clínica, médico só os próprios, equipe não vê", () => {
+  expect(indicatorsScope(session("Doctor", true))).toBe("clinic");
+  expect(indicatorsScope(session("Secretary", true))).toBe("clinic");
+  expect(indicatorsScope(session("Nurse", true))).toBe("clinic");
+  expect(indicatorsScope(session("Doctor"))).toBe("own");
+  expect(indicatorsScope(session("Nurse"))).toBe("none");
+  expect(indicatorsScope(session("Secretary"))).toBe("none");
+  expect(indicatorsScope(undefined)).toBe("none");
+
+  // A rota segue a mesma regra: valores de faturamento não chegam à equipe.
+  expect(requiredCapabilityForAppPath("/app/indicadores")).toBe("ViewIndicators");
+  expect(requiredCapabilityForAppPath("/app/indicadores?periodo=3m")).toBe("ViewIndicators");
+  expect(canAccessAppPath(session("Doctor"), "/app/indicadores")).toBe(true);
+  expect(canAccessAppPath(session("Secretary", true), "/app/indicadores")).toBe(true);
+  expect(canAccessAppPath(session("Secretary"), "/app/indicadores")).toBe(false);
+  expect(canAccessAppPath(session("Nurse"), "/app/indicadores")).toBe(false);
 });
 
 test("protege rotas profundas com a capacidade equivalente da API", () => {

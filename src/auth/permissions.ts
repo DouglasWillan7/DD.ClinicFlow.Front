@@ -22,7 +22,8 @@ export type ClinicCapability =
   | "ManageClinicMemberships"
   | "ManageHealthcarePlans"
   | "ManageClinicSettings"
-  | "ReadAdministrativeAudit";
+  | "ReadAdministrativeAudit"
+  | "ViewIndicators";
 
 interface PermissionSubject {
   clinicRole?: ClinicRole;
@@ -77,7 +78,9 @@ export function can(
   const role = subject.clinicRole;
   const isAdmin = subject.isAdmin ?? false;
 
-  if (capability === "ConfigureDoctorSchedule") {
+  // Capacidades só da web: a API decide dentro do caso de uso (médico vê o próprio,
+  // administração vê a clínica) e não tem uma capacidade com esse nome.
+  if (capability === "ConfigureDoctorSchedule" || capability === "ViewIndicators") {
     return isAdmin || role === "Doctor";
   }
   if (administrativeCapabilities.has(capability)) return isAdmin;
@@ -113,6 +116,18 @@ export function doctorScheduleScope(
   subject: PermissionSubject | null | undefined,
 ): "clinic" | "own" | "none" {
   if (!can(subject, "ConfigureDoctorSchedule")) return "none";
+  return subject?.isAdmin ? "clinic" : "own";
+}
+
+/**
+ * De quem a pessoa vê os indicadores: a administração alcança a clínica inteira e
+ * cada médico; o médico sem administração, só os próprios números. Espelha a regra
+ * de `GET /indicators`, que é quem de fato barra o acesso.
+ */
+export function indicatorsScope(
+  subject: PermissionSubject | null | undefined,
+): "clinic" | "own" | "none" {
+  if (!can(subject, "ViewIndicators")) return "none";
   return subject?.isAdmin ? "clinic" : "own";
 }
 
@@ -166,6 +181,7 @@ export function requiredCapabilityForAppPath(
   if (pathname === "/app/configuracoes/agenda") {
     return "ConfigureDoctorSchedule";
   }
+  if (pathname === "/app/indicadores") return "ViewIndicators";
   if (pathname === "/app/inicio") return "ReadClinicalRecord";
   if (pathname === "/app/agenda/nova") return "ManageSchedule";
   if (pathname === "/app/agenda") return "ViewSchedule";

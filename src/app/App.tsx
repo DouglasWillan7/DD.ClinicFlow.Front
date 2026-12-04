@@ -43,6 +43,11 @@ const DoctorHomePage = lazy(() =>
     default: module.DoctorHomePage,
   })),
 );
+const IndicatorsPage = lazy(() =>
+  import("../features/indicators/IndicatorsPage").then((module) => ({
+    default: module.IndicatorsPage,
+  })),
+);
 const NewAppointmentPage = lazy(() =>
   import("../features/appointments/NewAppointmentPage").then((module) => ({
     default: module.NewAppointmentPage,
@@ -270,6 +275,7 @@ function AppRoutes() {
       "/app/inicio": <DoctorHomePage />,
       "/app/agenda": <AgendaPage />,
       "/app/agenda/nova": <NewAppointmentPage />,
+      "/app/indicadores": <IndicatorsPage />,
       "/app/pacientes": <PatientsPage />,
       "/app/pacientes/novo": <NewPatientPage />,
       "/app/equipe": <TeamPage />,

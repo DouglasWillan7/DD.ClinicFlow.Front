@@ -248,6 +248,37 @@ test("admin de secretaria administra a clínica sem receber navegação clínica
   expect(screen.queryByRole("link", { name: "Primeiros passos" })).not.toBeInTheDocument();
 });
 
+test("Indicadores aparece para quem atende e para a administração, entre Agendas e Equipe", () => {
+  renderShell();
+
+  const navigation = screen.getByRole("navigation", { name: "Navegação principal" });
+  expect(within(navigation).getByRole("link", { name: "Indicadores" })).toHaveAttribute(
+    "href",
+    "/app/indicadores",
+  );
+  expect(within(navigation).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Início",
+    "Pacientes",
+    "Agendas",
+    "Indicadores",
+    "Equipe",
+    "Configuração",
+  ]);
+});
+
+test("médico sem administração também vê Indicadores; a equipe não", () => {
+  authState.isAdmin = false;
+  authState.roles = ["Doctor"];
+  const doctor = renderShell();
+  expect(screen.getByRole("link", { name: "Indicadores" })).toBeVisible();
+  doctor.unmount();
+
+  authState.clinicRole = "Secretary";
+  authState.roles = ["Secretary"];
+  renderShell();
+  expect(screen.queryByRole("link", { name: "Indicadores" })).not.toBeInTheDocument();
+});
+
 test("enfermagem herda operação sem receber prontuário ou administração", () => {
   authState.clinicRole = "Nurse";
   authState.isAdmin = false;
