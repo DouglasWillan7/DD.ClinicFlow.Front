@@ -52,7 +52,7 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { ClinicMemberForm, type MemberPlansSource } from "./ClinicMemberForm";
 import type { ClinicMemberPayload } from "./memberFormModel";
 import { MemberOverview } from "./MemberOverview";
-import { MemberPhotoField } from "./MemberPhotoField";
+import { MemberPhotoField, MemberSummaryAvatar } from "./MemberPhotoField";
 import { MemberProfileHeader } from "./MemberProfileHeader";
 import {
   hasDoctorSections,
@@ -805,6 +805,7 @@ export function TeamPage({
       plans={plansSource}
       timeZone={timeZone}
       photo={selectedMember ? <MemberPhotoField member={selectedMember} /> : undefined}
+      avatar={selectedMember ? <MemberSummaryAvatar member={selectedMember} /> : undefined}
       pending={save.isPending}
       serverError={
         save.isError

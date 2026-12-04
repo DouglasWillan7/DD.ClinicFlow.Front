@@ -712,3 +712,82 @@ test("na edição, sem o documento na resposta da API a identificação mostra s
   expect(screen.queryByLabelText("Documento")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("País do documento")).not.toBeInTheDocument();
 });
+
+test("no cadastro o resumo acompanha o que é digitado e lista o que falta preencher", async () => {
+  const user = userEvent.setup();
+  render(
+    <ClinicMemberForm
+      mode="create"
+      plans={plansSource()}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={vi.fn()}
+    />,
+  );
+  const summary = within(screen.getByRole("region", { name: "Resumo" }));
+
+  // Vazio: o nome ainda é o da tela e os obrigatórios estão todos pendentes.
+  expect(summary.getByText("Novo integrante")).toBeVisible();
+  expect(
+    within(summary.getByRole("list", { name: "Falta preencher" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Nome completo", "Documento", "E-mail na clínica", "Telefone"]);
+
+  await fillNewDoctor(user);
+  await user.type(screen.getByLabelText("Conselho profissional"), "CRM");
+  await user.type(screen.getByLabelText("Número do registro"), "654321");
+  await user.click(screen.getByRole("checkbox", { name: /Quarta-feira/ }));
+
+  expect(summary.getByText("Rui Antunes")).toBeVisible();
+  expect(summary.getByText("Médico")).toBeVisible();
+  expect(summary.getByText("CRM 654321")).toBeVisible();
+  expect(summary.getByText("rui@centro.test")).toBeVisible();
+  // A semana e os convênios que seguem com o cadastro do médico.
+  expect(summary.getByText("Quarta-feira")).toBeVisible();
+  expect(summary.getByText("08:00–12:00")).toBeVisible();
+  expect(summary.getByText("Padrão da clínica")).toBeVisible();
+  expect(summary.queryByRole("list", { name: "Falta preencher" })).not.toBeInTheDocument();
+  expect(summary.getByText("Os campos obrigatórios estão preenchidos.")).toBeVisible();
+  // As ações ficam junto do resumo.
+  expect(
+    within(screen.getByRole("complementary", { name: "Resumo e ações" })).getByRole("button", {
+      name: "Adicionar integrante",
+    }),
+  ).toBeVisible();
+});
+
+test("na edição o resumo mostra o vínculo e os campos alterados que ainda não foram salvos", async () => {
+  const user = userEvent.setup();
+  render(
+    <ClinicMemberForm
+      mode="edit"
+      member={doctor}
+      pending={false}
+      onCancel={vi.fn()}
+      onSubmit={vi.fn()}
+    />,
+  );
+  const summary = within(screen.getByRole("region", { name: "Resumo" }));
+
+  expect(summary.getByText("Dra. Helena Martins")).toBeVisible();
+  expect(summary.getByText("Administração")).toBeVisible();
+  expect(summary.getByText("CRM 12345 · SP")).toBeVisible();
+  expect(summary.getByText("Gastroenterologia")).toBeVisible();
+  expect(summary.getByText("Nenhuma alteração neste vínculo.")).toBeVisible();
+  // Na edição a semana e os convênios têm aba própria: não entram no resumo.
+  expect(summary.queryByText("Semana")).not.toBeInTheDocument();
+
+  await user.clear(screen.getByLabelText("Número do registro"));
+  await user.type(screen.getByLabelText("Número do registro"), "999");
+  await user.click(screen.getByRole("checkbox", { name: /Administrador da clínica/ }));
+
+  expect(summary.getByText("CRM 999 · SP")).toBeVisible();
+  // O selo de administração some; "Administração" fica só como campo alterado, na lista.
+  expect(summary.getAllByText("Administração")).toHaveLength(1);
+  expect(
+    within(summary.getByRole("list", { name: "Alterações não salvas" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Administração", "Número do registro"]);
+});

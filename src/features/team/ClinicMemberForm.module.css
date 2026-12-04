@@ -1,8 +1,144 @@
+/*
+ * Formulário do integrante: as seções à esquerda e, à direita, o cartão de resumo com as
+ * ações, que acompanha a rolagem. Em telas menores o resumo fecha o formulário e as ações
+ * ficam presas ao pé da tela.
+ */
 .form {
+  display: grid;
+  min-width: 0;
+  align-items: start;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+
+.sections {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: var(--space-5);
+}
+
+.side {
+  position: sticky;
+  top: var(--space-5);
+  display: flex;
+  min-width: 0;
+  max-height: calc(100vh - 2 * var(--space-5));
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  overflow-y: auto;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.summary {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.summaryEyebrow {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.summaryIdentity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.summaryAvatar {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.summaryCopy {
+  min-width: 0;
+}
+
+.summaryCopy > strong {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--color-ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.summaryBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* O que falta preencher ou o que mudou: fica logo acima das ações. */
+.summaryPending {
+  padding-top: var(--space-4);
+  border-top: 1px solid color-mix(in srgb, var(--color-ink) 8%, transparent);
+}
+
+.summaryPending > strong {
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.summaryPending > p {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.summaryPending > ul {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+
+.summaryPending li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-text-body);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.summaryPending li svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--color-warning-text);
+}
+
+.sideActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sideActions button {
+  width: 100%;
 }
 
 .confirmation p {
@@ -181,6 +317,53 @@
   }
 
   .confirmationActions button {
+    width: 100%;
+  }
+}
+
+/* Abaixo de 1280px a coluna do resumo apertaria os campos: ele fecha o formulário. */
+@media (max-width: 1279px) {
+  .form {
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  /* O cartão se desfaz: o resumo vira um cartão no fim e as ações, a barra presa ao pé. */
+  .side {
+    display: contents;
+  }
+
+  .summary {
+    padding: var(--space-5);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .sideActions {
+    position: sticky;
+    bottom: 0;
+    flex-flow: row-reverse wrap;
+    justify-content: flex-start;
+    gap: var(--space-3);
+    /* Fundo liso do app: a barra cobre o conteúdo que rola por baixo, sem gradiente. */
+    padding: 14px 0;
+    background: var(--color-app-background);
+  }
+
+  .sideActions button {
+    width: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .sideActions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .sideActions button {
     width: 100%;
   }
 }

@@ -1,6 +1,8 @@
 import type { ClinicMember } from "../../api/types";
+import { PhotoAvatar } from "../../components/PhotoAvatar";
 import { PhotoField } from "../../components/PhotoField";
 import { useMemberPhoto } from "./memberPhoto";
+import formStyles from "./ClinicMemberForm.module.css";
 import { memberInitials, memberName } from "./teamLabels";
 
 /**
@@ -18,6 +20,20 @@ export function MemberPhotoField({ member }: { member: ClinicMember }) {
       name={memberName(member)}
       initials={memberInitials(member)}
       photoUrl={photoUrl}
+    />
+  );
+}
+
+/** A foto da pessoa no cartão de resumo da edição; sem foto ficam as iniciais. */
+export function MemberSummaryAvatar({ member }: { member: ClinicMember }) {
+  const photoUrl = useMemberPhoto(member);
+  return (
+    <PhotoAvatar
+      className={formStyles.summaryAvatar}
+      initials={memberInitials(member)}
+      name={memberName(member)}
+      photoUrl={photoUrl}
+      zoomable={false}
     />
   );
 }
