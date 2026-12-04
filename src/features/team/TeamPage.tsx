@@ -1159,91 +1159,102 @@ export function TeamPage({
             }
           />
         ) : (
-          <ul className={styles.memberList}>
-            {filteredMembers.map((member) => {
-              const name = memberName(member);
-              const waiting = waitingConfirmation(member, timeZone);
-              // Reenviar só enquanto o convite não foi aceito; o resto do convite fica no perfil.
-              const canReissue =
-                canManageInvitations &&
-                member.status === "Pending" &&
-                !member.isOwner;
-              const { cooldownSeconds, reissuing, error } = canReissue
-                ? invitationActionState(member)
-                : { cooldownSeconds: 0, reissuing: false, error: undefined };
-              return (
-                <li key={member.userClinicId} aria-label={name}>
-                  <span className={styles.memberIdentity}>
-                    <span className={styles.memberName}>
-                      <strong>{name}</strong>
-                      {waiting ? <WaitingConfirmationIcon {...waiting} /> : null}
+          <div className={styles.table}>
+            <div className={styles.columns} aria-hidden="true">
+              <span>Integrante</span>
+              <span>Papel</span>
+              <span>Situação</span>
+              <span />
+            </div>
+            <ul className={styles.memberList}>
+              {filteredMembers.map((member) => {
+                const name = memberName(member);
+                const waiting = waitingConfirmation(member, timeZone);
+                // Reenviar só enquanto o convite não foi aceito; o resto do convite fica no perfil.
+                const canReissue =
+                  canManageInvitations &&
+                  member.status === "Pending" &&
+                  !member.isOwner;
+                const { cooldownSeconds, reissuing, error } = canReissue
+                  ? invitationActionState(member)
+                  : { cooldownSeconds: 0, reissuing: false, error: undefined };
+                return (
+                  <li key={member.userClinicId} aria-label={name}>
+                    <span className={styles.memberIdentity}>
+                      <span className={styles.memberName}>
+                        <strong>{name}</strong>
+                        {waiting ? <WaitingConfirmationIcon {...waiting} /> : null}
+                      </span>
+                      <small>
+                        {member.email} · {member.phone}
+                      </small>
                     </span>
-                    <small>
-                      {member.email} · {member.phone}
-                    </small>
-                  </span>
-                  <span className={styles.membershipBadges}>
-                    <StatusBadge tone="neutral" icon={roleIcons[member.role]}>
-                      {roleLabels[member.role]}
-                    </StatusBadge>
-                    {member.isAdmin ? (
-                      <StatusBadge tone="info" icon={ShieldCheck}>
-                        Administração
+                    <span className={styles.membershipBadges}>
+                      <StatusBadge tone="neutral" icon={roleIcons[member.role]}>
+                        {roleLabels[member.role]}
                       </StatusBadge>
-                    ) : null}
-                    {member.isOwner ? (
-                      <StatusBadge tone="neutral" icon={KeyRound}>
-                        Proprietária
+                      {member.isAdmin ? (
+                        <StatusBadge tone="info" icon={ShieldCheck}>
+                          Administração
+                        </StatusBadge>
+                      ) : null}
+                      {member.isOwner ? (
+                        <StatusBadge tone="neutral" icon={KeyRound}>
+                          Proprietária
+                        </StatusBadge>
+                      ) : null}
+                    </span>
+                    <span className={styles.memberStatus}>
+                      <StatusBadge
+                        tone={statusBadges[member.status].tone}
+                        icon={statusBadges[member.status].icon}
+                      >
+                        {statusLabels[member.status]}
                       </StatusBadge>
-                    ) : null}
-                    <StatusBadge
-                      tone={statusBadges[member.status].tone}
-                      icon={statusBadges[member.status].icon}
-                    >
-                      {statusLabels[member.status]}
-                    </StatusBadge>
-                  </span>
-                  <span className={styles.memberActions}>
-                    {canReissue ? (
+                    </span>
+                    <span className={styles.memberActions}>
+                      {canReissue ? (
+                        <button
+                          type="button"
+                          className={styles.rowAction}
+                          aria-label={
+                            cooldownSeconds > 0
+                              ? `Reenviar convite para ${name} em ${cooldownSeconds}s`
+                              : `Reenviar convite para ${name}`
+                          }
+                          aria-busy={reissuing || undefined}
+                          disabled={cooldownSeconds > 0 || reissuing}
+                          onClick={() => startReissue(member)}
+                        >
+                          <RefreshCw size={16} aria-hidden="true" />
+                          {reissuing
+                            ? "Reenviando…"
+                            : cooldownSeconds > 0
+                              ? `Reenviar em ${cooldownSeconds}s`
+                              : "Reenviar convite"}
+                        </button>
+                      ) : null}
+                      {/* O Editar cobre a linha inteira: clicar nela abre o perfil, como em Pacientes. */}
                       <button
                         type="button"
-                        className={styles.editMember}
-                        aria-label={
-                          cooldownSeconds > 0
-                            ? `Reenviar convite para ${name} em ${cooldownSeconds}s`
-                            : `Reenviar convite para ${name}`
-                        }
-                        aria-busy={reissuing || undefined}
-                        disabled={cooldownSeconds > 0 || reissuing}
-                        onClick={() => startReissue(member)}
+                        className={`${styles.rowAction} ${styles.openMember}`}
+                        aria-label={`Editar vínculo de ${name}`}
+                        onClick={() => openEditor(member.userClinicId)}
                       >
-                        <RefreshCw size={16} aria-hidden="true" />
-                        {reissuing
-                          ? "Reenviando…"
-                          : cooldownSeconds > 0
-                            ? `Reenviar em ${cooldownSeconds}s`
-                            : "Reenviar convite"}
+                        <Pencil size={16} aria-hidden="true" />
+                        Editar
                       </button>
+                    </span>
+                    {error ? (
+                      <p className={styles.rowError} role="alert">
+                        {error}
+                      </p>
                     ) : null}
-                    <button
-                      type="button"
-                      className={styles.editMember}
-                      aria-label={`Editar vínculo de ${name}`}
-                      onClick={() => openEditor(member.userClinicId)}
-                    >
-                      <Pencil size={16} aria-hidden="true" />
-                      Editar
-                    </button>
-                  </span>
-                  {error ? (
-                    <p className={styles.rowError} role="alert">
-                      {error}
-                    </p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </section>
     </div>

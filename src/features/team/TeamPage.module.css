@@ -31,7 +31,7 @@
   min-width: 0;
   flex-direction: column;
   gap: var(--space-5);
-  padding: 24px 28px;
+  padding: 24px 28px 18px;
   border-radius: var(--radius-panel);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
@@ -121,35 +121,59 @@
 }
 
 /*
- * As colunas são da lista, não de cada linha: as linhas usam subgrid. Assim a coluna de
- * ações tem a largura da maior ("Reenviar convite" + "Editar") e as marcas ficam alinhadas
- * em todas as linhas, com ou sem o botão de reenviar. As marcas ocupam o que a maior linha
- * precisa (só quebram se faltar espaço); o nome fica com o resto.
+ * Mesma tabela de Pacientes: cabeçalho de colunas em caixa alta, linhas de uma linha só com
+ * divisória e realce ao passar o mouse. As colunas são da tabela, não de cada linha: cabeçalho
+ * e linhas usam subgrid, então Papel, Situação e as ações têm a largura da maior linha e ficam
+ * alinhadas, com ou sem o botão de reenviar. O integrante (nome e, abaixo, o contato) fica
+ * com o resto: o contato numa coluna própria só caberia inteiro em telas muito largas.
  */
-.memberList {
+.table {
+  --divider: color-mix(in srgb, var(--color-ink) 8%, transparent);
+
   display: grid;
-  padding: 0;
-  margin: 0;
-  column-gap: 14px;
-  /* Nome e contatos, selos, ações. A lista não tem círculo de iniciais nem foto. */
-  grid-template-columns: minmax(180px, 1fr) auto auto;
-  list-style: none;
-  row-gap: 2px;
+  min-width: 0;
+  column-gap: var(--space-4);
+  grid-template-columns: minmax(180px, 1fr) auto auto auto;
 }
 
+.columns,
+.memberList,
 .memberList > li {
   display: grid;
-  min-height: 82px;
-  align-items: center;
-  padding: 14px 10px;
-  border-top: 1px solid var(--color-border-hairline);
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  row-gap: 14px;
 }
 
-.memberList > li:first-child {
-  border-top: 0;
+.columns {
+  align-items: center;
+  padding: 0 12px 10px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.memberList {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* A linha de Pacientes tem 12px de respiro; aqui os botões de 44px já dão a altura. */
+.memberList > li {
+  position: relative;
+  align-items: center;
+  padding: 4px 12px;
+  border-top: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  font-size: 15px;
+  row-gap: 8px;
+  transition: background var(--transition-fast);
+}
+
+.memberList > li:hover {
+  background: var(--color-primary-subtle);
 }
 
 .memberIdentity {
@@ -158,9 +182,11 @@
   flex-direction: column;
 }
 
-.memberName > strong,
 .memberIdentity > small {
+  margin-top: 3px;
   overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -170,18 +196,18 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .memberName > strong {
   min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink);
   font-size: 15px;
-}
-
-.memberIdentity > small {
-  margin-top: 3px;
-  color: var(--color-text-muted);
-  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /*
@@ -195,6 +221,8 @@
   height: 24px;
   flex: 0 0 24px;
   place-items: center;
+  /* Acima da área clicável da linha, para o tooltip abrir no mouse. */
+  z-index: 1;
   border-radius: 50%;
   outline: 0;
   color: var(--color-text-body);
@@ -271,15 +299,22 @@
   gap: 6px;
 }
 
-/* Reenviar convite e Editar: mesmo botão, lado a lado. */
+.memberStatus {
+  display: flex;
+  align-items: center;
+}
+
+/* Reenviar convite e Editar: mesmo botão, sempre lado a lado na tabela. */
 .memberActions {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
 
-.editMember {
+.rowAction {
+  /* Acima da área clicável da linha, que pertence ao Editar. */
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   min-width: 44px;
   min-height: 44px;
@@ -295,20 +330,38 @@
   font: inherit;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.editMember:hover:not(:disabled) {
+.rowAction:hover:not(:disabled) {
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
 
-.editMember:disabled {
+.rowAction:disabled {
   color: var(--color-text-muted);
   cursor: not-allowed;
 }
 
+/*
+ * A linha inteira abre o perfil, como em Pacientes, sem aninhar botão em botão: a área de
+ * clique do Editar se estende até as bordas da linha e fica por baixo dos outros controles.
+ */
+.openMember {
+  position: static;
+  /* Item flex com z-index criaria uma camada própria e a área de clique cobriria os vizinhos. */
+  z-index: auto;
+}
+
+.openMember::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  content: "";
+}
+
 .rowError {
-  margin: 0;
+  margin: 0 0 8px;
   color: var(--color-danger-text);
   font-size: 13px;
   grid-column: 1 / -1;
@@ -447,13 +500,34 @@
 }
 
 @media (max-width: 959px) {
+  .table,
   .memberList {
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: block;
   }
 
-  .membershipBadges {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .columns {
+    display: none;
+  }
+
+  .memberList > li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 14px 8px;
+  }
+
+  .memberIdentity {
+    flex: 1 1 100%;
+  }
+
+  .memberActions {
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .rowError {
+    flex-basis: 100%;
+    margin-bottom: 0;
   }
 }
 
@@ -473,22 +547,11 @@
     padding: var(--space-5);
   }
 
-  .memberList {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .memberList > li {
-    align-items: start;
-  }
-
-  .membershipBadges,
-  .memberActions {
-    grid-column: 1;
-  }
-
   .memberActions {
     display: grid;
+    flex: 1 1 100%;
     grid-template-columns: 1fr;
+    margin-left: 0;
   }
 
   .invitationPanel,
