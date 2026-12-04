@@ -120,7 +120,6 @@ export function ClinicMemberForm({
   initialRole,
   plans,
   timeZone,
-  photo,
   avatar,
   pending,
   serverError,
@@ -129,12 +128,7 @@ export function ClinicMemberForm({
 }: {
   mode: "create" | "edit";
   member?: ClinicMember;
-  /**
-   * Foto da pessoa, só para ver, no topo da Identificação da edição. Vem de fora porque
-   * carregar a imagem depende da sessão e este formulário não.
-   */
-  photo?: ReactNode;
-  /** A mesma foto, pequena, no cartão de resumo da edição. */
+  /** Foto da pessoa, pequena, no cartão de resumo da edição; sem ela ficam as iniciais. */
   avatar?: ReactNode;
   initialRole?: ClinicRole;
   plans?: MemberPlansSource;
@@ -371,7 +365,6 @@ export function ClinicMemberForm({
             title="Identificação"
             info="Dados do cadastro da pessoa. São os mesmos em todas as clínicas em que ela atua e não mudam por este vínculo."
           >
-            {photo}
             <div className={formStyles.grid}>
               <Field
                 className={formStyles.wide}
