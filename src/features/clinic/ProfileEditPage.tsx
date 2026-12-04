@@ -154,24 +154,26 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
         title="Identificação"
         info="Como você aparece para a equipe e nos atendimentos. Seu nome e sua foto são os mesmos em todas as clínicas em que você atua; os demais dados pertencem ao seu vínculo com esta clínica."
       >
-        <ProfilePhotoField profile={profile} />
-        <div className={formStyles.grid}>
-          <Field
-            className={formStyles.wide}
-            label="Nome"
-            autoComplete="name"
-            error={errors.name?.message}
-            {...register("name")}
-          />
-          <Field
-            id="profile-clinic-email"
-            className={formStyles.wide}
-            label="E-mail nesta clínica"
-            value={profile.email}
-            readOnly
-            hintAs="tooltip"
-            hint="Este contato pertence ao seu vínculo com a clínica atual. O acesso usa seu documento."
-          />
+        <div className={formStyles.withPhoto}>
+          <ProfilePhotoField profile={profile} />
+          <div className={formStyles.grid}>
+            <Field
+              className={formStyles.wide}
+              label="Nome"
+              autoComplete="name"
+              error={errors.name?.message}
+              {...register("name")}
+            />
+            <Field
+              id="profile-clinic-email"
+              className={formStyles.wide}
+              label="E-mail nesta clínica"
+              value={profile.email}
+              readOnly
+              hintAs="tooltip"
+              hint="Este contato pertence ao seu vínculo com a clínica atual. O acesso usa seu documento."
+            />
+          </div>
         </div>
       </FormSection>
 

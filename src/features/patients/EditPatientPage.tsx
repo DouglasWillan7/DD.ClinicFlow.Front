@@ -137,14 +137,12 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
       />
       <PatientForm
         initialValue={toPatientFormValue(patient.data)}
-        identityLead={
-          <>
-            <dl className={styles.medicalRecord}>
-              <dt>Prontuário</dt>
-              <dd>{formatMedicalRecord(patient.data.medicalRecordNumber)}</dd>
-            </dl>
-            <PatientPhotoField patient={patient.data} />
-          </>
+        photo={<PatientPhotoField patient={patient.data} />}
+        identityNote={
+          <dl className={styles.medicalRecord}>
+            <dt>Prontuário</dt>
+            <dd>{formatMedicalRecord(patient.data.medicalRecordNumber)}</dd>
+          </dl>
         }
         submitLabel="Salvar alterações"
         onSubmit={(values) => mutation.mutate(values)}

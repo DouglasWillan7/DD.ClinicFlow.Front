@@ -26,10 +26,12 @@ interface PatientFormProps {
   /** Complemento da explicação da seção "Dados para o atendimento", no cadastro. */
   careInfo?: string;
   /**
-   * Abre a seção Identificação: o prontuário e a foto. No cadastro a foto ainda não tem
+   * Coluna da foto, à esquerda dos campos da Identificação. No cadastro a foto ainda não tem
    * paciente, então recebe o nome que está sendo digitado.
    */
-  identityLead?: ReactNode | ((name: string) => ReactNode);
+  photo?: ReactNode | ((name: string) => ReactNode);
+  /** Linha acima dos campos da Identificação, como o número do prontuário. */
+  identityNote?: ReactNode;
   /**
    * O documento já foi consultado antes do cadastro e não pode mudar aqui: outro documento
    * precisa de outra consulta, que pode encontrar um cadastro existente.
@@ -53,7 +55,8 @@ interface PatientFormProps {
 export function PatientForm({
   initialValue,
   careInfo,
-  identityLead,
+  photo,
+  identityNote,
   documentLocked = false,
   onChangeDocument,
   onChange,
@@ -113,6 +116,72 @@ export function PatientForm({
     );
   };
 
+  // Os campos da Identificação são os mesmos com ou sem a coluna da foto ao lado.
+  const identityFields = (
+    <div className={formStyles.grid}>
+      <Field
+        className={formStyles.wide}
+        label="Nome completo"
+        autoComplete="name"
+        error={errors.name?.message}
+        {...register("name")}
+      />
+      {documentLocked ? (
+        <div className={`${registrationStyles.lockedDocument} ${formStyles.wide}`}>
+          <dl>
+            <dt>Documento</dt>
+            <dd>
+              {documentTypesFor(documentCountryCode).find(
+                (type) => type.code === documentType,
+              )?.label ?? documentType}{" "}
+              {formatPatientDocument(
+                documentCountryCode,
+                documentType,
+                initialValue.document,
+              )}
+            </dd>
+          </dl>
+          {onChangeDocument ? (
+            <Button type="button" variant="ghost" onClick={onChangeDocument}>
+              Alterar documento
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <>
+          <SelectField label="País do documento" {...register("documentCountryCode")}>
+            {documentCountries.map((country) => (
+              <option key={country.code} value={country.code}>{country.label}</option>
+            ))}
+          </SelectField>
+          <SelectField label="Tipo de documento" {...register("documentType")}>
+            {documentTypesFor(documentCountryCode).map((type) => (
+              <option key={type.code} value={type.code}>{type.label}</option>
+            ))}
+          </SelectField>
+          <Field
+            label="Documento"
+            inputMode={
+              documentCountryCode === "BR" && documentType === "CPF" ? "numeric" : "text"
+            }
+            autoComplete="off"
+            placeholder={documentPlaceholder(documentCountryCode, documentType)}
+            maxLength={80}
+            error={errors.document?.message}
+            {...register("document", { onChange: maskDocument })}
+          />
+        </>
+      )}
+      <Field
+        label="Data de nascimento"
+        type="date"
+        max={format(new Date(), "yyyy-MM-dd")}
+        error={errors.birthDate?.message}
+        {...register("birthDate")}
+      />
+    </div>
+  );
+
   return (
     <form
       className={styles.sectionedForm}
@@ -127,69 +196,20 @@ export function PatientForm({
         title="Identificação"
         info="Nome e documento que identificam o paciente."
       >
-        {typeof identityLead === "function" ? identityLead(name) : identityLead}
-        <div className={formStyles.grid}>
-          <Field
-            className={formStyles.wide}
-            label="Nome completo"
-            autoComplete="name"
-            error={errors.name?.message}
-            {...register("name")}
-          />
-          {documentLocked ? (
-            <div className={`${registrationStyles.lockedDocument} ${formStyles.wide}`}>
-              <dl>
-                <dt>Documento</dt>
-                <dd>
-                  {documentTypesFor(documentCountryCode).find(
-                    (type) => type.code === documentType,
-                  )?.label ?? documentType}{" "}
-                  {formatPatientDocument(
-                    documentCountryCode,
-                    documentType,
-                    initialValue.document,
-                  )}
-                </dd>
-              </dl>
-              {onChangeDocument ? (
-                <Button type="button" variant="ghost" onClick={onChangeDocument}>
-                  Alterar documento
-                </Button>
-              ) : null}
+        {photo ? (
+          <div className={formStyles.withPhoto}>
+            {typeof photo === "function" ? photo(name) : photo}
+            <div className={formStyles.besidePhoto}>
+              {identityNote}
+              {identityFields}
             </div>
-          ) : (
-            <>
-              <SelectField label="País do documento" {...register("documentCountryCode")}>
-                {documentCountries.map((country) => (
-                  <option key={country.code} value={country.code}>{country.label}</option>
-                ))}
-              </SelectField>
-              <SelectField label="Tipo de documento" {...register("documentType")}>
-                {documentTypesFor(documentCountryCode).map((type) => (
-                  <option key={type.code} value={type.code}>{type.label}</option>
-                ))}
-              </SelectField>
-              <Field
-                label="Documento"
-                inputMode={
-                  documentCountryCode === "BR" && documentType === "CPF" ? "numeric" : "text"
-                }
-                autoComplete="off"
-                placeholder={documentPlaceholder(documentCountryCode, documentType)}
-                maxLength={80}
-                error={errors.document?.message}
-                {...register("document", { onChange: maskDocument })}
-              />
-            </>
-          )}
-          <Field
-            label="Data de nascimento"
-            type="date"
-            max={format(new Date(), "yyyy-MM-dd")}
-            error={errors.birthDate?.message}
-            {...register("birthDate")}
-          />
-        </div>
+          </div>
+        ) : (
+          <>
+            {identityNote}
+            {identityFields}
+          </>
+        )}
       </FormSection>
 
       <FormSection

@@ -41,7 +41,7 @@ export function PatientRegistrationForm({
     <PatientForm
       initialValue={initialValue}
       careInfo="Complete o que estiver disponível: os dados podem ser editados depois. O acesso médico nasce apenas do consentimento do paciente."
-      identityLead={(name) => (
+      photo={(name) => (
         <PhotoField
           title="Foto do paciente"
           hint="Opcional. Tire na hora ou envie um arquivo; ela é salva junto com o cadastro."
