@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Stethoscope, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -142,72 +142,80 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
     },
   });
 
+  const isDoctor = profile.role === "Doctor";
+  const identityFields = (
+    <>
+      <Field
+        className={formStyles.wide}
+        label="Nome"
+        autoComplete="name"
+        error={errors.name?.message}
+        {...register("name")}
+      />
+      <Field
+        id="profile-clinic-email"
+        className={formStyles.wide}
+        label="E-mail nesta clínica"
+        value={profile.email}
+        readOnly
+        hintAs="tooltip"
+        hint="Este contato pertence ao seu vínculo com a clínica atual. O acesso usa seu documento."
+      />
+    </>
+  );
+
   return (
     <form
       className={styles.form}
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
       noValidate
     >
-      <FormSection
-        id="profile-identity"
-        marker={<UserRound />}
-        title="Identificação"
-        info="Como você aparece para a equipe e nos atendimentos. Seu nome e sua foto são os mesmos em todas as clínicas em que você atua; os demais dados pertencem ao seu vínculo com esta clínica."
-      >
-        <div className={formStyles.withPhoto}>
-          <ProfilePhotoField profile={profile} />
-          <div className={formStyles.grid}>
-            <Field
-              className={formStyles.wide}
-              label="Nome"
-              autoComplete="name"
-              error={errors.name?.message}
-              {...register("name")}
-            />
-            <Field
-              id="profile-clinic-email"
-              className={formStyles.wide}
-              label="E-mail nesta clínica"
-              value={profile.email}
-              readOnly
-              hintAs="tooltip"
-              hint="Este contato pertence ao seu vínculo com a clínica atual. O acesso usa seu documento."
-            />
-          </div>
-        </div>
-      </FormSection>
-
-      {profile.role === "Doctor" ? (
+      {isDoctor ? (
+        // Médico: identificação e perfil médico no mesmo cartão. São campos suficientes para
+        // acompanhar a altura da coluna da foto, sem deixar um vazio ao lado dela.
         <FormSection
-          id="profile-doctor"
-          marker={<Stethoscope />}
-          title="Perfil médico nesta clínica"
-          info="Registro e apresentação pertencem ao seu vínculo com esta clínica."
+          id="profile-identity"
+          marker={<UserRound />}
+          title="Identificação e perfil médico"
+          info="Como você aparece para a equipe e nos atendimentos. Seu nome e sua foto são os mesmos em todas as clínicas em que você atua; o e-mail, o registro e a especialidade pertencem ao seu vínculo com esta clínica."
         >
-          <div className={formStyles.grid}>
-            <Field label="Registro profissional" {...register("medicalLicense")} />
-            {brazilianRegistration ? (
-              <RegistrationRegionSelectField
-                savedValue={profile.medicalLicenseState}
-                {...register("medicalLicenseState")}
-              />
-            ) : (
-              <Field
-                label="Região do registro"
-                placeholder="Região ou província"
-                maxLength={registrationRegionMaxLength}
-                {...register("medicalLicenseState")}
-              />
-            )}
-            <SpecialtySelectField
-              savedValue={profile.specialty}
-              {...register("specialty")}
-            />
-            <RqeField hintAs="tooltip" error={errors.rqe?.message} {...register("rqe")} />
+          <div className={formStyles.withPhoto}>
+            <ProfilePhotoField profile={profile} />
+            <div className={formStyles.grid}>
+              {identityFields}
+              <Field label="Registro profissional" {...register("medicalLicense")} />
+              {brazilianRegistration ? (
+                <RegistrationRegionSelectField
+                  savedValue={profile.medicalLicenseState}
+                  {...register("medicalLicenseState")}
+                />
+              ) : (
+                <Field
+                  label="Região do registro"
+                  placeholder="Região ou província"
+                  maxLength={registrationRegionMaxLength}
+                  {...register("medicalLicenseState")}
+                />
+              )}
+              <SpecialtySelectField savedValue={profile.specialty} {...register("specialty")} />
+              <RqeField hintAs="tooltip" error={errors.rqe?.message} {...register("rqe")} />
+            </div>
           </div>
         </FormSection>
       ) : (
-        <NoDoctorPracticeNote />
+        // Quem não é médico só tem dois campos: a foto vai em faixa acima deles.
+        <>
+          <FormSection
+            id="profile-identity"
+            marker={<UserRound />}
+            title="Identificação"
+            info="Como você aparece para a equipe e nos atendimentos. Seu nome e sua foto são os mesmos em todas as clínicas em que você atua; os demais dados pertencem ao seu vínculo com esta clínica."
+          >
+            <ProfilePhotoField profile={profile} layout="row" />
+            <div className={formStyles.grid}>{identityFields}</div>
+          </FormSection>
+          <NoDoctorPracticeNote />
+        </>
       )}
 
       {mutation.isError ? (

@@ -67,6 +67,32 @@
   width: 100%;
 }
 
+/* Faixa horizontal: a foto à esquerda e as ações lado a lado, acima dos campos. */
+.row {
+  flex-direction: row;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+}
+
+.row .preview {
+  width: 88px;
+  height: 88px;
+  flex-basis: 88px;
+  font-size: 28px;
+}
+
+.row .copy {
+  justify-items: start;
+}
+
+.row .actions {
+  flex-flow: row wrap;
+}
+
+.row .actions > button {
+  width: auto;
+}
+
 /* Acima dos campos: a foto à esquerda e as ações lado a lado, para a faixa não ficar alta. */
 @media (max-width: 959px) {
   .field {

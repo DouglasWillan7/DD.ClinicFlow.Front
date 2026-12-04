@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { Camera, Trash2, Upload } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
@@ -23,6 +24,7 @@ export function PhotoField({
   dialogTitle,
   savedMessage = "Foto atualizada.",
   removeDescription,
+  layout = "column",
   onSave,
   onRemove,
 }: {
@@ -36,6 +38,11 @@ export function PhotoField({
   savedMessage?: string;
   /** Texto da confirmação de remoção; sem ele a foto sai direto (foto ainda não gravada). */
   removeDescription?: string;
+  /**
+   * "column" (padrão): coluna ao lado dos campos. "row": faixa horizontal acima deles, para
+   * a seção que tem poucos campos e deixaria um vazio ao lado da coluna.
+   */
+  layout?: "column" | "row";
   onSave?(photo: Blob): Promise<void>;
   onRemove?(): Promise<void>;
 }) {
@@ -81,7 +88,7 @@ export function PhotoField({
   }
 
   return (
-    <div className={styles.field}>
+    <div className={clsx(styles.field, layout === "row" && styles.row)}>
       <PhotoAvatar className={styles.preview} initials={initials} name={name} photoUrl={photoUrl} />
       <div className={styles.copy}>
         {/* A explicação da foto fica num balão ao lado do título, para não ocupar o formulário. */}
