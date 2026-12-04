@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
+  ChevronRight,
   Clock3,
   KeyRound,
   Mail,
-  Pencil,
   Plus,
   RefreshCw,
-  Search,
   ShieldCheck,
   TriangleAlert,
   UsersRound,
@@ -35,7 +34,7 @@ import {
 } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
-import { roleIcons, roleLabels } from "../../auth/roles";
+import { roleLabels } from "../../auth/roles";
 import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
 import {
@@ -46,6 +45,9 @@ import {
   SuccessNote,
 } from "../../components/Feedback";
 import { FilterChips } from "../../components/FilterChips";
+import { ListSearch } from "../../components/ListSearch";
+import list from "../../components/RecordList.module.css";
+import { RowMark } from "../../components/RowMark";
 import { StatusBadge } from "../../components/StatusBadge";
 import { ClinicMemberForm, type MemberPlansSource } from "./ClinicMemberForm";
 import type { ClinicMemberPayload } from "./memberFormModel";
@@ -196,21 +198,14 @@ function waitingConfirmation(
  * abre no mouse ou no foco (o toque no celular foca o ícone).
  */
 function WaitingConfirmationIcon({ needsNewInvitation, detail }: WaitingConfirmation) {
-  const Icon = needsNewInvitation ? TriangleAlert : Clock3;
   return (
-    <span
-      className={styles.waiting}
-      data-tone={needsNewInvitation ? "warning" : "neutral"}
-      role="img"
-      tabIndex={0}
-      aria-label={`Aguardando confirmação. ${detail}`}
-    >
-      <Icon aria-hidden="true" />
-      <span className={styles.waitingTip} aria-hidden="true">
-        <strong>Aguardando confirmação</strong>
-        {detail}
-      </span>
-    </span>
+    <RowMark
+      standalone
+      tone={needsNewInvitation ? "warning" : "neutral"}
+      icon={needsNewInvitation ? TriangleAlert : Clock3}
+      label="Aguardando confirmação"
+      detail={detail}
+    />
   );
 }
 
@@ -780,15 +775,6 @@ export function TeamPage({
     return <Redirect to={memberProfilePath(editor.member.userClinicId)} replace />;
   }
 
-  const activeCount = members.filter(
-    (member) => member.status === "Active",
-  ).length;
-  const doctorCount = members.filter(
-    (member) => member.role === "Doctor",
-  ).length;
-  const pendingCount = members.filter(
-    (member) => member.status === "Pending",
-  ).length;
   const selectedMember = editor?.mode === "edit" ? editor.member : undefined;
   const hasConfirmedContact = Boolean(
     selectedMember?.emailConfirmedAtUtc ||
@@ -1083,7 +1069,14 @@ export function TeamPage({
   }
 
   return (
-    <div className={styles.content}>
+    <div className={list.page}>
+      <ListSearch
+        label="Filtrar equipe"
+        placeholder="Filtrar por nome ou contato…"
+        value={search}
+        onChange={setSearch}
+      />
+
       <ContextBar
         currentAs="h1"
         crumbs={[
@@ -1110,63 +1103,47 @@ export function TeamPage({
         />
       </ContextBar>
 
-      {feedback ? <SuccessNote>{feedback}</SuccessNote> : null}
-      {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
-
-      <section
-        className={styles.directory}
-        aria-labelledby="team-directory-title"
-      >
-        <div className={styles.directoryHeader}>
-          <div>
-            <h2 id="team-directory-title">Equipe</h2>
-            {/* Os números ficam numa frase só, sem grade de cartões de métrica. */}
-            <p>
-              {members.length} {members.length === 1 ? "vínculo" : "vínculos"} ·{" "}
-              {activeCount} {activeCount === 1 ? "ativo" : "ativos"} · {doctorCount}{" "}
-              {doctorCount === 1 ? "médico" : "médicos"} · {pendingCount}{" "}
-              {pendingCount === 1 ? "pendente" : "pendentes"}
-            </p>
-          </div>
-          <label className={styles.searchField}>
-            <Search size={17} aria-hidden="true" />
-            <span className="srOnly">Buscar integrante</span>
-            <input
-              type="search"
-              value={search}
-              placeholder="Buscar por nome ou contato"
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
+      {feedback || partialWarning ? (
+        <div className={styles.notices}>
+          {feedback ? <SuccessNote>{feedback}</SuccessNote> : null}
+          {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
         </div>
+      ) : null}
 
-        {filteredMembers.length === 0 ? (
-          <EmptyState
-            icon={UsersRound}
-            title="Nenhum vínculo encontrado"
-            description="Nenhuma pessoa corresponde à busca e ao papel escolhidos."
-            action={
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setSearch("");
-                  setRoleFilter("All");
-                }}
-              >
-                Limpar busca e filtro
-              </Button>
-            }
-          />
-        ) : (
-          <div className={styles.table}>
-            <div className={styles.columns} aria-hidden="true">
-              <span>Integrante</span>
-              <span>Papel</span>
-              <span>Situação</span>
-              <span />
+      <section className={list.card} aria-label="Lista de equipe">
+        <div className={styles.table}>
+          <div className={`${list.columns} ${styles.subgrid}`} aria-hidden="true">
+            <span>Integrante</span>
+            <span>E-mail</span>
+            <span>Telefone</span>
+            <span>Papel</span>
+            <span>Situação</span>
+            <span />
+            <span />
+          </div>
+
+          {filteredMembers.length === 0 ? (
+            <div className={`${list.empty} ${styles.fullRow}`}>
+              <EmptyState
+                icon={UsersRound}
+                title="Nenhum vínculo encontrado"
+                description="Nenhuma pessoa corresponde à busca e ao papel escolhidos."
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setSearch("");
+                      setRoleFilter("All");
+                    }}
+                  >
+                    Limpar busca e filtro
+                  </Button>
+                }
+              />
             </div>
-            <ul className={styles.memberList}>
+          ) : (
+            <ul className={`${list.rows} ${styles.subgrid} ${styles.memberList}`}>
               {filteredMembers.map((member) => {
                 const name = memberName(member);
                 const waiting = waitingConfirmation(member, timeZone);
@@ -1179,32 +1156,52 @@ export function TeamPage({
                   ? invitationActionState(member)
                   : { cooldownSeconds: 0, reissuing: false, error: undefined };
                 return (
-                  <li key={member.userClinicId} aria-label={name}>
-                    <span className={styles.memberIdentity}>
-                      <span className={styles.memberName}>
-                        <strong>{name}</strong>
-                        {waiting ? <WaitingConfirmationIcon {...waiting} /> : null}
-                      </span>
-                      <small>
-                        {member.email} · {member.phone}
-                      </small>
-                    </span>
-                    <span className={styles.membershipBadges}>
-                      <StatusBadge tone="neutral" icon={roleIcons[member.role]}>
-                        {roleLabels[member.role]}
-                      </StatusBadge>
+                  <li
+                    key={member.userClinicId}
+                    className={`${list.row} ${styles.subgrid} ${styles.memberRow}`}
+                    aria-label={name}
+                  >
+                    <span className={list.identity}>
+                      {/* A área de clique do nome cobre a linha: ela abre o perfil, como em
+                          Pacientes, sem aninhar o botão de reenviar dentro de outro botão. */}
+                      <button
+                        type="button"
+                        className={`${list.name} ${styles.openMember}`}
+                        aria-label={`Editar vínculo de ${name}`}
+                        onClick={() => openEditor(member.userClinicId)}
+                      >
+                        {name}
+                      </button>
                       {member.isAdmin ? (
-                        <StatusBadge tone="info" icon={ShieldCheck}>
-                          Administração
-                        </StatusBadge>
+                        <RowMark
+                          standalone
+                          tone="info"
+                          icon={ShieldCheck}
+                          label="Administração"
+                          detail="Gerencia equipe e configurações; não concede acesso clínico."
+                        />
                       ) : null}
                       {member.isOwner ? (
-                        <StatusBadge tone="neutral" icon={KeyRound}>
-                          Proprietária
-                        </StatusBadge>
+                        <RowMark
+                          standalone
+                          tone="neutral"
+                          icon={KeyRound}
+                          label="Proprietária"
+                          detail="Conta proprietária da clínica: precisa permanecer ativa e administradora."
+                        />
                       ) : null}
+                      {waiting ? <WaitingConfirmationIcon {...waiting} /> : null}
                     </span>
-                    <span className={styles.memberStatus}>
+                    <span className={list.cell} data-label="E-mail">
+                      {member.email}
+                    </span>
+                    <span className={list.cell} data-label="Telefone">
+                      {member.phone}
+                    </span>
+                    <span className={list.cell} data-label="Papel">
+                      {roleLabels[member.role]}
+                    </span>
+                    <span className={list.cell}>
                       <StatusBadge
                         tone={statusBadges[member.status].tone}
                         icon={statusBadges[member.status].icon}
@@ -1234,17 +1231,8 @@ export function TeamPage({
                               : "Reenviar convite"}
                         </button>
                       ) : null}
-                      {/* O Editar cobre a linha inteira: clicar nela abre o perfil, como em Pacientes. */}
-                      <button
-                        type="button"
-                        className={`${styles.rowAction} ${styles.openMember}`}
-                        aria-label={`Editar vínculo de ${name}`}
-                        onClick={() => openEditor(member.userClinicId)}
-                      >
-                        <Pencil size={16} aria-hidden="true" />
-                        Editar
-                      </button>
                     </span>
+                    <ChevronRight className={list.chevron} size={14} aria-hidden="true" />
                     {error ? (
                       <p className={styles.rowError} role="alert">
                         {error}
@@ -1254,8 +1242,8 @@ export function TeamPage({
                 );
               })}
             </ul>
-          </div>
-        )}
+          )}
+        </div>
       </section>
     </div>
   );

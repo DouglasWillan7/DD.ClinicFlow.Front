@@ -171,13 +171,19 @@ test("lista vínculos com um papel, administração, status e confirmação de c
   // A linha não tem círculo de iniciais nem foto: começa pelo nome.
   expect(within(ownerRow).queryByText("AM")).not.toBeInTheDocument();
   expect(within(ownerRow).getByText("Médico")).toBeVisible();
-  expect(within(ownerRow).getByText("Administração")).toBeVisible();
-  expect(within(ownerRow).getByText("Proprietária")).toBeVisible();
+  // Administração e Proprietária são ícones ao lado do nome, com o texto no nome acessível.
+  expect(within(ownerRow).getByRole("img", { name: /^Administração\./ })).toBeVisible();
+  expect(within(ownerRow).getByRole("img", { name: /^Proprietária\./ })).toBeVisible();
   expect(within(ownerRow).getByText("Ativo")).toBeVisible();
+  // A linha abre o perfil pelo nome; não há botão Editar à parte.
+  expect(
+    within(ownerRow).getByRole("button", { name: "Editar vínculo de Ana Martins" }),
+  ).toHaveTextContent("Ana Martins");
+  expect(within(ownerRow).getByText(/@/)).toBeVisible();
 
   const nurseRow = screen.getByRole("listitem", { name: /Beatriz Lima/ });
   expect(within(nurseRow).getByText("Enfermagem")).toBeVisible();
-  expect(within(nurseRow).queryByText("Administração")).not.toBeInTheDocument();
+  expect(within(nurseRow).queryByRole("img", { name: /^Administração\./ })).not.toBeInTheDocument();
   // Contato confirmado não aparece; só a falta de confirmação vira ícone.
   expect(screen.queryByText(/confirmado/i)).not.toBeInTheDocument();
   expect(
@@ -554,7 +560,7 @@ test("cadastro ocupa a tela sozinho, sem listagem nem botão de novo integrante"
 
   expect(screen.getByRole("heading", { name: "Adicionar integrante" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Novo integrante" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("heading", { level: 2, name: "Equipe" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Lista de equipe" })).not.toBeInTheDocument();
   expect(screen.queryByRole("listitem", { name: /Ana Martins/ })).not.toBeInTheDocument();
   expect(window.location.search).toBe("?vinculo=novo");
 });
@@ -565,7 +571,7 @@ test("link Equipe devolve a listagem durante um cadastro sem alterações", asyn
   await user.click(await screen.findByRole("button", { name: "Novo integrante" }));
   await user.click(screen.getByRole("link", { name: "Equipe" }));
 
-  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Adicionar integrante" })).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
@@ -577,7 +583,7 @@ test("cancelar sem alterações volta direto para a listagem", async () => {
   await user.click(screen.getByRole("button", { name: "Cancelar" }));
 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();
 });
 
 test("cancelar com dados preenchidos pede confirmação antes de descartar", async () => {
@@ -596,7 +602,7 @@ test("cancelar com dados preenchidos pede confirmação antes de descartar", asy
   await user.click(
     within(screen.getByRole("dialog")).getByRole("button", { name: "Descartar alterações" }),
   );
-  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
@@ -611,7 +617,7 @@ test("sair pelo link com dados preenchidos também pede confirmação", async ()
   expect(screen.getByRole("heading", { name: "Adicionar integrante" })).toBeVisible();
 
   await user.click(screen.getByRole("button", { name: "Descartar alterações" }));
-  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();
 });
 
 test("depois de salvar, o formulário deixa de pedir confirmação", async () => {
@@ -627,7 +633,7 @@ test("depois de salvar, o formulário deixa de pedir confirmação", async () =>
 
   await user.click(screen.getByRole("button", { name: "Cancelar" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();
 });
 
 const ownerSchedule: DoctorSchedule = {
@@ -898,7 +904,7 @@ test("o link antigo do editor leva ao perfil e um vínculo inexistente volta à 
 
   window.history.replaceState({}, "", "/app/equipe/vinculo-de-outra-clinica");
   render(<Harness><TeamPage /></Harness>);
-  expect(await screen.findByRole("heading", { level: 2, name: "Equipe" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();
   expect(window.location.pathname).toBe("/app/equipe");
 });
 

@@ -1,6 +1,7 @@
 /*
  * Equipe — vínculos da clínica: lista, edição e convites.
- * Linha de contexto e badges são os componentes compartilhados de Pacientes.
+ * O desenho da lista é o compartilhado com Pacientes (components/RecordList.module.css);
+ * aqui ficam as colunas desta tabela, as ações da linha e os painéis do perfil.
  */
 .content {
   display: flex;
@@ -17,24 +18,12 @@
 
 /* ------------------------------------------------ Gestão por membership v2 --- */
 
-.directoryHeader p,
 .lifecycle p {
   margin: 4px 0 0;
   color: var(--color-text-muted);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
-}
-
-.directory {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-5);
-  padding: 24px 28px 18px;
-  border-radius: var(--radius-panel);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
 }
 
 /* O editor é só a pilha de painéis irmãos: sem cartão por fora dos cartões. */
@@ -47,6 +36,7 @@
 
 .lifecycle {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
@@ -54,10 +44,6 @@
   border-radius: var(--radius-panel);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
-}
-
-.lifecycle {
-  flex-wrap: wrap;
 }
 
 /* Aviso e erro ocupam a linha inteira abaixo da ação. */
@@ -71,8 +57,7 @@
   font-size: 13px;
 }
 
-.lifecycle h3,
-.directoryHeader h2 {
+.lifecycle h3 {
   margin: 0;
   color: var(--color-ink);
   font-size: 20px;
@@ -80,239 +65,86 @@
   line-height: 1.3;
 }
 
-.directoryHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
+/* ------------------------------------------------------------------ Lista --- */
 
-.searchField {
-  display: flex;
-  min-width: min(280px, 36vw);
-  min-height: 44px;
-  align-items: center;
-  gap: 9px;
-  padding: 0 13px;
-  border: 1px solid var(--color-border-hairline);
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-}
-
-.searchField:focus-within {
-  border-color: var(--color-primary);
-  box-shadow: var(--focus-ring);
-}
-
-.searchField input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  color: var(--color-ink);
-  background: transparent;
-  font: inherit;
-  font-size: 16px;
-}
-
-.searchField input::placeholder {
-  color: var(--color-text-muted);
+/* Avisos da listagem, entre a linha de contexto e o cartão. */
+.notices {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
 /*
- * Mesma tabela de Pacientes: cabeçalho de colunas em caixa alta, linhas de uma linha só com
- * divisória e realce ao passar o mouse. As colunas são da tabela, não de cada linha: cabeçalho
- * e linhas usam subgrid, então Papel, Situação e as ações têm a largura da maior linha e ficam
- * alinhadas, com ou sem o botão de reenviar. O integrante (nome e, abaixo, o contato) fica
- * com o resto: o contato numa coluna própria só caberia inteiro em telas muito largas.
+ * As colunas são da tabela, não de cada linha: cabeçalho e linhas usam subgrid. Assim
+ * Telefone, Papel, Situação e a ação têm a largura da maior linha e ficam alinhados, e a
+ * coluna de "Reenviar convite" só ocupa espaço quando há vínculo pendente.
  */
 .table {
-  --divider: color-mix(in srgb, var(--color-ink) 8%, transparent);
-
   display: grid;
   min-width: 0;
   column-gap: var(--space-4);
-  grid-template-columns: minmax(180px, 1fr) auto auto auto;
+  grid-template-columns: minmax(220px, 1.3fr) minmax(160px, 1fr) auto auto auto auto 28px;
 }
 
-.columns,
-.memberList,
-.memberList > li {
-  display: grid;
+.subgrid,
+.fullRow {
   grid-column: 1 / -1;
+}
+
+/* Cabeçalho e linhas já são grid no desenho compartilhado; a lista precisa virar um. */
+.subgrid {
   grid-template-columns: subgrid;
 }
 
-.columns {
-  align-items: center;
-  padding: 0 12px 10px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .memberList {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-/* A linha de Pacientes tem 12px de respiro; aqui os botões de 44px já dão a altura. */
-.memberList > li {
-  position: relative;
-  align-items: center;
-  padding: 4px 12px;
-  border-top: 1px solid var(--divider);
-  border-radius: var(--radius-control);
-  font-size: 15px;
-  row-gap: 8px;
-  transition: background var(--transition-fast);
-}
-
-.memberList > li:hover {
-  background: var(--color-primary-subtle);
-}
-
-.memberIdentity {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-
-.memberIdentity > small {
-  margin-top: 3px;
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Nome e o ícone de "Aguardando confirmação" na mesma linha; o nome encurta antes. */
-.memberName {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
-.memberName > strong {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-ink);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: grid;
 }
 
 /*
- * Aguardando confirmação: só o ícone na linha, o estado do convite no tooltip. Âmbar quando
- * o convite não chega mais e é preciso reenviar.
+ * Mesma altura da linha de Pacientes, com ou sem o botão de reenviar. O seletor composto
+ * garante a precedência sobre a linha do desenho compartilhado, que vem de outro arquivo.
  */
-.waiting {
+.table .memberRow {
   position: relative;
-  display: inline-grid;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  place-items: center;
-  /* Acima da área clicável da linha, para o tooltip abrir no mouse. */
-  z-index: 1;
-  border-radius: 50%;
+  min-height: 53px;
+  box-sizing: border-box;
+  padding-block: 4px;
+  row-gap: 4px;
+}
+
+/*
+ * A linha inteira abre o perfil, como em Pacientes, sem aninhar botão em botão: a área de
+ * clique do nome se estende até as bordas da linha e fica por baixo das marcas e do reenviar.
+ */
+.openMember {
+  padding: 0;
+  border: 0;
   outline: 0;
-  color: var(--color-text-body);
-  background: var(--color-neutral-tint);
-}
-
-.waiting[data-tone="warning"] {
-  color: var(--color-warning-text);
-  background: var(--color-warning-tint);
-}
-
-.waiting > svg {
-  width: 14px;
-  height: 14px;
-}
-
-.waiting:focus-visible {
-  box-shadow: var(--focus-ring);
-}
-
-.waitingTip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  z-index: var(--z-tooltip);
-  display: grid;
-  width: max-content;
-  max-width: 260px;
-  gap: 2px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-control);
-  color: var(--color-text-body);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-floating);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.4;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
   text-align: left;
-  white-space: normal;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translate(-50%, 4px);
-  transition:
-    opacity var(--transition-fast),
-    transform var(--transition-fast),
-    visibility var(--transition-fast);
 }
 
-.waitingTip strong {
-  color: var(--color-ink);
-  font-size: 13px;
-  font-weight: 600;
+.openMember::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  content: "";
 }
 
-/* Mouse sobre o ícone ou foco nele, inclusive pelo toque no celular. */
-.waiting:hover .waitingTip,
-.waiting:focus .waitingTip {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
+.openMember:focus-visible::after {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .waitingTip {
-    transition: none;
-  }
-}
-
-.membershipBadges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.memberStatus {
-  display: flex;
-  align-items: center;
-}
-
-/* Reenviar convite e Editar: mesmo botão, sempre lado a lado na tabela. */
 .memberActions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
 }
 
 .rowAction {
-  /* Acima da área clicável da linha, que pertence ao Editar. */
+  /* Acima da área de clique da linha. */
   position: relative;
   z-index: 1;
   display: inline-flex;
@@ -341,23 +173,6 @@
 .rowAction:disabled {
   color: var(--color-text-muted);
   cursor: not-allowed;
-}
-
-/*
- * A linha inteira abre o perfil, como em Pacientes, sem aninhar botão em botão: a área de
- * clique do Editar se estende até as bordas da linha e fica por baixo dos outros controles.
- */
-.openMember {
-  position: static;
-  /* Item flex com z-index criaria uma camada própria e a área de clique cobriria os vizinhos. */
-  z-index: auto;
-}
-
-.openMember::after {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-control);
-  content: "";
 }
 
 .rowError {
@@ -499,30 +314,39 @@
   line-height: 1.5;
 }
 
+@media (min-width: 960px) and (max-width: 1279px) {
+  /* Sem largura para E-mail e Telefone: seguem visíveis no cartão empilhado abaixo de
+     960px e no perfil do integrante. */
+  .table {
+    grid-template-columns: minmax(220px, 1fr) auto auto auto 28px;
+  }
+
+  .subgrid > :nth-child(2):not(li),
+  .subgrid > :nth-child(3):not(li) {
+    display: none;
+  }
+}
+
 @media (max-width: 959px) {
   .table,
   .memberList {
     display: block;
   }
 
-  .columns {
-    display: none;
-  }
-
-  .memberList > li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 16px;
-    padding: 14px 8px;
-  }
-
-  .memberIdentity {
-    flex: 1 1 100%;
+  /* O desenho compartilhado empilha a linha; aqui só o que é desta tabela. */
+  .table .memberRow {
+    min-height: 0;
+    padding-block: 14px;
+    row-gap: 8px;
   }
 
   .memberActions {
-    flex-wrap: wrap;
-    margin-left: auto;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  .memberActions:empty {
+    display: none;
   }
 
   .rowError {
@@ -532,26 +356,14 @@
 }
 
 @media (max-width: 639px) {
-  .directoryHeader,
   .lifecycle {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .searchField {
-    min-width: 0;
-  }
-
-  .directory,
-  .lifecycle {
     padding: var(--space-5);
   }
 
-  .memberActions {
-    display: grid;
-    flex: 1 1 100%;
-    grid-template-columns: 1fr;
-    margin-left: 0;
+  .memberActions > button {
+    width: 100%;
   }
 
   .invitationPanel,
