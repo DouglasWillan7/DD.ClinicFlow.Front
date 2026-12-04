@@ -10,6 +10,7 @@ import {
 } from "libphonenumber-js";
 import { ChevronDown } from "lucide-react";
 import { forwardRef, useEffect, useRef, useState } from "react";
+import { InfoTip } from "./InfoTip";
 import styles from "./InternationalPhoneField.module.css";
 
 export interface InternationalPhoneFieldProps {
@@ -18,6 +19,8 @@ export interface InternationalPhoneFieldProps {
   label: string;
   countrySelectLabel: string;
   hint: string;
+  /** "tooltip" põe a dica num balão ao lado do rótulo, como nos campos de `Field`. */
+  hintAs?: "text" | "tooltip";
   onChange: (value: string) => void;
   onBlur?: () => void;
   error?: string;
@@ -99,6 +102,7 @@ export const InternationalPhoneField = forwardRef<
       label,
       countrySelectLabel,
       hint,
+      hintAs,
       onChange,
       onBlur,
       error,
@@ -170,7 +174,16 @@ export const InternationalPhoneField = forwardRef<
 
     return (
       <div className={clsx(styles.field, className)}>
-        <label htmlFor={inputId}>{label}</label>
+        {hintAs === "tooltip" ? (
+          <div className={styles.labelWithInfo}>
+            <label htmlFor={inputId}>{label}</label>
+            <InfoTip id={hintId} label={`Sobre ${label}`} focusable={false}>
+              {hint}
+            </InfoTip>
+          </div>
+        ) : (
+          <label htmlFor={inputId}>{label}</label>
+        )}
         <div
           className={clsx(styles.control, error && styles.invalid)}
           data-phone-control
@@ -218,7 +231,7 @@ export const InternationalPhoneField = forwardRef<
           <small id={errorId} className={styles.error}>
             {error}
           </small>
-        ) : (
+        ) : hintAs === "tooltip" ? null : (
           <small id={hintId}>{hint}</small>
         )}
       </div>

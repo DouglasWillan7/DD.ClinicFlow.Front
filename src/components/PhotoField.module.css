@@ -1,0 +1,67 @@
+/* Bloco de foto dos formulários: o círculo com a foto (ou as iniciais) e as ações ao lado. */
+.field {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.preview {
+  display: grid;
+  width: 88px;
+  height: 88px;
+  flex: 0 0 88px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: 28px;
+  font-weight: 600;
+}
+
+/* Posicionado: o balão de informação do título se ancora aqui. */
+.copy {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.titleRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.titleRow > strong {
+  color: var(--color-text-body);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.notice {
+  width: fit-content;
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 639px) {
+  .field {
+    align-items: flex-start;
+    gap: var(--space-4);
+  }
+
+  .preview {
+    width: 64px;
+    height: 64px;
+    flex-basis: 64px;
+    font-size: 20px;
+  }
+}

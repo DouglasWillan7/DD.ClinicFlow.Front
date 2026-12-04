@@ -1,14 +1,13 @@
-import clsx from "clsx";
 import { CircleOff, UserRoundPen } from "lucide-react";
 import type { PatientDemographic } from "../../api/types";
 import { useNavigate } from "../../app/navigation";
 import { ButtonLink } from "../../components/ButtonLink";
-import { ContextBar } from "../../components/ContextBar";
+import { ProfileHeader } from "../../components/ProfileHeader";
 import { StatusBadge } from "../../components/StatusBadge";
+import { patientPhotoPath, usePhoto } from "../../components/usePhoto";
 import { getInitials } from "../appointments/appointmentLabels";
 import { getAge } from "./patientFormatters";
 import { type PatientSection, PatientSectionNav } from "./PatientSectionNav";
-import styles from "./PatientHeader.module.css";
 
 const sectionLabels: Record<PatientSection, string> = {
   overview: "Visão geral",
@@ -33,6 +32,7 @@ export function PatientHeader({
   staffView?: boolean;
 }) {
   const navigate = useNavigate();
+  const photoUrl = usePhoto(patientPhotoPath(patient.id), patient.photoUpdatedAtUtc);
   const age = getAge(patient.birthDate);
   const metadata = [
     age === null ? null : `${age} anos`,
@@ -41,58 +41,46 @@ export function PatientHeader({
     .filter(Boolean)
     .join(" · ");
 
+  // O cabeçalho é o mesmo do perfil do integrante em Equipe. Sem foto ficam só as iniciais;
+  // a troca é feita em "Editar cadastro".
   return (
-    <header className={styles.header}>
-      {/* O h1 da tela é o nome do paciente, no cartão abaixo. */}
-      <ContextBar
-        back={{
-          label: "Voltar para a lista de pacientes",
-          onClick: () => navigate("/app/pacientes"),
-        }}
-        crumbs={[
-          { label: "Pacientes", to: "/app/pacientes" },
-          {
-            label: patient.name,
-            to: `/app/pacientes/${patient.id}${staffView ? "/editar" : ""}`,
-            truncate: true,
-          },
-          { label: sectionLabels[activeSection] },
-        ]}
-      />
-
-      <div className={clsx(styles.patientCard, staffView && styles.withoutSections)}>
-        <div className={styles.identityRow}>
-          <span className={styles.avatar} aria-hidden="true">
-            {getInitials(patient.name)}
-          </span>
-
-          <div className={styles.identityCopy}>
-            <h1>{patient.name}</h1>
-            {metadata ? <p>{metadata}</p> : null}
-            {patient.isActive ? null : (
-              <StatusBadge tone="neutral" icon={CircleOff} className={styles.inactive}>
-                Cadastro inativo
-              </StatusBadge>
-            )}
-          </div>
-
-          <div className={styles.actions} aria-label="Ações do paciente">
-            <ButtonLink variant="secondary" to={`/app/pacientes/${patient.id}/editar`}>
-              <UserRoundPen size={17} aria-hidden="true" />
-              Editar cadastro
-            </ButtonLink>
-          </div>
-        </div>
-
-        {staffView ? null : (
-          <div className={styles.navigation}>
-            <PatientSectionNav
-              patientId={patient.id}
-              activeSection={activeSection}
-            />
-          </div>
-        )}
-      </div>
-    </header>
+    <ProfileHeader
+      back={{
+        label: "Voltar para a lista de pacientes",
+        onClick: () => navigate("/app/pacientes"),
+      }}
+      crumbs={[
+        { label: "Pacientes", to: "/app/pacientes" },
+        {
+          label: patient.name,
+          to: `/app/pacientes/${patient.id}${staffView ? "/editar" : ""}`,
+          truncate: true,
+        },
+        { label: sectionLabels[activeSection] },
+      ]}
+      initials={getInitials(patient.name)}
+      photoUrl={photoUrl}
+      name={patient.name}
+      metadata={metadata || undefined}
+      badges={
+        patient.isActive ? undefined : (
+          <StatusBadge tone="neutral" icon={CircleOff}>
+            Cadastro inativo
+          </StatusBadge>
+        )
+      }
+      actionsLabel="Ações do paciente"
+      actions={
+        <ButtonLink variant="secondary" to={`/app/pacientes/${patient.id}/editar`}>
+          <UserRoundPen size={17} aria-hidden="true" />
+          Editar cadastro
+        </ButtonLink>
+      }
+      navigation={
+        staffView ? undefined : (
+          <PatientSectionNav patientId={patient.id} activeSection={activeSection} />
+        )
+      }
+    />
   );
 }

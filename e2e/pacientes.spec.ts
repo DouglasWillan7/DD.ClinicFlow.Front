@@ -428,7 +428,7 @@ test("busca global sem resultado leva ao cadastro com o nome preenchido", async 
   await expect(page).toHaveURL(/\/app\/pacientes\/novo/);
   // O cadastro começa pelo documento: o nome sugerido só aparece depois da consulta.
   await expect(
-    page.getByRole("heading", { name: "Comece pelo documento" }),
+    page.getByRole("region", { name: "Consulta do documento" }),
   ).toBeVisible();
   await expect(page.getByLabel("Nome completo")).toHaveCount(0);
   await page.getByLabel("Documento", { exact: true }).fill("52998224725");
@@ -470,24 +470,16 @@ test("cadastro em etapas e edição enviam o sexo para referência laboratorial"
 
   await page.goto("/app/pacientes/novo");
   await expect(
-    page.getByRole("heading", { name: "Comece pelo documento" }),
+    page.getByRole("region", { name: "Consulta do documento" }),
   ).toBeVisible();
   await page.getByLabel("Documento", { exact: true }).fill("52998224725");
   await expect(page.getByLabel("Documento", { exact: true })).toHaveValue("529.982.247-25");
   await page.getByRole("button", { name: "Continuar" }).click();
-  const stepper = page.getByRole("list", {
-    name: "Etapas do cadastro do paciente",
-  });
-  await expect(stepper).toBeVisible();
-  await expect(stepper).toContainText("Identificação");
-  await expect(stepper).toContainText("Dados clínicos");
-  await expect(stepper).toContainText("Atendimento");
-  await expect(stepper.locator('[aria-current="step"]')).toContainText(
-    "Identificação",
-  );
-  await expect(
-    page.getByRole("heading", { name: "Identifique o paciente" }),
-  ).toBeVisible();
+  // O cadastro é uma página só, com as mesmas seções de "Editar cadastro".
+  for (const section of ["Identificação", "Contato", "Dados para o atendimento"]) {
+    await expect(page.getByRole("region", { name: section })).toBeVisible();
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "Novo paciente" })).toBeVisible();
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(1440);
 
   const nameField = page.getByLabel("Nome completo");
@@ -513,21 +505,11 @@ test("cadastro em etapas e edição enviam o sexo para referência laboratorial"
     path: "test-results/pacientes-09-cadastro-identificacao.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Dados clínicos" })).toBeVisible();
-  await expectVisiblePatientControlsToMeetMinimumTarget(page);
   await page.getByLabel("Data de nascimento").fill("1984-03-12");
   await page.getByLabel("Tipo sanguíneo").selectOption("ABNegative");
   await page
     .getByLabel("Sexo para referência laboratorial")
     .selectOption("Feminino");
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Organize o atendimento" }),
-  ).toBeVisible();
-  await expect(stepper.locator('[aria-current="step"]')).toContainText(
-    "Atendimento",
-  );
   await expectVisiblePatientControlsToMeetMinimumTarget(page);
   await expect(page.getByLabel(/Médico responsável/)).toHaveCount(0);
   await page.getByLabel("Observações").fill("Retorno em 30 dias");
@@ -613,27 +595,18 @@ test.describe("mobile", () => {
     });
   });
 
-  test("cadastro em etapas permanece íntegro no mobile", async ({ page }) => {
+  test("cadastro em seções permanece íntegro no mobile", async ({ page }) => {
     await mockPacientes(page);
     await page.goto("/app/pacientes/novo");
     await expect(
-      page.getByRole("heading", { name: "Comece pelo documento" }),
+      page.getByRole("region", { name: "Consulta do documento" }),
     ).toBeVisible();
     await page.getByLabel("Documento", { exact: true }).fill("52998224725");
     await page.getByRole("button", { name: "Continuar" }).click();
 
-    const stepper = page.getByRole("list", {
-      name: "Etapas do cadastro do paciente",
-    });
-    await expect(stepper).toContainText("Identificação");
-    await expect(stepper).toContainText("Dados clínicos");
-    await expect(stepper).toContainText("Atendimento");
-    await expect(stepper.locator('[aria-current="step"]')).toContainText(
-      "Identificação",
-    );
-    await expect(
-      page.getByRole("heading", { name: "Identifique o paciente" }),
-    ).toBeVisible();
+    for (const section of ["Identificação", "Contato", "Dados para o atendimento"]) {
+      await expect(page.getByRole("region", { name: section })).toBeVisible();
+    }
     const form = page.locator("form");
     const formBox = await form.boundingBox();
     expect(formBox).not.toBeNull();
@@ -656,13 +629,7 @@ test.describe("mobile", () => {
       path: "test-results/pacientes-12-telefone-mobile.png",
       fullPage: true,
     });
-    await page.getByRole("button", { name: "Continuar" }).click();
-    await expectVisiblePatientControlsToMeetMinimumTarget(page);
-    await page.getByRole("button", { name: "Continuar" }).click();
     await expect(page.getByLabel(/Médico responsável/)).toHaveCount(0);
-    await expect(stepper.locator('[aria-current="step"]')).toContainText(
-      "Atendimento",
-    );
     await expectVisiblePatientControlsToMeetMinimumTarget(page);
 
     await page.screenshot({

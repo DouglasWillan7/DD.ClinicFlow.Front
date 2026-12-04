@@ -865,10 +865,12 @@ test("médico mantém a identificação profissional no vínculo atual", async (
   });
   await page.goto("/app/configuracoes/perfil");
 
-  await expect(page.getByRole("heading", { name: "Editar conta" })).toBeVisible();
+  // Meu perfil abre na visão geral de leitura; a edição fica em "Editar perfil".
+  await page.getByRole("link", { name: "Editar perfil" }).click();
+  await expect(page.getByRole("heading", { name: "Editar perfil" })).toBeVisible();
   await expect(page.getByLabel("Registro profissional")).toHaveValue("123456");
   await expect(page.getByLabel("Especialidade")).toHaveValue("Cardiologia");
-  await expect(page.getByRole("button", { name: "Salvar conta" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Salvar perfil" })).toBeVisible();
   await expect(page.getByRole("group", { name: /Dias de atendimento/ })).toHaveCount(0);
 });
 
@@ -1048,11 +1050,12 @@ test("administrador abre o perfil médico contextual pela equipe", async ({
   await page.goto("/app/equipe");
 
   const doctorRow = page.getByRole("button", {
-    name: "Editar vínculo de Dra. Helena Costa",
+    name: "Abrir perfil de Dra. Helena Costa",
   });
   await expect(doctorRow).toBeVisible();
   await doctorRow.click();
-  await expect(page.getByRole("heading", { name: "Editar vínculo" })).toBeVisible();
+  // O perfil abre na visão geral de leitura; a edição fica em "Editar vínculo".
+  await expect(page.getByRole("link", { name: "Editar vínculo" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Perfil médico nesta clínica" })).toBeVisible();
   // A duração da consulta mora na aba Disponibilidade, junto com a semana.
   await page
@@ -1293,7 +1296,7 @@ test("primeiros passos listam só configuração e não seguram o cadastro de pa
 
   await page.goto("/app/pacientes/novo");
   await expect(
-    page.getByRole("heading", { name: "Comece pelo documento" }),
+    page.getByRole("region", { name: "Consulta do documento" }),
   ).toBeVisible();
 });
 

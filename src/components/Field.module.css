@@ -1,6 +1,8 @@
 /* Rótulo persistente (Label 14/600) e controle de 44px com corpo de 16px:
    abaixo de 16px o iOS amplia a página ao focar o campo. */
 .field {
+  /* Posicionado: o balão da dica (hintAs="tooltip") se ancora no campo. */
+  position: relative;
   display: grid;
   /* Numa linha em que o vizinho é mais alto (tem dica ou erro), o campo não estica o
      rótulo nem o controle para ocupar a sobra: os controles ficam alinhados pelo topo. */
@@ -76,6 +78,23 @@
 
 .field .error {
   color: var(--color-danger-text);
+}
+
+/* Rótulo com o ícone da dica em balão ao lado. */
+.labelWithInfo {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  /* O ícone tem 24px: sem isto a linha do rótulo ficaria mais alta que a dos vizinhos. */
+  margin-block: -3px;
+}
+
+/* A dica também abre enquanto o campo está em uso, sem criar outra parada de Tab. */
+.field:focus-within [data-info-bubble] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
 }
 
 .labelRow {

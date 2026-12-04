@@ -4,38 +4,44 @@ import type { ClinicMember } from "../../api/types";
 // paciente: o link é compartilhável e o Voltar do navegador volta à aba anterior.
 export const teamPath = "/app/equipe";
 
-export type MemberProfileSection = "membership" | "availability" | "plans";
+/**
+ * `overview` é a visão geral de leitura, a primeira tela do perfil; `membership` é a edição do
+ * vínculo, em tela própria, como "Editar cadastro" do paciente.
+ */
+export type MemberProfileSection = "overview" | "membership" | "availability" | "plans";
 
 /**
  * Disponibilidade e Convênios pertencem ao vínculo de médico; os demais papéis só têm
- * a aba Vínculo e ficam sem barra de abas.
+ * a visão geral e ficam sem barra de abas.
  */
 export function hasDoctorSections(member: ClinicMember) {
   return member.role === "Doctor";
 }
 
 const sectionSegments: Record<MemberProfileSection, string> = {
-  membership: "",
+  overview: "",
+  membership: "/editar",
   availability: "/disponibilidade",
   plans: "/convenios",
 };
 
 export const memberProfileSectionLabels: Record<MemberProfileSection, string> = {
-  membership: "Vínculo",
+  overview: "Visão geral",
+  membership: "Editar vínculo",
   availability: "Disponibilidade",
   plans: "Convênios",
 };
 
 export function memberProfilePath(
   userClinicId: string,
-  section: MemberProfileSection = "membership",
+  section: MemberProfileSection = "overview",
 ) {
   return `${teamPath}/${encodeURIComponent(userClinicId)}${sectionSegments[section]}`;
 }
 
 // /app/equipe/novo é o cadastro, não o perfil de um vínculo chamado "novo".
 const memberProfilePattern =
-  /^\/app\/equipe\/(?!novo(?:\/|$))([^/]+)(?:\/(disponibilidade|convenios))?$/i;
+  /^\/app\/equipe\/(?!novo(?:\/|$))([^/]+)(?:\/(editar|disponibilidade|convenios))?$/i;
 
 export function parseMemberProfilePath(
   pathname: string,
@@ -56,6 +62,8 @@ export function parseMemberProfilePath(
         ? "availability"
         : segment === "convenios"
           ? "plans"
-          : "membership",
+          : segment === "editar"
+            ? "membership"
+            : "overview",
   };
 }

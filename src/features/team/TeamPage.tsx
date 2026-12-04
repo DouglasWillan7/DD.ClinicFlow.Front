@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
+  ChevronRight,
   Clock3,
   KeyRound,
   Mail,
-  Pencil,
   Plus,
   RefreshCw,
-  Search,
   ShieldCheck,
   TriangleAlert,
   UsersRound,
@@ -35,7 +34,7 @@ import {
 } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
-import { roleIcons, roleLabels } from "../../auth/roles";
+import { roleLabels } from "../../auth/roles";
 import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
 import {
@@ -46,9 +45,14 @@ import {
   SuccessNote,
 } from "../../components/Feedback";
 import { FilterChips } from "../../components/FilterChips";
+import { ListSearch } from "../../components/ListSearch";
+import list from "../../components/RecordList.module.css";
+import { RowMark } from "../../components/RowMark";
 import { StatusBadge } from "../../components/StatusBadge";
 import { ClinicMemberForm, type MemberPlansSource } from "./ClinicMemberForm";
 import type { ClinicMemberPayload } from "./memberFormModel";
+import { MemberOverview } from "./MemberOverview";
+import { MemberSummaryAvatar } from "./MemberSummaryAvatar";
 import { MemberProfileHeader } from "./MemberProfileHeader";
 import {
   hasDoctorSections,
@@ -58,7 +62,6 @@ import {
   type MemberProfileSection,
 } from "./memberProfilePaths";
 import {
-  memberInitials,
   memberName,
   statusBadges,
   statusLabels,
@@ -196,21 +199,14 @@ function waitingConfirmation(
  * abre no mouse ou no foco (o toque no celular foca o ícone).
  */
 function WaitingConfirmationIcon({ needsNewInvitation, detail }: WaitingConfirmation) {
-  const Icon = needsNewInvitation ? TriangleAlert : Clock3;
   return (
-    <span
-      className={styles.waiting}
-      data-tone={needsNewInvitation ? "warning" : "neutral"}
-      role="img"
-      tabIndex={0}
-      aria-label={`Aguardando confirmação. ${detail}`}
-    >
-      <Icon aria-hidden="true" />
-      <span className={styles.waitingTip} aria-hidden="true">
-        <strong>Aguardando confirmação</strong>
-        {detail}
-      </span>
-    </span>
+    <RowMark
+      standalone
+      tone={needsNewInvitation ? "warning" : "neutral"}
+      icon={needsNewInvitation ? TriangleAlert : Clock3}
+      label="Aguardando confirmação"
+      detail={detail}
+    />
   );
 }
 
@@ -373,9 +369,13 @@ export function TeamPage({
     ? `${profileRoute.userClinicId}:${profileRoute.section}`
     : undefined;
   const [shownProfileKey, setShownProfileKey] = useState(profileKey);
+  // Salvar o vínculo volta para a visão geral e leva o aviso de sucesso junto.
+  const [keepNoticeOnce, setKeepNoticeOnce] = useState(false);
   if (profileKey !== shownProfileKey) {
     setShownProfileKey(profileKey);
-    if (profileKey && shownProfileKey) {
+    if (keepNoticeOnce) {
+      setKeepNoticeOnce(false);
+    } else if (profileKey && shownProfileKey) {
       setFeedback(undefined);
       setPartialWarning(undefined);
     }
@@ -598,6 +598,9 @@ export function TeamPage({
               : "Vínculo atualizado.",
         );
         setFormRevision((revision) => revision + 1);
+        // Como "Editar cadastro" do paciente: salvar volta para a visão geral do perfil.
+        setKeepNoticeOnce(true);
+        navigate(memberProfilePath(result.member.userClinicId));
       }
       // A etapa "médico" dos primeiros passos depende dos vínculos da clínica, e o resumo
       // (agenda, busca, convênios) traz nome, papel e duração de cada um.
@@ -768,27 +771,18 @@ export function TeamPage({
   }
 
   // Vínculo que não existe nesta clínica volta à listagem; disponibilidade e convênios
-  // de quem não é médico voltam à aba Vínculo.
+  // de quem não é médico voltam à visão geral.
   if (profileRoute && !profileMember) {
     return <Redirect to={teamPath} replace />;
   }
   if (
     editor?.mode === "edit" &&
-    editor.section !== "membership" &&
+    (editor.section === "availability" || editor.section === "plans") &&
     !hasDoctorSections(editor.member)
   ) {
     return <Redirect to={memberProfilePath(editor.member.userClinicId)} replace />;
   }
 
-  const activeCount = members.filter(
-    (member) => member.status === "Active",
-  ).length;
-  const doctorCount = members.filter(
-    (member) => member.role === "Doctor",
-  ).length;
-  const pendingCount = members.filter(
-    (member) => member.status === "Pending",
-  ).length;
   const selectedMember = editor?.mode === "edit" ? editor.member : undefined;
   const hasConfirmedContact = Boolean(
     selectedMember?.emailConfirmedAtUtc ||
@@ -810,6 +804,7 @@ export function TeamPage({
       initialRole={editor.mode === "create" ? initialRole : undefined}
       plans={plansSource}
       timeZone={timeZone}
+      avatar={selectedMember ? <MemberSummaryAvatar member={selectedMember} /> : undefined}
       pending={save.isPending}
       serverError={
         save.isError
@@ -823,7 +818,8 @@ export function TeamPage({
         save.reset();
         setFeedback(undefined);
         setPartialWarning(undefined);
-        navigate(teamPath);
+        // Cancelar a edição volta para o perfil; cancelar o cadastro, para a lista.
+        navigate(selectedMember ? memberProfilePath(selectedMember.userClinicId) : teamPath);
       }}
       onSubmit={(payload, schedulePayload, plansPayload) =>
         save.mutate({ payload, schedule: schedulePayload, plans: plansPayload })
@@ -852,8 +848,9 @@ export function TeamPage({
     );
   }
 
-  // Perfil do integrante, como o do paciente: cabeçalho com a identidade e, para médico,
-  // as abas Vínculo, Disponibilidade e Convênios, cada uma com o próprio salvar.
+  // Perfil do integrante, como o do paciente: cabeçalho com a identidade, visão geral de
+  // leitura e, para médico, as abas Disponibilidade e Convênios, cada uma com o próprio
+  // salvar. A edição do vínculo é uma tela à parte, como "Editar cadastro".
   if (editor?.mode === "edit" && selectedMember) {
     const { section } = editor;
     const invitation = selectedMember.invitation;
@@ -971,12 +968,110 @@ export function TeamPage({
           ) : null}
         </>
       ) : null;
+    const lifecycle = (
+      <section
+        className={styles.lifecycle}
+        aria-labelledby="membership-lifecycle-title"
+      >
+        <div>
+          <h3 id="membership-lifecycle-title">Situação do vínculo</h3>
+          <p>
+            Suspender bloqueia novas sessões neste contexto sem apagar o
+            histórico.
+          </p>
+        </div>
+        {selectedMember.isOwner ? (
+          <Button type="button" variant="danger" disabled>
+            Suspender vínculo
+          </Button>
+        ) : selectedMember.status === "Active" ? (
+          <Button
+            type="button"
+            variant="danger"
+            loading={changeStatus.isPending}
+            onClick={() =>
+              changeStatus.mutate({
+                member: selectedMember,
+                status: "Suspended",
+              })
+            }
+          >
+            Suspender vínculo
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            disabled={
+              selectedMember.status === "Pending" &&
+              !hasConfirmedContact
+            }
+            loading={changeStatus.isPending}
+            onClick={() =>
+              changeStatus.mutate({
+                member: selectedMember,
+                status: "Active",
+              })
+            }
+          >
+            {selectedMember.status === "Pending"
+              ? "Ativar vínculo"
+              : "Reativar vínculo"}
+          </Button>
+        )}
+        {selectedMember.status === "Pending" &&
+        !hasConfirmedContact ? (
+          <small>Confirme ao menos um contato antes de ativar.</small>
+        ) : null}
+        {changeStatus.isError ? (
+          <div className={styles.lifecycleError}>
+            <InlineError>
+              {safeError(
+                changeStatus.error,
+                "Não foi possível alterar o status.",
+              )}
+            </InlineError>
+          </div>
+        ) : null}
+      </section>
+    );
+    const notices =
+      feedback || partialWarning ? (
+        <>
+          {feedback ? <SuccessNote>{feedback}</SuccessNote> : null}
+          {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
+        </>
+      ) : null;
+
+    // Edição do vínculo: tela própria, sem o cartão do perfil, como "Editar cadastro".
+    if (section === "membership") {
+      const profilePath = memberProfilePath(selectedMember.userClinicId);
+      return (
+        <div className={styles.content}>
+          {/* O voltar é um link: passa pelo aviso de alterações não salvas. */}
+          <ContextBar
+            currentAs="h1"
+            back={{ label: "Voltar para o perfil do integrante", to: profilePath }}
+            crumbs={[
+              { label: "Equipe", to: teamPath },
+              { label: memberName(selectedMember), to: profilePath, truncate: true },
+              { label: "Editar vínculo" },
+            ]}
+          />
+
+          {notices}
+
+          <section className={styles.editorPanel} aria-label="Editor de vínculo">
+            {memberForm}
+          </section>
+        </div>
+      );
+    }
+
     return (
       <div className={styles.content}>
         <MemberProfileHeader member={selectedMember} section={section} />
 
-        {feedback ? <SuccessNote>{feedback}</SuccessNote> : null}
-        {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
+        {notices}
 
         {section === "availability" ? (
           // A chave remonta os cartões ao trocar de médico: o rascunho de um não vaza para o outro.
@@ -1007,82 +1102,27 @@ export function TeamPage({
             onSaved={() => setPartialWarning(undefined)}
           />
         ) : (
-          <section className={styles.editorPanel} aria-label="Editor de vínculo">
-            {profileInvitation}
-            {memberForm}
-
-            <section
-              className={styles.lifecycle}
-              aria-labelledby="membership-lifecycle-title"
-            >
-              <div>
-                <h3 id="membership-lifecycle-title">Situação do vínculo</h3>
-                <p>
-                  Suspender bloqueia novas sessões neste contexto sem apagar o
-                  histórico.
-                </p>
-              </div>
-              {selectedMember.isOwner ? (
-                <Button type="button" variant="danger" disabled>
-                  Suspender vínculo
-                </Button>
-              ) : selectedMember.status === "Active" ? (
-                <Button
-                  type="button"
-                  variant="danger"
-                  loading={changeStatus.isPending}
-                  onClick={() =>
-                    changeStatus.mutate({
-                      member: selectedMember,
-                      status: "Suspended",
-                    })
-                  }
-                >
-                  Suspender vínculo
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  disabled={
-                    selectedMember.status === "Pending" &&
-                    !hasConfirmedContact
-                  }
-                  loading={changeStatus.isPending}
-                  onClick={() =>
-                    changeStatus.mutate({
-                      member: selectedMember,
-                      status: "Active",
-                    })
-                  }
-                >
-                  {selectedMember.status === "Pending"
-                    ? "Ativar vínculo"
-                    : "Reativar vínculo"}
-                </Button>
-              )}
-              {selectedMember.status === "Pending" &&
-              !hasConfirmedContact ? (
-                <small>Confirme ao menos um contato antes de ativar.</small>
-              ) : null}
-              {changeStatus.isError ? (
-                <div className={styles.lifecycleError}>
-                  <InlineError>
-                    {safeError(
-                      changeStatus.error,
-                      "Não foi possível alterar o status.",
-                    )}
-                  </InlineError>
-                </div>
-              ) : null}
-            </section>
-          </section>
+          <MemberOverview
+            key={selectedMember.userClinicId}
+            member={selectedMember}
+            timeZone={timeZone}
+            invitation={profileInvitation}
+            lifecycle={lifecycle}
+          />
         )}
       </div>
     );
   }
 
   return (
-    <div className={styles.content}>
+    <div className={list.page}>
+      <ListSearch
+        label="Filtrar equipe"
+        placeholder="Filtrar por nome ou contato…"
+        value={search}
+        onChange={setSearch}
+      />
+
       <ContextBar
         currentAs="h1"
         crumbs={[
@@ -1109,144 +1149,147 @@ export function TeamPage({
         />
       </ContextBar>
 
-      {feedback ? <SuccessNote>{feedback}</SuccessNote> : null}
-      {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
-
-      <section
-        className={styles.directory}
-        aria-labelledby="team-directory-title"
-      >
-        <div className={styles.directoryHeader}>
-          <div>
-            <h2 id="team-directory-title">Equipe</h2>
-            {/* Os números ficam numa frase só, sem grade de cartões de métrica. */}
-            <p>
-              {members.length} {members.length === 1 ? "vínculo" : "vínculos"} ·{" "}
-              {activeCount} {activeCount === 1 ? "ativo" : "ativos"} · {doctorCount}{" "}
-              {doctorCount === 1 ? "médico" : "médicos"} · {pendingCount}{" "}
-              {pendingCount === 1 ? "pendente" : "pendentes"}
-            </p>
-          </div>
-          <label className={styles.searchField}>
-            <Search size={17} aria-hidden="true" />
-            <span className="srOnly">Buscar integrante</span>
-            <input
-              type="search"
-              value={search}
-              placeholder="Buscar por nome ou contato"
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
+      {feedback || partialWarning ? (
+        <div className={list.notices}>
+          {feedback ? <SuccessNote>{feedback}</SuccessNote> : null}
+          {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
         </div>
+      ) : null}
 
-        {filteredMembers.length === 0 ? (
-          <EmptyState
-            icon={UsersRound}
-            title="Nenhum vínculo encontrado"
-            description="Nenhuma pessoa corresponde à busca e ao papel escolhidos."
-            action={
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setSearch("");
-                  setRoleFilter("All");
-                }}
-              >
-                Limpar busca e filtro
-              </Button>
-            }
-          />
-        ) : (
-          <ul className={styles.memberList}>
-            {filteredMembers.map((member) => {
-              const name = memberName(member);
-              const waiting = waitingConfirmation(member, timeZone);
-              // Reenviar só enquanto o convite não foi aceito; o resto do convite fica no perfil.
-              const canReissue =
-                canManageInvitations &&
-                member.status === "Pending" &&
-                !member.isOwner;
-              const { cooldownSeconds, reissuing, error } = canReissue
-                ? invitationActionState(member)
-                : { cooldownSeconds: 0, reissuing: false, error: undefined };
-              return (
-                <li key={member.userClinicId} aria-label={name}>
-                  <span className={styles.memberAvatar} aria-hidden="true">
-                    {memberInitials(member)}
-                  </span>
-                  <span className={styles.memberIdentity}>
-                    <span className={styles.memberName}>
-                      <strong>{name}</strong>
-                      {waiting ? <WaitingConfirmationIcon {...waiting} /> : null}
-                    </span>
-                    <small>
-                      {member.email} · {member.phone}
-                    </small>
-                  </span>
-                  <span className={styles.membershipBadges}>
-                    <StatusBadge tone="neutral" icon={roleIcons[member.role]}>
-                      {roleLabels[member.role]}
-                    </StatusBadge>
-                    {member.isAdmin ? (
-                      <StatusBadge tone="info" icon={ShieldCheck}>
-                        Administração
-                      </StatusBadge>
-                    ) : null}
-                    {member.isOwner ? (
-                      <StatusBadge tone="neutral" icon={KeyRound}>
-                        Proprietária
-                      </StatusBadge>
-                    ) : null}
-                    <StatusBadge
-                      tone={statusBadges[member.status].tone}
-                      icon={statusBadges[member.status].icon}
-                    >
-                      {statusLabels[member.status]}
-                    </StatusBadge>
-                  </span>
-                  <span className={styles.memberActions}>
-                    {canReissue ? (
+      <section className={list.card} aria-label="Lista de equipe">
+        <div className={styles.table}>
+          <div className={`${list.columns} ${styles.subgrid}`} aria-hidden="true">
+            <span>Integrante</span>
+            <span>E-mail</span>
+            <span>Telefone</span>
+            <span>Papel</span>
+            <span>Situação</span>
+            <span />
+            <span />
+          </div>
+
+          {filteredMembers.length === 0 ? (
+            <div className={`${list.empty} ${styles.fullRow}`}>
+              <EmptyState
+                icon={UsersRound}
+                title="Nenhum vínculo encontrado"
+                description="Nenhuma pessoa corresponde à busca e ao papel escolhidos."
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setSearch("");
+                      setRoleFilter("All");
+                    }}
+                  >
+                    Limpar busca e filtro
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <ul className={`${list.rows} ${styles.subgrid} ${styles.memberList}`}>
+              {filteredMembers.map((member) => {
+                const name = memberName(member);
+                const waiting = waitingConfirmation(member, timeZone);
+                // Reenviar só enquanto o convite não foi aceito; o resto do convite fica no perfil.
+                const canReissue =
+                  canManageInvitations &&
+                  member.status === "Pending" &&
+                  !member.isOwner;
+                const { cooldownSeconds, reissuing, error } = canReissue
+                  ? invitationActionState(member)
+                  : { cooldownSeconds: 0, reissuing: false, error: undefined };
+                return (
+                  <li
+                    key={member.userClinicId}
+                    className={`${list.row} ${styles.subgrid} ${styles.memberRow}`}
+                    aria-label={name}
+                  >
+                    <span className={list.identity}>
+                      {/* A área de clique do nome cobre a linha: ela abre o perfil, como em
+                          Pacientes, sem aninhar o botão de reenviar dentro de outro botão. */}
                       <button
                         type="button"
-                        className={styles.editMember}
-                        aria-label={
-                          cooldownSeconds > 0
-                            ? `Reenviar convite para ${name} em ${cooldownSeconds}s`
-                            : `Reenviar convite para ${name}`
-                        }
-                        aria-busy={reissuing || undefined}
-                        disabled={cooldownSeconds > 0 || reissuing}
-                        onClick={() => startReissue(member)}
+                        className={`${list.name} ${styles.openMember}`}
+                        aria-label={`Abrir perfil de ${name}`}
+                        onClick={() => openEditor(member.userClinicId)}
                       >
-                        <RefreshCw size={16} aria-hidden="true" />
-                        {reissuing
-                          ? "Reenviando…"
-                          : cooldownSeconds > 0
-                            ? `Reenviar em ${cooldownSeconds}s`
-                            : "Reenviar convite"}
+                        {name}
                       </button>
+                      {member.isAdmin ? (
+                        <RowMark
+                          standalone
+                          tone="info"
+                          icon={ShieldCheck}
+                          label="Administração"
+                          detail="Gerencia equipe e configurações; não concede acesso clínico."
+                        />
+                      ) : null}
+                      {member.isOwner ? (
+                        <RowMark
+                          standalone
+                          tone="neutral"
+                          icon={KeyRound}
+                          label="Proprietária"
+                          detail="Conta proprietária da clínica: precisa permanecer ativa e administradora."
+                        />
+                      ) : null}
+                      {waiting ? <WaitingConfirmationIcon {...waiting} /> : null}
+                    </span>
+                    <span className={list.cell} data-label="E-mail">
+                      {member.email}
+                    </span>
+                    <span className={list.cell} data-label="Telefone">
+                      {member.phone}
+                    </span>
+                    <span className={list.cell} data-label="Papel">
+                      {roleLabels[member.role]}
+                    </span>
+                    <span className={list.cell}>
+                      <StatusBadge
+                        tone={statusBadges[member.status].tone}
+                        icon={statusBadges[member.status].icon}
+                      >
+                        {statusLabels[member.status]}
+                      </StatusBadge>
+                    </span>
+                    <span className={styles.memberActions}>
+                      {canReissue ? (
+                        <button
+                          type="button"
+                          className={styles.rowAction}
+                          aria-label={
+                            cooldownSeconds > 0
+                              ? `Reenviar convite para ${name} em ${cooldownSeconds}s`
+                              : `Reenviar convite para ${name}`
+                          }
+                          aria-busy={reissuing || undefined}
+                          disabled={cooldownSeconds > 0 || reissuing}
+                          onClick={() => startReissue(member)}
+                        >
+                          <RefreshCw size={16} aria-hidden="true" />
+                          {reissuing
+                            ? "Reenviando…"
+                            : cooldownSeconds > 0
+                              ? `Reenviar em ${cooldownSeconds}s`
+                              : "Reenviar convite"}
+                        </button>
+                      ) : null}
+                    </span>
+                    <ChevronRight className={list.chevron} size={14} aria-hidden="true" />
+                    {error ? (
+                      <p className={styles.rowError} role="alert">
+                        {error}
+                      </p>
                     ) : null}
-                    <button
-                      type="button"
-                      className={styles.editMember}
-                      aria-label={`Editar vínculo de ${name}`}
-                      onClick={() => openEditor(member.userClinicId)}
-                    >
-                      <Pencil size={16} aria-hidden="true" />
-                      Editar
-                    </button>
-                  </span>
-                  {error ? (
-                    <p className={styles.rowError} role="alert">
-                      {error}
-                    </p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </section>
     </div>
   );

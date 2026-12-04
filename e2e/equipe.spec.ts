@@ -501,7 +501,8 @@ test("troca de médico para secretaria exige confirmação e remove o perfil", a
   });
 
   await page.goto("/app/equipe");
-  await page.getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" }).click();
+  await page.getByRole("button", { name: "Abrir perfil de Dra. Helena Martins" }).click();
+  await page.getByRole("link", { name: "Editar vínculo" }).click();
   await page.getByRole("radio", { name: /Secretaria/ }).click();
   const confirmation = page.getByRole("alertdialog", { name: "Remover dados médicos?" });
   await expect(confirmation).toBeVisible();
@@ -537,7 +538,7 @@ test("falha de entrega mantém estado seguro e não expõe detalhes internos", a
   });
 
   await page
-    .getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" })
+    .getByRole("button", { name: "Abrir perfil de Dra. Helena Martins" })
     .click();
   const panel = page.getByRole("region", { name: "Falha na entrega" });
   await expect(panel).toContainText("he***@centro.test");
@@ -564,7 +565,7 @@ test("reenvia convite com falha pela lista e o perfil mostra a nova tentativa", 
     page.getByRole("img", { name: /Convite sendo enviado/ }),
   ).toHaveAttribute("data-tone", "neutral");
   await page
-    .getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" })
+    .getByRole("button", { name: "Abrir perfil de Dra. Helena Martins" })
     .click();
   await expect(page.getByRole("region", { name: "Envio aguardando" })).toContainText(
     "Tentativa 3",
@@ -599,7 +600,7 @@ test("cancelamento exige confirmação e preserva vínculo pendente", async ({
   // Cancelar fica só no perfil.
   await expect(page.getByRole("button", { name: "Cancelar convite" })).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" })
+    .getByRole("button", { name: "Abrir perfil de Dra. Helena Martins" })
     .click();
 
   await page.getByRole("button", { name: "Cancelar convite" }).click();
@@ -625,10 +626,11 @@ test("alterar e-mail pendente invalida o convite e exige reenvio explícito", as
   const state = await mockInvitationTeam(page, pendingDoctor("Sent"));
   await page.goto("/app/equipe");
   await page
-    .getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" })
+    .getByRole("button", { name: "Abrir perfil de Dra. Helena Martins" })
     .click();
 
   await expect(page.getByText(/o convite atual será invalidado/i)).toBeVisible();
+  await page.getByRole("link", { name: "Editar vínculo" }).click();
   await page.getByLabel("E-mail na clínica").fill("novo@centro.test");
   await page.getByRole("button", { name: "Salvar vínculo" }).click();
 
@@ -655,9 +657,10 @@ test("controles de convite permanecem íntegros no mobile", async ({ page }) => 
   await mockInvitationTeam(page, pendingDoctor("Failed"));
   await page.goto("/app/equipe");
 
+  // A linha inteira abre o perfil; o alvo de toque é a linha, não só o nome.
   for (const action of [
     page.getByRole("button", { name: "Reenviar convite" }),
-    page.getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" }),
+    page.getByRole("listitem", { name: "Dra. Helena Martins" }),
   ]) {
     await expect(action).toBeVisible();
     expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -669,7 +672,7 @@ test("controles de convite permanecem íntegros no mobile", async ({ page }) => 
   });
 
   await page
-    .getByRole("button", { name: "Editar vínculo de Dra. Helena Martins" })
+    .getByRole("button", { name: "Abrir perfil de Dra. Helena Martins" })
     .click();
   for (const action of [
     page.getByRole("button", { name: "Reenviar convite" }),
@@ -706,10 +709,10 @@ test("cadastro mostra só o formulário e o menu Equipe confirma antes de descar
     .getByRole("navigation", { name: "Navegação principal" })
     .getByRole("link", { name: "Equipe" });
   const createMember = page.getByRole("button", { name: "Novo integrante" });
-  const directory = page.getByRole("heading", { level: 2, name: "Equipe" });
+  const directory = page.getByRole("region", { name: "Lista de equipe" });
 
   await createMember.click();
-  await expect(page.getByRole("heading", { name: "Adicionar integrante" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Novo integrante" })).toBeVisible();
   await expect(createMember).toHaveCount(0);
   await expect(directory).toHaveCount(0);
 

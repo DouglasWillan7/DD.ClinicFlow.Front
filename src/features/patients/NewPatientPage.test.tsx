@@ -48,6 +48,14 @@ const existing: PatientDocumentLookup = {
 vi.mock("../../auth/AuthProvider", () => ({
   useAuth: () => ({ request: requestMock, session: null }),
 }));
+// A janela de captura tem os próprios testes; aqui ela só entrega uma foto pronta.
+vi.mock("../../components/PhotoDialog", () => ({
+  PhotoDialog: ({ onConfirm }: { onConfirm(photo: Blob): Promise<void> }) => (
+    <button type="button" onClick={() => void onConfirm(new Blob(["foto"], { type: "image/jpeg" }))}>
+      Usar foto de teste
+    </button>
+  ),
+}));
 vi.mock("../../app/navigation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../app/navigation")>();
   return { ...actual, useNavigate: () => navigateMock };
@@ -75,8 +83,6 @@ async function submitPatient(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText("Nome completo"), "Marina Oliveira");
   await user.type(screen.getByLabelText("WhatsApp"), "11999990000");
   await user.type(screen.getByLabelText("E-mail"), "marina@example.test");
-  await user.click(screen.getByRole("button", { name: "Continuar" }));
-  await user.click(screen.getByRole("button", { name: "Continuar" }));
   await user.click(screen.getByRole("button", { name: "Salvar paciente" }));
 }
 
@@ -97,7 +103,8 @@ beforeEach(() => {
 test("começa pelo documento e não mostra os demais campos antes da consulta", async () => {
   render(<Harness><NewPatientPage /></Harness>);
 
-  expect(await screen.findByRole("heading", { name: "Comece pelo documento" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Novo paciente" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Consulta do documento" })).toBeVisible();
   expect(screen.getByLabelText("Documento")).toBeVisible();
   expect(screen.queryByLabelText("Nome completo")).not.toBeInTheDocument();
   expect(requestMock).not.toHaveBeenCalled();
@@ -127,15 +134,20 @@ test("documento sem cadastro segue o cadastro completo com o documento travado",
   await screen.findByLabelText("Nome completo");
   expect(screen.queryByLabelText("Documento")).not.toBeInTheDocument();
   expect(screen.getByText("CPF 529.982.247-25")).toBeVisible();
+  // O cadastro é uma página só, com as mesmas seções de "Editar cadastro".
+  for (const section of ["Identificação", "Contato", "Dados para o atendimento"]) {
+    expect(screen.getByRole("region", { name: section })).toBeVisible();
+  }
+  expect(screen.queryByRole("button", { name: "Continuar" })).not.toBeInTheDocument();
 
   await user.type(screen.getByLabelText("Nome completo"), "Marina Oliveira");
   await user.type(screen.getByLabelText("WhatsApp"), "11999990000");
   await user.type(screen.getByLabelText("E-mail"), "marina@example.test");
-  await user.click(screen.getByRole("button", { name: "Continuar" }));
-  await user.click(screen.getByRole("button", { name: "Continuar" }));
   await user.click(screen.getByRole("button", { name: "Salvar paciente" }));
 
-  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes"));
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes", {
+    state: { notice: "Paciente cadastrado." },
+  }));
   expect(requestsTo("/patients")).toHaveLength(1);
   expect(requestMock).toHaveBeenCalledWith("/patients", expect.objectContaining({
     method: "POST",
@@ -192,7 +204,9 @@ test("paciente existente é confirmado em somente leitura e apenas vinculado", a
 
   await user.click(screen.getByRole("button", { name: "Confirmar e vincular" }));
 
-  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes"));
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes", {
+    state: { notice: "Paciente vinculado a esta clínica." },
+  }));
   expect(requestMock).toHaveBeenCalledWith("/patients/clinic-link", {
     method: "POST",
     body: JSON.stringify({
@@ -302,4 +316,98 @@ test("mantém o formulário e apresenta a falha do cadastro", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível salvar agora.");
   expect(screen.getByLabelText("Observações")).toBeVisible();
+});
+
+async function submitPatientWithPhoto(user: ReturnType<typeof userEvent.setup>) {
+  await submitDocument(user);
+  await user.type(await screen.findByLabelText("Nome completo"), "Marina Oliveira");
+  await user.type(screen.getByLabelText("WhatsApp"), "11999990000");
+  await user.click(screen.getByRole("button", { name: "Tirar foto" }));
+  await user.click(screen.getByRole("button", { name: "Usar foto de teste" }));
+  expect(
+    await screen.findByText("Foto pronta. Ela é salva junto com o cadastro."),
+  ).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Salvar paciente" }));
+}
+
+test("a foto é opcional: sem ela o cadastro não chama a rota da foto", async () => {
+  const user = userEvent.setup();
+  render(<Harness><NewPatientPage /></Harness>);
+  await submitPatient(user);
+
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes", {
+    state: { notice: "Paciente cadastrado." },
+  }));
+  expect(requestsTo("/patients/patient-1/photo")).toHaveLength(0);
+});
+
+test("a foto tirada no cadastro é enviada logo depois de o paciente ser criado", async () => {
+  const defaultRequest = requestMock;
+  requestMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/patients/patient-1/photo" && init?.method === "PUT") {
+      return { photoUpdatedAtUtc: "2026-12-03T20:00:00Z" };
+    }
+    return defaultRequest(path, init);
+  });
+  const user = userEvent.setup();
+  render(<Harness><NewPatientPage /></Harness>);
+  await submitPatientWithPhoto(user);
+
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes", {
+    state: { notice: "Paciente cadastrado." },
+  }));
+  const order = requestMock.mock.calls.map(([path]) => path);
+  expect(order.indexOf("/patients")).toBeLessThan(order.indexOf("/patients/patient-1/photo"));
+  const [, upload] = requestsTo("/patients/patient-1/photo")[0];
+  expect((upload.body as FormData).get("file")).toBeInstanceOf(Blob);
+});
+
+test("se só a foto falhar, o cadastro vale e a pessoa reenvia a foto ou segue sem ela", async () => {
+  const defaultRequest = requestMock;
+  let photoAttempts = 0;
+  requestMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/patients/patient-1/photo") {
+      photoAttempts += 1;
+      if (photoAttempts < 3) throw new ApiError("Serviço indisponível.", 503);
+      return { photoUpdatedAtUtc: "2026-12-03T20:00:00Z" };
+    }
+    return defaultRequest(path, init);
+  });
+  const user = userEvent.setup();
+  render(<Harness><NewPatientPage /></Harness>);
+  await submitPatientWithPhoto(user);
+
+  expect(
+    await screen.findByRole("heading", { name: "Paciente cadastrado, mas a foto não foi salva" }),
+  ).toBeVisible();
+  expect(screen.getByText(/O cadastro de Marina Oliveira está gravado/)).toBeVisible();
+  // O cadastro não é reenviado: repetir criaria um documento duplicado.
+  expect(requestsTo("/patients")).toHaveLength(1);
+  expect(navigateMock).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Enviar a foto de novo" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Serviço indisponível.");
+
+  await user.click(screen.getByRole("button", { name: "Enviar a foto de novo" }));
+  await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes", {
+    state: { notice: "Paciente cadastrado." },
+  }));
+  expect(requestsTo("/patients")).toHaveLength(1);
+});
+
+test("seguir sem a foto conclui o cadastro", async () => {
+  const defaultRequest = requestMock;
+  requestMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/patients/patient-1/photo") throw new ApiError("Serviço indisponível.", 503);
+    return defaultRequest(path, init);
+  });
+  const user = userEvent.setup();
+  render(<Harness><NewPatientPage /></Harness>);
+  await submitPatientWithPhoto(user);
+
+  await user.click(await screen.findByRole("button", { name: "Continuar sem a foto" }));
+
+  expect(navigateMock).toHaveBeenCalledWith("/app/pacientes", {
+    state: { notice: "Paciente cadastrado." },
+  });
 });

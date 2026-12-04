@@ -26,13 +26,34 @@ import { formatRoles, roleLabels } from "../auth/roles";
 import { getAuthScope } from "../auth/sessionScope";
 import { BrandMark } from "../components/BrandMark";
 import { LoadingBlock } from "../components/Feedback";
+import { PhotoAvatar } from "../components/PhotoAvatar";
+import { ownPhotoPath, usePhoto } from "../components/usePhoto";
 import { InProgressIndicator } from "../features/appointments/InProgressIndicator";
+import { useCurrentUser } from "../features/clinic/profileQueries";
 import { ClinicContextSelector } from "../features/clinic-context/ClinicContextSelector";
 import { GlobalSearch } from "../features/search/GlobalSearch";
 import { NavLink, useNavigate } from "./navigation";
 import { readRailPinned, saveRailPinned } from "./railPreference";
 import { useConfirmDiscard } from "./unsavedChanges";
 import styles from "./AppShell.module.css";
+
+/**
+ * Quem está logado, na barra superior: a própria foto quando existe, senão a inicial do nome.
+ * O perfil é o mesmo cache de Meu perfil, então a foto trocada lá aparece aqui na hora.
+ */
+function OwnAvatar({ name }: { name: string }) {
+  const profile = useCurrentUser();
+  const photoUrl = usePhoto(ownPhotoPath, profile.data?.photoUpdatedAtUtc);
+  return (
+    <PhotoAvatar
+      className={styles.avatar}
+      initials={name.slice(0, 1).toUpperCase()}
+      name={name}
+      photoUrl={photoUrl}
+      zoomable={false}
+    />
+  );
+}
 
 export function AppShell({ children }: PropsWithChildren) {
   const { session, logout, switchClinic } = useAuth();
@@ -285,9 +306,7 @@ export function AppShell({ children }: PropsWithChildren) {
               aria-expanded={userMenuOpen}
               aria-controls="user-menu"
             >
-              <span className={styles.avatar} aria-hidden="true">
-                {displayName.slice(0, 1).toUpperCase()}
-              </span>
+              <OwnAvatar name={displayName} />
               <span className={styles.userCopy}>
                 <strong>{displayName}</strong>
                 <small>

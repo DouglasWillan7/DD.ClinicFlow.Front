@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { IdCard } from "lucide-react";
 import { useEffect, type ChangeEvent, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
@@ -10,8 +11,10 @@ import {
 import { Button } from "../../components/Button";
 import { InlineError } from "../../components/Feedback";
 import { Field, SelectField } from "../../components/Field";
+import { FormActions, FormSection } from "../../components/FormSection";
+import formStyles from "../../components/FormSection.module.css";
 import { patientDocumentSchema, type PatientDocumentValue } from "./patientForm";
-import styles from "./PatientRegistrationForm.module.css";
+import styles from "./PatientsPage.module.css";
 
 interface PatientDocumentStepProps {
   initialValue: PatientDocumentValue;
@@ -84,36 +87,32 @@ export function PatientDocumentStep({
   };
 
   return (
-    <div className={styles.registration}>
-      <form
-        className={styles.card}
-        onSubmit={(event) => void handleSubmit((value) => onSubmit(value))(event)}
-        onChangeCapture={() => onChange?.()}
-        aria-busy={pending}
-        noValidate
+    <form
+      className={styles.sectionedForm}
+      onSubmit={(event) => void handleSubmit((value) => onSubmit(value))(event)}
+      onChangeCapture={() => onChange?.()}
+      aria-busy={pending}
+      noValidate
+    >
+      <FormSection
+        id="patient-document"
+        marker={<IdCard />}
+        title="Consulta do documento"
+        description="O documento mostra se a pessoa já tem cadastro no ClinicFlow. Se tiver, você só confirma os dados e ela passa a ser paciente desta clínica."
       >
-        <header className={styles.header}>
-          <h1>Comece pelo documento</h1>
-          <p>
-            O documento mostra se a pessoa já tem cadastro no ClinicFlow. Se tiver,
-            você só confirma os dados e ela passa a ser paciente desta clínica.
-          </p>
-        </header>
-
-        <div className={styles.fields}>
-          <div className={styles.splitFields}>
-            <SelectField label="País do documento" {...register("documentCountryCode")}>
-              {documentCountries.map((item) => (
-                <option key={item.code} value={item.code}>{item.label}</option>
-              ))}
-            </SelectField>
-            <SelectField label="Tipo de documento" {...register("documentType")}>
-              {documentTypesFor(documentCountryCode).map((type) => (
-                <option key={type.code} value={type.code}>{type.label}</option>
-              ))}
-            </SelectField>
-          </div>
+        <div className={formStyles.grid}>
+          <SelectField label="País do documento" {...register("documentCountryCode")}>
+            {documentCountries.map((item) => (
+              <option key={item.code} value={item.code}>{item.label}</option>
+            ))}
+          </SelectField>
+          <SelectField label="Tipo de documento" {...register("documentType")}>
+            {documentTypesFor(documentCountryCode).map((type) => (
+              <option key={type.code} value={type.code}>{type.label}</option>
+            ))}
+          </SelectField>
           <Field
+            className={formStyles.wide}
             label="Documento"
             inputMode={documentCountryCode === "BR" && documentType === "CPF" ? "numeric" : "text"}
             autoComplete="off"
@@ -125,23 +124,18 @@ export function PatientDocumentStep({
         </div>
 
         {notice}
-        {serverError ? <InlineError>{serverError}</InlineError> : null}
+      </FormSection>
 
-        <div className={styles.actions}>
-          <Button
-            type="submit"
-            className={styles.primary}
-            loading={pending}
-            loadingLabel="Consultando documento…"
-          >
-            Continuar
-          </Button>
-        </div>
-      </form>
+      {serverError ? <InlineError>{serverError}</InlineError> : null}
 
-      <Button type="button" variant="ghost" className={styles.cancel} onClick={onCancel}>
-        Cancelar
-      </Button>
-    </div>
+      <FormActions>
+        <Button type="button" variant="secondary" disabled={pending} onClick={onCancel}>
+          Cancelar
+        </Button>
+        <Button type="submit" loading={pending} loadingLabel="Consultando documento…">
+          Continuar
+        </Button>
+      </FormActions>
+    </form>
   );
 }

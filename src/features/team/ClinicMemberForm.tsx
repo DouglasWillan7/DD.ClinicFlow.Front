@@ -1,6 +1,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CalendarClock, IdCard, RotateCcw, ShieldCheck, Stethoscope } from "lucide-react";
-import { useState } from "react";
+import {
+  Building2,
+  CalendarClock,
+  IdCard,
+  RotateCcw,
+  ShieldCheck,
+  Stethoscope,
+  UserRound,
+} from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import {
   useConfirmDiscard,
@@ -25,7 +33,7 @@ import { normalizeRegion, toBrazilianState } from "../../components/address";
 import { Button } from "../../components/Button";
 import { InlineError, LoadingBlock } from "../../components/Feedback";
 import { Field, SelectField, TextAreaField } from "../../components/Field";
-import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
+import { FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
 import { InternationalPhoneField } from "../../components/InternationalPhoneField";
 import { RegistrationRegionSelectField } from "../../components/RegistrationRegionSelectField";
@@ -54,6 +62,9 @@ import {
   type ClinicMemberFormValue,
   type ClinicMemberPayload,
 } from "./memberFormModel";
+import { MemberFormSummary } from "./MemberFormSummary";
+import { draftWeekSummary, plansSummary } from "./memberSummaryModel";
+import { memberName } from "./teamLabels";
 import styles from "./ClinicMemberForm.module.css";
 import { PracticeAreasField } from "./PracticeAreasField";
 
@@ -109,6 +120,7 @@ export function ClinicMemberForm({
   initialRole,
   plans,
   timeZone,
+  avatar,
   pending,
   serverError,
   onCancel,
@@ -116,6 +128,8 @@ export function ClinicMemberForm({
 }: {
   mode: "create" | "edit";
   member?: ClinicMember;
+  /** Foto da pessoa, pequena, no cartão de resumo da edição; sem ela ficam as iniciais. */
+  avatar?: ReactNode;
   initialRole?: ClinicRole;
   plans?: MemberPlansSource;
   /** Fuso da clínica, só para dizer em que horário a semana é interpretada. */
@@ -300,304 +314,298 @@ export function ClinicMemberForm({
       onSubmit={handleSubmit(submit)}
       noValidate
     >
-      <FormIntro title={mode === "create" ? "Adicionar integrante" : "Editar vínculo"}>
-        O papel define a hierarquia operacional. A administração é uma
-        permissão independente.
-        {mode === "edit"
-          ? " A identidade e o documento não mudam neste vínculo."
-          : null}
-      </FormIntro>
-
-      {mode === "create" ? (
-        <FormSection
-          id="member-identity"
-          marker="1"
-          title="Identificação"
-          description="O documento localiza ou cria a pessoa sem usar e-mail como login."
-        >
-          <div className={formStyles.grid}>
-            <Field
-              className={formStyles.wide}
-              label="Nome completo"
-              autoComplete="name"
-              error={errors.name?.message}
-              {...register("name")}
-            />
-            <SelectField label="País do documento" {...country}>
-              {documentCountries.map((option) => (
-                <option key={option.code} value={option.code}>{option.label}</option>
-              ))}
-            </SelectField>
-            <SelectField
-              label="Tipo de documento"
-              {...register("documentType", { onChange: maskDocument })}
-            >
-              {documentTypesFor(countryCode).map((option) => (
-                <option key={option.code} value={option.code}>{option.label}</option>
-              ))}
-            </SelectField>
-            <Field
-              className={formStyles.wide}
-              label="Documento"
-              inputMode={countryCode === "BR" && documentType === "CPF" ? "numeric" : "text"}
-              placeholder={documentPlaceholder(countryCode, documentType)}
-              error={errors.document?.message}
-              {...register("document", { onChange: maskDocument })}
-            />
-          </div>
-        </FormSection>
-      ) : (
-        // Os mesmos campos do cadastro, só para leitura: a identidade é da pessoa, vale em todas
-        // as clínicas e não muda por este vínculo. O documento aparece inteiro para quem
-        // administra a clínica; de uma API anterior ele chega só com parte escondida.
-        <FormSection
-          id="member-identity"
-          marker="1"
-          title="Identificação"
-          description="Dados do cadastro da pessoa. São os mesmos em todas as clínicas em que ela atua e não mudam por este vínculo."
-        >
-          <div className={formStyles.grid}>
-            <Field
-              className={formStyles.wide}
-              label="Nome completo"
-              value={member?.displayName ?? ""}
-              readOnly
-            />
-            {identityDocument ? (
-              <>
-                <Field
-                  label="País do documento"
-                  value={documentCountryLabel(member?.documentCountryCode ?? "")}
-                  readOnly
-                />
-                <Field
-                  label="Tipo de documento"
-                  value={documentTypeLabel(member?.documentCountryCode ?? "", member?.documentType ?? "")}
-                  readOnly
-                />
-                <Field
-                  className={formStyles.wide}
-                  label="Documento"
-                  value={identityDocument}
-                  readOnly
-                  hint={
-                    member?.document
-                      ? "O documento é o acesso da pessoa ao sistema."
-                      : "O documento é o acesso da pessoa ao sistema, por isso aparece só em parte."
-                  }
-                />
-              </>
-            ) : null}
-          </div>
-        </FormSection>
-      )}
-
-      <FormSection
-        id="member-context"
-        marker="2"
-        title="Dados nesta clínica"
-        description="E-mail e telefone podem ser diferentes em cada clínica."
-      >
-        <div className={formStyles.grid}>
-          <Field
-            label="E-mail na clínica"
-            type="email"
-            autoComplete="email"
-            error={errors.email?.message}
-            {...register("email")}
-          />
-          <Controller
-            control={control}
-            name="phone"
-            render={({ field }) => (
-              <InternationalPhoneField
-                name={field.name}
-                value={field.value}
-                label="Telefone"
-                countrySelectLabel="País ou região do telefone"
-                hint="Armazenado em formato internacional: DDI, código de área e número."
-                error={errors.phone?.message}
-                onBlur={field.onBlur}
-                onChange={field.onChange}
-              />
-            )}
-          />
-        </div>
-      </FormSection>
-
-      <FormSection
-        id="member-access"
-        marker="3"
-        title="Papel e administração"
-        description="Escolha exatamente um papel na hierarquia."
-      >
-        <fieldset className={styles.roleFieldset}>
-          <legend className="srOnly">Papel na clínica</legend>
-          {roles.map((option) => (
-            <label key={option.value} className={styles.roleOption}>
-              <input
-                type="radio"
-                name="clinic-role"
-                value={option.value}
-                checked={role === option.value}
-                disabled={pending}
-                onChange={() => chooseRole(option.value)}
-              />
-              <span className={styles.radioMark} aria-hidden="true" />
-              <span>
-                <strong>{option.label}</strong>
-                <small>{option.description}</small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-
-        <label className={styles.adminOption}>
-          <input
-            type="checkbox"
-            disabled={pending || member?.isOwner}
-            {...register("isAdmin")}
-          />
-          <span className={styles.adminIcon} aria-hidden="true"><ShieldCheck /></span>
-          <span>
-            <strong>Administrador da clínica</strong>
-            <small>Gerencia equipe e configurações; não concede acesso clínico.</small>
-          </span>
-        </label>
-        {member?.isOwner ? (
-          <p className={styles.ownerNote}>
-            O proprietário precisa permanecer ativo e administrador da clínica.
-          </p>
-        ) : null}
-      </FormSection>
-
-      {role === "Doctor" ? (
-        <FormSection
-          id="member-doctor"
-          marker={<Stethoscope />}
-          title="Perfil médico nesta clínica"
-          description="Registro e apresentação pertencem a este vínculo."
-        >
-          <div className={formStyles.grid}>
-            <Field label="Conselho profissional" placeholder="CRM" {...register("professionalAuthority")} />
-            <Field label="Número do registro" {...register("professionalRegistrationNumber")} />
-            {isBrazilianRegistration(registrationCountryCode) ? (
-              <RegistrationRegionSelectField
-                savedValue={savedRegion}
-                {...register("professionalRegistrationRegion")}
-              />
-            ) : (
+      <div className={styles.sections}>
+        {/* O título é o h1 da linha de contexto da tela. As explicações de cada seção ficam em
+            balões ao lado do título, para o formulário não virar um bloco de texto. */}
+        {mode === "create" ? (
+          <FormSection
+            id="member-identity"
+            marker={<UserRound />}
+            title="Identificação"
+            info="O documento localiza ou cria a pessoa sem usar e-mail como login."
+          >
+            <div className={formStyles.grid}>
               <Field
-                label="Região do registro"
-                placeholder="Região ou província"
-                {...register("professionalRegistrationRegion")}
+                className={formStyles.wide}
+                label="Nome completo"
+                autoComplete="name"
+                error={errors.name?.message}
+                {...register("name")}
               />
-            )}
+              <SelectField label="País do documento" {...country}>
+                {documentCountries.map((option) => (
+                  <option key={option.code} value={option.code}>{option.label}</option>
+                ))}
+              </SelectField>
+              <SelectField
+                label="Tipo de documento"
+                {...register("documentType", { onChange: maskDocument })}
+              >
+                {documentTypesFor(countryCode).map((option) => (
+                  <option key={option.code} value={option.code}>{option.label}</option>
+                ))}
+              </SelectField>
+              <Field
+                className={formStyles.wide}
+                label="Documento"
+                inputMode={countryCode === "BR" && documentType === "CPF" ? "numeric" : "text"}
+                placeholder={documentPlaceholder(countryCode, documentType)}
+                error={errors.document?.message}
+                {...register("document", { onChange: maskDocument })}
+              />
+            </div>
+          </FormSection>
+        ) : (
+          // Os mesmos campos do cadastro, só para leitura: a identidade é da pessoa, vale em todas
+          // as clínicas e não muda por este vínculo. O documento aparece inteiro para quem
+          // administra a clínica; de uma API anterior ele chega só com parte escondida.
+          <FormSection
+            id="member-identity"
+            marker={<UserRound />}
+            title="Identificação"
+            info="Dados do cadastro da pessoa. São os mesmos em todas as clínicas em que ela atua e não mudam por este vínculo."
+          >
+            <div className={formStyles.grid}>
+              <Field
+                className={formStyles.wide}
+                label="Nome completo"
+                value={member?.displayName ?? ""}
+                readOnly
+              />
+              {identityDocument ? (
+                <>
+                  <Field
+                    label="País do documento"
+                    value={documentCountryLabel(member?.documentCountryCode ?? "")}
+                    readOnly
+                  />
+                  <Field
+                    label="Tipo de documento"
+                    value={documentTypeLabel(member?.documentCountryCode ?? "", member?.documentType ?? "")}
+                    readOnly
+                  />
+                  <Field
+                    className={formStyles.wide}
+                    label="Documento"
+                    value={identityDocument}
+                    readOnly
+                    hintAs="tooltip"
+                    hint={
+                      member?.document
+                        ? "O documento é o acesso da pessoa ao sistema."
+                        : "O documento é o acesso da pessoa ao sistema, por isso aparece só em parte."
+                    }
+                  />
+                </>
+              ) : null}
+            </div>
+          </FormSection>
+        )}
+
+        <FormSection
+          id="member-context"
+          marker={<Building2 />}
+          title="Dados nesta clínica"
+          info="E-mail e telefone podem ser diferentes em cada clínica."
+        >
+          <div className={formStyles.grid}>
             <Field
-              label="País do registro"
-              maxLength={2}
-              placeholder="BR"
-              {...registrationCountry}
+              label="E-mail na clínica"
+              type="email"
+              autoComplete="email"
+              error={errors.email?.message}
+              {...register("email")}
             />
-            <SpecialtySelectField
-              savedValue={member?.doctorProfile?.specialty}
-              {...register("specialty")}
-            />
-            <RqeField error={errors.rqe?.message} {...register("rqe")} />
             <Controller
               control={control}
-              name="practiceAreas"
+              name="phone"
               render={({ field }) => (
-                <PracticeAreasField
-                  className={formStyles.wide}
+                <InternationalPhoneField
+                  name={field.name}
                   value={field.value}
-                  error={errors.practiceAreas?.message}
+                  label="Telefone"
+                  countrySelectLabel="País ou região do telefone"
+                  hintAs="tooltip"
+                  hint="Armazenado em formato internacional: DDI, código de área e número."
+                  error={errors.phone?.message}
+                  onBlur={field.onBlur}
                   onChange={field.onChange}
                 />
               )}
             />
-            <TextAreaField
-              className={formStyles.wide}
-              label="Biografia profissional"
-              rows={4}
-              maxLength={600}
-              {...register("bio")}
+          </div>
+        </FormSection>
+
+        <FormSection
+          id="member-access"
+          marker={<ShieldCheck />}
+          title="Papel e administração"
+          info="Escolha exatamente um papel: ele define a hierarquia operacional. A administração é uma permissão independente do papel."
+        >
+          <fieldset className={styles.roleFieldset}>
+            <legend className="srOnly">Papel na clínica</legend>
+            {roles.map((option) => (
+              <label key={option.value} className={styles.roleOption}>
+                <input
+                  type="radio"
+                  name="clinic-role"
+                  value={option.value}
+                  checked={role === option.value}
+                  disabled={pending}
+                  onChange={() => chooseRole(option.value)}
+                />
+                <span className={styles.radioMark} aria-hidden="true" />
+                <span>
+                  <strong>{option.label}</strong>
+                  <small>{option.description}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+
+          <label className={styles.adminOption}>
+            <input
+              type="checkbox"
+              disabled={pending || member?.isOwner}
+              {...register("isAdmin")}
             />
-            {durationInProfile ? (
+            <span className={styles.adminIcon} aria-hidden="true"><ShieldCheck /></span>
+            <span>
+              <strong>Administrador da clínica</strong>
+              <small>Gerencia equipe e configurações; não concede acesso clínico.</small>
+            </span>
+          </label>
+          {member?.isOwner ? (
+            <p className={styles.ownerNote}>
+              O proprietário precisa permanecer ativo e administrador da clínica.
+            </p>
+          ) : null}
+        </FormSection>
+
+        {role === "Doctor" ? (
+          <FormSection
+            id="member-doctor"
+            marker={<Stethoscope />}
+            title="Perfil médico nesta clínica"
+            info="Registro e apresentação pertencem a este vínculo."
+          >
+            <div className={formStyles.grid}>
+              <Field label="Conselho profissional" placeholder="CRM" {...register("professionalAuthority")} />
+              <Field label="Número do registro" {...register("professionalRegistrationNumber")} />
+              {isBrazilianRegistration(registrationCountryCode) ? (
+                <RegistrationRegionSelectField
+                  savedValue={savedRegion}
+                  {...register("professionalRegistrationRegion")}
+                />
+              ) : (
+                <Field
+                  label="Região do registro"
+                  placeholder="Região ou província"
+                  {...register("professionalRegistrationRegion")}
+                />
+              )}
+              <Field
+                label="País do registro"
+                maxLength={2}
+                placeholder="BR"
+                {...registrationCountry}
+              />
+              <SpecialtySelectField
+                savedValue={member?.doctorProfile?.specialty}
+                {...register("specialty")}
+              />
+              <RqeField hintAs="tooltip" error={errors.rqe?.message} {...register("rqe")} />
+              <Controller
+                control={control}
+                name="practiceAreas"
+                render={({ field }) => (
+                  <PracticeAreasField
+                    className={formStyles.wide}
+                    value={field.value}
+                    error={errors.practiceAreas?.message}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+              <TextAreaField
+                className={formStyles.wide}
+                label="Biografia profissional"
+                rows={4}
+                maxLength={600}
+                {...register("bio")}
+              />
+              {durationInProfile ? (
+                <SelectField
+                  label="Duração padrão da consulta"
+                  hintAs="tooltip"
+                  hint="Os horários de atendimento ficam na aba Disponibilidade, depois de salvar."
+                  error={errors.defaultAppointmentDurationMinutes?.message}
+                  {...register("defaultAppointmentDurationMinutes")}
+                >
+                  <option value="">Selecionar</option>
+                  {durationOptions.map((minutes) => (
+                    <option key={minutes} value={minutes}>{minutes} minutos</option>
+                  ))}
+                </SelectField>
+              ) : null}
+            </div>
+          </FormSection>
+        ) : null}
+
+        {withScheduling && role === "Doctor" ? (
+          <FormSection
+            id="member-availability"
+            marker={<CalendarClock />}
+            title="Disponibilidade de atendimento"
+            info={`Semana padrão do médico nesta clínica${
+              timeZone ? `, no fuso de ${timeZoneLabel(timeZone)}` : ""
+            }. Ausências e férias são bloqueadas direto na Agenda. Os horários passam a ser oferecidos na agenda quando o convite for aceito.`}
+          >
+            <div className={formStyles.grid}>
               <SelectField
                 label="Duração padrão da consulta"
-                hint="Os horários de atendimento ficam na aba Disponibilidade, depois de salvar."
                 error={errors.defaultAppointmentDurationMinutes?.message}
-                {...register("defaultAppointmentDurationMinutes")}
+                {...register("defaultAppointmentDurationMinutes", {
+                  onChange: () => setScheduleError(undefined),
+                })}
               >
                 <option value="">Selecionar</option>
                 {durationOptions.map((minutes) => (
                   <option key={minutes} value={minutes}>{minutes} minutos</option>
                 ))}
               </SelectField>
-            ) : null}
-          </div>
-        </FormSection>
-      ) : null}
-
-      {withScheduling && role === "Doctor" ? (
-        <FormSection
-          id="member-availability"
-          marker={<CalendarClock />}
-          title="Disponibilidade de atendimento"
-          description={`Semana padrão do médico nesta clínica${
-            timeZone ? `, no fuso de ${timeZoneLabel(timeZone)}` : ""
-          }. Ausências e férias são bloqueadas direto na Agenda.`}
-        >
-          <div className={formStyles.grid}>
-            <SelectField
-              label="Duração padrão da consulta"
-              error={errors.defaultAppointmentDurationMinutes?.message}
-              {...register("defaultAppointmentDurationMinutes", {
-                onChange: () => setScheduleError(undefined),
-              })}
-            >
-              <option value="">Selecionar</option>
-              {durationOptions.map((minutes) => (
-                <option key={minutes} value={minutes}>{minutes} minutos</option>
-              ))}
-            </SelectField>
-          </div>
-          <ScheduleWeekEditor
-            draft={draft}
-            duration={Number(durationValue) || 30}
-            disabled={pending}
-            onChange={changeDraft}
-          />
-          <p className={styles.scheduleNote}>
-            Os horários passam a ser oferecidos na agenda quando o convite for aceito.
-          </p>
-          {scheduleError ? <InlineError>{scheduleError}</InlineError> : null}
-        </FormSection>
-      ) : null}
-
-      {withScheduling && role === "Doctor" && plans ? (
-        <FormSection
-          id="member-plans"
-          marker={<IdCard />}
-          title="Convênios"
-          description="Quais convênios o médico atende nesta clínica. É a lista oferecida ao agendar uma consulta com ele."
-        >
-          {plans.status === "loading" ? (
-            <LoadingBlock label="Carregando os convênios…" />
-          ) : plans.status === "error" ? (
-            <div className={styles.scheduleUnavailable}>
-              <InlineError>
-                Não foi possível carregar os convênios. O restante do vínculo pode ser
-                salvo normalmente.
-              </InlineError>
-              <Button type="button" variant="secondary" onClick={plans.retry}>
-                <RotateCcw size={16} aria-hidden="true" />
-                Tentar novamente
-              </Button>
             </div>
-          ) : (
-            <>
+            <ScheduleWeekEditor
+              draft={draft}
+              duration={Number(durationValue) || 30}
+              disabled={pending}
+              onChange={changeDraft}
+            />
+            {scheduleError ? <InlineError>{scheduleError}</InlineError> : null}
+          </FormSection>
+        ) : null}
+
+        {withScheduling && role === "Doctor" && plans ? (
+          <FormSection
+            id="member-plans"
+            marker={<IdCard />}
+            title="Convênios"
+            info="Quais convênios o médico atende nesta clínica. É a lista oferecida ao agendar uma consulta com ele. Os convênios passam a ser oferecidos na agenda quando o convite for aceito."
+          >
+            {plans.status === "loading" ? (
+              <LoadingBlock label="Carregando os convênios…" />
+            ) : plans.status === "error" ? (
+              <div className={styles.scheduleUnavailable}>
+                <InlineError>
+                  Não foi possível carregar os convênios. O restante do vínculo pode ser
+                  salvo normalmente.
+                </InlineError>
+                <Button type="button" variant="secondary" onClick={plans.retry}>
+                  <RotateCcw size={16} aria-hidden="true" />
+                  Tentar novamente
+                </Button>
+              </div>
+            ) : (
               <DoctorPlansEditor
                 doctorName="este médico"
                 plans={plans.catalog}
@@ -608,50 +616,75 @@ export function ClinicMemberForm({
                 listHeadingAs="h4"
                 onChange={setPlansDraft}
               />
-              <p className={styles.scheduleNote}>
-                Os convênios passam a ser oferecidos na agenda quando o convite for aceito.
+            )}
+          </FormSection>
+        ) : null}
+
+        {pendingRole ? (
+          <section
+            className={styles.confirmation}
+            role="alertdialog"
+            aria-labelledby="remove-doctor-data-title"
+          >
+            <div>
+              <strong id="remove-doctor-data-title">Remover dados médicos?</strong>
+              <p>
+                Registro, especialidade, áreas, biografia e duração serão removidos
+                deste vínculo ao alterar o papel.
               </p>
-            </>
-          )}
-        </FormSection>
-      ) : null}
+            </div>
+            <div className={styles.confirmationActions}>
+              <Button type="button" variant="secondary" onClick={() => setPendingRole(undefined)}>
+                Manter como médico
+              </Button>
+              <Button type="button" variant="danger" onClick={confirmRoleChange}>
+                Alterar e remover
+              </Button>
+            </div>
+          </section>
+        ) : null}
 
-      {pendingRole ? (
-        <section
-          className={styles.confirmation}
-          role="alertdialog"
-          aria-labelledby="remove-doctor-data-title"
-        >
-          <div>
-            <strong id="remove-doctor-data-title">Remover dados médicos?</strong>
-            <p>
-              Registro, especialidade, áreas, biografia e duração serão removidos
-              deste vínculo ao alterar o papel.
-            </p>
-          </div>
-          <div className={styles.confirmationActions}>
-            <Button type="button" variant="secondary" onClick={() => setPendingRole(undefined)}>
-              Manter como médico
-            </Button>
-            <Button type="button" variant="danger" onClick={confirmRoleChange}>
-              Alterar e remover
-            </Button>
-          </div>
-        </section>
-      ) : null}
+      </div>
 
-      {serverError ? <InlineError>{serverError}</InlineError> : null}
+      {/* Resumo e ações acompanham a rolagem ao lado das seções; em telas menores o resumo
+          fecha o formulário e as ações ficam presas ao pé da tela. */}
+      <aside className={styles.side} aria-label="Resumo e ações">
+        <MemberFormSummary
+          control={control}
+          mode={mode}
+          fallbackName={member ? memberName(member) : "Novo integrante"}
+          avatar={avatar}
+          scheduling={
+            withScheduling
+              ? {
+                  week: draftWeekSummary(draft),
+                  plans: readyPlans
+                    ? plansSummary(
+                        currentPlans,
+                        doctorSelectedIds(currentPlans, readyPlans.clinic).length,
+                      )
+                    : undefined,
+                }
+              : undefined
+          }
+        />
 
-      <FormActions>
-        <Button type="button" variant="secondary" disabled={pending}
-          onClick={() => confirmDiscard(onCancel)}
-        >
-          Cancelar
-        </Button>
-        <Button type="submit" loading={pending}>
-          {mode === "create" ? "Adicionar integrante" : "Salvar vínculo"}
-        </Button>
-      </FormActions>
+        {serverError ? <InlineError>{serverError}</InlineError> : null}
+
+        <div className={styles.sideActions}>
+          <Button type="submit" loading={pending}>
+            {mode === "create" ? "Adicionar integrante" : "Salvar vínculo"}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={pending}
+            onClick={() => confirmDiscard(onCancel)}
+          >
+            Cancelar
+          </Button>
+        </div>
+      </aside>
     </form>
   );
 }

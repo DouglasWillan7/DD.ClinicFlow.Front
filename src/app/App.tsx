@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { Redirect, useLocation } from "wouter";
 import { AuthProvider, useAuth } from "../auth/AuthProvider";
@@ -6,6 +6,7 @@ import { LoadingBlock } from "../components/Feedback";
 import { actsAsDoctor, canAccessAppPath, getAppStart } from "../auth/permissions";
 import {
   profileAvailabilityPath,
+  profileEditPath,
   profilePlansPath,
   profileSettingsPath,
 } from "../features/clinic/profileSettingsPaths";
@@ -13,6 +14,7 @@ import { parseMemberProfilePath } from "../features/team/memberProfilePaths";
 import { AppErrorBoundary } from "./AppErrorBoundary";
 import { AppShell } from "./AppShell";
 import { NotFoundPage } from "./NotFoundPage";
+import { queryClient } from "./queryClient";
 import { UnsavedChangesProvider } from "./unsavedChanges";
 import { ExamRealtimeProvider } from "../features/patients/exams/ExamRealtimeProvider";
 
@@ -69,6 +71,11 @@ const OnboardingPage = lazy(() =>
 const ProfileSettingsPage = lazy(() =>
   import("../features/clinic/profileSettingsPages").then((module) => ({
     default: module.ProfileSettingsPage,
+  })),
+);
+const ProfileEditPage = lazy(() =>
+  import("../features/clinic/profileSettingsPages").then((module) => ({
+    default: module.ProfileEditPage,
   })),
 );
 const ProfileAvailabilityPage = lazy(() =>
@@ -144,17 +151,6 @@ const ClinicMembershipInvitationPage = lazy(() =>
     "../features/clinic-invitation/ClinicMembershipInvitationPage"
   ).then((module) => ({ default: module.ClinicMembershipInvitationPage })),
 );
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 30_000,
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-    mutations: { retry: 0 },
-  },
-});
 
 function AppRoutes() {
   const { session } = useAuth();
@@ -278,6 +274,7 @@ function AppRoutes() {
       "/app/pacientes/novo": <NewPatientPage />,
       "/app/equipe": <TeamPage />,
       [profileSettingsPath]: <ProfileSettingsPage />,
+      [profileEditPath]: <ProfileEditPage />,
       [profileAvailabilityPath]: <ProfileAvailabilityPage />,
       [profilePlansPath]: <ProfilePlansPage />,
     };

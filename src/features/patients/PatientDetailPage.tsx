@@ -7,9 +7,10 @@ import type {
   Clinic,
   PatientDemographic,
 } from "../../api/types";
+import { useArrivalNotice } from "../../app/arrivalNotice";
 import { useNavigate } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
-import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
+import { ErrorBlock, LoadingBlock, SuccessNote } from "../../components/Feedback";
 import { appointmentTypeLabels } from "../appointments/appointmentLabels";
 import {
   appointmentStatusLabels,
@@ -20,6 +21,7 @@ import { isClinicalAccessDenied } from "./patientClinicalAccess";
 import { PatientClinicalOverview } from "./PatientClinicalOverview";
 import { PatientHeader } from "./PatientHeader";
 import { formatDateOnly } from "./patientFormatters";
+import overview from "../../components/RecordOverview.module.css";
 import styles from "./PatientDetailPage.module.css";
 
 function nextAppointment(items: Appointment[]) {
@@ -53,6 +55,8 @@ export function PatientDetailPage({ patientId }: { patientId: string }) {
       request<Appointment[]>(`/appointments/patients/${patientId}`),
   });
   const clinicalSummary = usePatientClinicalSummary(patientId);
+  // "Cadastro atualizado.", deixado por Editar cadastro ao voltar para a ficha.
+  const notice = useArrivalNotice();
 
   if (patient.isLoading) {
     return <LoadingBlock label="Carregando o paciente…" />;
@@ -79,11 +83,13 @@ export function PatientDetailPage({ patientId }: { patientId: string }) {
     <div className={styles.content}>
       <PatientHeader patient={person} activeSection="overview" />
 
-      <div className={styles.workspace}>
-        <aside className={styles.contextColumn} aria-label="Contexto do paciente">
-          <section className={styles.panel} aria-labelledby="informacoes-titulo">
+      {notice ? <SuccessNote>{notice}</SuccessNote> : null}
+
+      <div className={overview.workspace}>
+        <aside className={overview.contextColumn} aria-label="Contexto do paciente">
+          <section className={overview.panel} aria-labelledby="informacoes-titulo">
             <h2 id="informacoes-titulo">Informações do paciente</h2>
-            <dl className={styles.patientData}>
+            <dl className={overview.data}>
               <div>
                 <dt>Nascimento</dt>
                 <dd>{formatDateOnly(person.birthDate)}</dd>
@@ -111,7 +117,7 @@ export function PatientDetailPage({ patientId }: { patientId: string }) {
             </dl>
           </section>
 
-          <section className={styles.panel} aria-labelledby="proxima-consulta-titulo">
+          <section className={overview.panel} aria-labelledby="proxima-consulta-titulo">
             <h2 id="proxima-consulta-titulo">Próxima consulta</h2>
             {appointments.isLoading ? (
               <LoadingBlock label="Carregando próxima consulta…" />
@@ -138,7 +144,7 @@ export function PatientDetailPage({ patientId }: { patientId: string }) {
                 </p>
                 <button
                   type="button"
-                  className={styles.contextAction}
+                  className={overview.contextAction}
                   // Abre a agenda já no dia e no médico da consulta, como faz o Início.
                   onClick={() =>
                     navigate(
@@ -154,7 +160,7 @@ export function PatientDetailPage({ patientId }: { patientId: string }) {
                 <p>Nenhuma consulta futura agendada.</p>
                 <button
                   type="button"
-                  className={styles.contextAction}
+                  className={overview.contextAction}
                   onClick={() =>
                     navigate(`/app/agenda/nova?patientId=${patientId}`)
                   }
@@ -166,7 +172,7 @@ export function PatientDetailPage({ patientId }: { patientId: string }) {
           </section>
         </aside>
 
-        <div className={styles.clinicalColumn}>
+        <div className={overview.mainColumn}>
           <PatientClinicalOverview
             patientId={patientId}
             summary={clinicalSummary.data}

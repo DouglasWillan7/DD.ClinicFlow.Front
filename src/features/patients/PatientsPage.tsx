@@ -6,7 +6,6 @@ import {
   Hourglass,
   LockKeyhole,
   Plus,
-  Search,
   Stethoscope,
   UserRoundPlus,
   UsersRound,
@@ -15,15 +14,18 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Clinic, PatientListItem } from "../../api/types";
+import { useArrivalNotice } from "../../app/arrivalNotice";
 import { useNavigate, useSearchParams } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
 import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
-import { EmptyState, ErrorBlock } from "../../components/Feedback";
+import { EmptyState, ErrorBlock, SuccessNote } from "../../components/Feedback";
 import { FilterChips } from "../../components/FilterChips";
+import { ListSearch } from "../../components/ListSearch";
+import list from "../../components/RecordList.module.css";
+import { RowMark } from "../../components/RowMark";
 import { StatusBadge, type StatusTone } from "../../components/StatusBadge";
-import { getInitials } from "../appointments/appointmentLabels";
 import { getAge } from "./patientFormatters";
 import {
   countBySituation,
@@ -59,16 +61,15 @@ const sharingMark: Record<
 };
 
 function SharingIcon({ mark }: { mark: SharingMark }) {
-  const { tone, icon: Icon } = sharingMark[mark];
+  const { tone, icon } = sharingMark[mark];
+  // O nome acessível da linha já traz o estado; o tooltip é só visual.
   return (
-    <span className={styles.sharing} data-tone={tone}>
-      <Icon size={14} aria-hidden="true" />
-      {/* O nome acessível da linha já traz o estado; o tooltip é só visual. */}
-      <span className={styles.sharingTip} aria-hidden="true">
-        <strong>{sharingLabels[mark]}</strong>
-        {sharingDescriptions[mark]}
-      </span>
-    </span>
+    <RowMark
+      tone={tone}
+      icon={icon}
+      label={sharingLabels[mark]}
+      detail={sharingDescriptions[mark]}
+    />
   );
 }
 
@@ -81,6 +82,8 @@ export function PatientsPage() {
   const search = params.get("search") ?? "";
   const [filter, setFilter] = useState<SituationFilter>("todos");
   const canReadClinicalRecord = can(session, "ReadClinicalRecord");
+  // "Cadastro atualizado.", deixado por Editar cadastro a quem volta para a lista ao salvar.
+  const notice = useArrivalNotice();
 
   const clinic = useQuery({
     queryKey: ["clinic", "current"],
@@ -114,23 +117,13 @@ export function PatientsPage() {
   }
 
   return (
-    <div className={styles.content}>
-      <form
-        className={styles.pageSearch}
-        role="search"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <label>
-          <span className="srOnly">Filtrar pacientes</span>
-          <Search size={18} aria-hidden="true" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => updateSearch(event.target.value)}
-            placeholder="Filtrar por nome ou telefone…"
-          />
-        </label>
-      </form>
+    <div className={list.page}>
+      <ListSearch
+        label="Filtrar pacientes"
+        placeholder="Filtrar por nome ou telefone…"
+        value={search}
+        onChange={updateSearch}
+      />
 
       <ContextBar
         currentAs="h1"
@@ -158,8 +151,14 @@ export function PatientsPage() {
         />
       </ContextBar>
 
-      <section className={styles.listCard} aria-label="Lista de pacientes">
-        <div className={styles.columns} aria-hidden="true">
+      {notice ? (
+        <div className={list.notices}>
+          <SuccessNote>{notice}</SuccessNote>
+        </div>
+      ) : null}
+
+      <section className={list.card} aria-label="Lista de pacientes">
+        <div className={`${list.columns} ${styles.grid}`} aria-hidden="true">
           <span>Paciente</span>
           <span>Idade</span>
           <span>Telefone</span>
@@ -172,21 +171,20 @@ export function PatientsPage() {
         {query.isLoading ? (
           <div role="status" aria-label="Carregando pacientes">
             {Array.from({ length: 6 }, (_, index) => (
-              <div key={index} className={styles.skeletonRow}>
-                <span className={styles.skeletonAvatar} />
-                <span className={styles.skeletonLine} />
+              <div key={index} className={list.skeletonRow}>
+                <span className={list.skeletonLine} />
               </div>
             ))}
           </div>
         ) : query.isError ? (
-          <div className={styles.errorWrap}>
+          <div className={list.errorWrap}>
             <ErrorBlock
               message="Não foi possível carregar os pacientes."
               retry={() => void query.refetch()}
             />
           </div>
         ) : rows.length > 0 ? (
-          <ul className={styles.rows}>
+          <ul className={list.rows}>
             {rows.map((patient) => {
               const age = getAge(patient.birthDate);
               const sharing = getSharingMark(patient);
@@ -194,7 +192,7 @@ export function PatientsPage() {
                 <li key={patient.id}>
                   <button
                     type="button"
-                    className={styles.row}
+                    className={`${list.row} ${styles.grid}`}
                     onClick={() =>
                       navigate(
                         `/app/pacientes/${patient.id}${canReadClinicalRecord ? "" : "/editar"}`,
@@ -202,28 +200,21 @@ export function PatientsPage() {
                     }
                     aria-label={`${canReadClinicalRecord ? "Abrir detalhes" : "Editar dados"} de ${patient.name}${sharing ? `, ${sharingLabels[sharing].toLocaleLowerCase("pt-BR")}` : ""}`}
                   >
-                    <span className={styles.identity}>
-                      <span className={styles.avatar} aria-hidden="true">
-                        {getInitials(patient.name)}
-                      </span>
-                      <span className={styles.identityCopy}>
-                        <span className={styles.name}>{patient.name}</span>
-                        {sharing ? (
-                          <SharingIcon mark={sharing} />
-                        ) : null}
-                      </span>
+                    <span className={list.identity}>
+                      <span className={list.name}>{patient.name}</span>
+                      {sharing ? <SharingIcon mark={sharing} /> : null}
                     </span>
-                    <span className={styles.cell} data-label="Idade">
+                    <span className={list.cell} data-label="Idade">
                       {age === null ? (
-                        <span className={styles.muted}>—</span>
+                        <span className={list.muted}>—</span>
                       ) : (
                         `${age} anos`
                       )}
                     </span>
-                    <span className={styles.cell} data-label="Telefone">
+                    <span className={list.cell} data-label="Telefone">
                       {patient.phone}
                     </span>
-                    <span className={styles.cell} data-label="Última">
+                    <span className={list.cell} data-label="Última">
                       {patient.lastAppointmentUtc ? (
                         formatInTimeZone(
                           patient.lastAppointmentUtc,
@@ -231,11 +222,11 @@ export function PatientsPage() {
                           "dd/MM/yyyy",
                         )
                       ) : (
-                        <span className={styles.muted}>—</span>
+                        <span className={list.muted}>—</span>
                       )}
                     </span>
                     <span
-                      className={`${styles.cell} ${styles.next}`}
+                      className={`${list.cell} ${styles.next}`}
                       data-label="Próxima"
                     >
                       {patient.nextAppointmentUtc ? (
@@ -251,10 +242,10 @@ export function PatientsPage() {
                           )}
                         </>
                       ) : (
-                        <span className={styles.muted}>—</span>
+                        <span className={list.muted}>—</span>
                       )}
                     </span>
-                    <span className={styles.cell}>
+                    <span className={list.cell}>
                       <StatusBadge
                         tone={situationBadge[patient.situation].tone}
                         icon={situationBadge[patient.situation].icon}
@@ -263,7 +254,7 @@ export function PatientsPage() {
                       </StatusBadge>
                     </span>
                     <ChevronRight
-                      className={styles.chevron}
+                      className={list.chevron}
                       size={14}
                       aria-hidden="true"
                     />
@@ -273,7 +264,7 @@ export function PatientsPage() {
             })}
           </ul>
         ) : (
-          <div className={styles.empty}>
+          <div className={list.empty}>
             <EmptyState
               icon={UsersRound}
               title={
