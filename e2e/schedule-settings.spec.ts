@@ -199,7 +199,7 @@ test("médico edita a própria disponibilidade na aba de Meu perfil", async ({ p
   // Mesmo cabeçalho do perfil em Equipe: o nome é o título e as abas ficam no cartão.
   await expect(page.getByRole("heading", { level: 1, name: session.name })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Seções do perfil" });
-  await expect(tabs.getByRole("link", { name: "Conta" })).toHaveAttribute(
+  await expect(tabs.getByRole("link", { name: "Visão geral" })).toHaveAttribute(
     "aria-current",
     "page",
   );

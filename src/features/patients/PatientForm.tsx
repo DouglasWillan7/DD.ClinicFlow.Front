@@ -1,7 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
-import { useEffect, type ChangeEvent } from "react";
+import { HeartPulse, Phone, UserRound } from "lucide-react";
+import { useEffect, type ChangeEvent, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
+import { useConfirmDiscard, useUnsavedChangesGuard } from "../../app/unsavedChanges";
 import {
   documentCountries,
   documentPlaceholder,
@@ -11,6 +13,8 @@ import {
 import { Button } from "../../components/Button";
 import { InlineError } from "../../components/Feedback";
 import { Field, SelectField, TextAreaField } from "../../components/Field";
+import { FormActions, FormSection } from "../../components/FormSection";
+import formStyles from "../../components/FormSection.module.css";
 import { bloodTypeOptions } from "./patientFormatters";
 import { patientSchema, type PatientFormValue } from "./patientForm";
 import { PatientPhoneField } from "./PatientPhoneField";
@@ -18,6 +22,8 @@ import styles from "./PatientsPage.module.css";
 
 interface PatientFormProps {
   initialValue: PatientFormValue;
+  /** Abre a seção Identificação: o número do prontuário e a foto, gravada à parte. */
+  identityLead?: ReactNode;
   submitLabel: string;
   onSubmit: (value: PatientFormValue) => void;
   onCancel: () => void;
@@ -25,8 +31,13 @@ interface PatientFormProps {
   serverError: string | null;
 }
 
+/**
+ * Formulário do cadastro do paciente, no mesmo padrão do vínculo em Equipe e de Meu perfil:
+ * um cartão por assunto e as ações presas ao pé da tela.
+ */
 export function PatientForm({
   initialValue,
+  identityLead,
   submitLabel,
   onSubmit,
   onCancel,
@@ -39,11 +50,14 @@ export function PatientForm({
     handleSubmit,
     setValue,
     getValues,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<PatientFormValue>({
     resolver: zodResolver(patientSchema),
     defaultValues: initialValue,
   });
+  // Cancelar e os links da tela só descartam o que foi digitado após confirmação.
+  useUnsavedChangesGuard(isDirty);
+  const confirmDiscard = useConfirmDiscard();
   const documentCountryCode = useWatch({ control, name: "documentCountryCode" });
   const documentType = useWatch({ control, name: "documentType" });
 
@@ -80,106 +94,139 @@ export function PatientForm({
 
   return (
     <form
-      className={styles.form}
+      className={styles.sectionedForm}
       onSubmit={handleSubmit((value) => onSubmit(value))}
       noValidate
     >
-      <Field
-        className={styles.wide}
-        label="Nome completo"
-        autoComplete="name"
-        error={errors.name?.message}
-        {...register("name")}
-      />
-      <Controller
-        name="phone"
-        control={control}
-        render={({ field }) => (
-          <PatientPhoneField
-            ref={field.ref}
-            name={field.name}
-            value={field.value}
-            onChange={field.onChange}
-            onBlur={field.onBlur}
-            error={errors.phone?.message}
+      <FormSection
+        id="patient-identity"
+        marker={<UserRound />}
+        title="Identificação"
+        description="Nome e documento que identificam o paciente."
+      >
+        {identityLead}
+        <div className={formStyles.grid}>
+          <Field
+            className={formStyles.wide}
+            label="Nome completo"
+            autoComplete="name"
+            error={errors.name?.message}
+            {...register("name")}
           />
-        )}
-      />
-      <SelectField label="País do documento" {...register("documentCountryCode")}>
-        {documentCountries.map((country) => (
-          <option key={country.code} value={country.code}>{country.label}</option>
-        ))}
-      </SelectField>
-      <SelectField label="Tipo de documento" {...register("documentType")}>
-        {documentTypesFor(documentCountryCode).map((type) => (
-          <option key={type.code} value={type.code}>{type.label}</option>
-        ))}
-      </SelectField>
-      <Field
-        label="Documento"
-        inputMode={documentCountryCode === "BR" && documentType === "CPF" ? "numeric" : "text"}
-        autoComplete="off"
-        placeholder={documentPlaceholder(documentCountryCode, documentType)}
-        maxLength={80}
-        error={errors.document?.message}
-        {...register("document", { onChange: maskDocument })}
-      />
-      <Field
-        label="E-mail"
-        type="email"
-        autoComplete="email"
-        error={errors.email?.message}
-        {...register("email")}
-      />
-      <SelectField
-        label="Tipo sanguíneo"
-        error={errors.bloodType?.message}
-        {...register("bloodType", { setValueAs: (value) => value || null })}
-      >
-        <option value="">Não informado</option>
-        {bloodTypeOptions.map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </SelectField>
-      <SelectField
-        label="Sexo para referência laboratorial"
-        hint="Usado somente para selecionar faixas laboratoriais impressas no laudo."
-        error={errors.sexForClinicalUse?.message}
-        {...register("sexForClinicalUse", { setValueAs: (value) => value || null })}
-      >
-        <option value="">Não informado</option>
-        <option value="Feminino">Feminino</option>
-        <option value="Masculino">Masculino</option>
-      </SelectField>
-      <Field
-        label="Data de nascimento"
-        type="date"
-        max={format(new Date(), "yyyy-MM-dd")}
-        error={errors.birthDate?.message}
-        {...register("birthDate")}
-      />
-      <TextAreaField
-        className={styles.wide}
-        label="Observações"
-        placeholder="Informações operacionais relevantes para o atendimento"
-        error={errors.notes?.message}
-        {...register("notes")}
-      />
-      {serverError ? (
-        <div className={styles.wide}>
-          <InlineError>{serverError}</InlineError>
+          <SelectField label="País do documento" {...register("documentCountryCode")}>
+            {documentCountries.map((country) => (
+              <option key={country.code} value={country.code}>{country.label}</option>
+            ))}
+          </SelectField>
+          <SelectField label="Tipo de documento" {...register("documentType")}>
+            {documentTypesFor(documentCountryCode).map((type) => (
+              <option key={type.code} value={type.code}>{type.label}</option>
+            ))}
+          </SelectField>
+          <Field
+            label="Documento"
+            inputMode={documentCountryCode === "BR" && documentType === "CPF" ? "numeric" : "text"}
+            autoComplete="off"
+            placeholder={documentPlaceholder(documentCountryCode, documentType)}
+            maxLength={80}
+            error={errors.document?.message}
+            {...register("document", { onChange: maskDocument })}
+          />
+          <Field
+            label="Data de nascimento"
+            type="date"
+            max={format(new Date(), "yyyy-MM-dd")}
+            error={errors.birthDate?.message}
+            {...register("birthDate")}
+          />
         </div>
-      ) : null}
-      <div className={styles.actions}>
-        <Button type="button" variant="secondary" onClick={onCancel}>
+      </FormSection>
+
+      <FormSection
+        id="patient-contact"
+        marker={<Phone />}
+        title="Contato"
+        description="Por onde a clínica fala com o paciente."
+      >
+        <div className={formStyles.grid}>
+          <Controller
+            name="phone"
+            control={control}
+            render={({ field }) => (
+              <PatientPhoneField
+                ref={field.ref}
+                name={field.name}
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                error={errors.phone?.message}
+              />
+            )}
+          />
+          <Field
+            label="E-mail"
+            type="email"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...register("email")}
+          />
+        </div>
+      </FormSection>
+
+      <FormSection
+        id="patient-care"
+        marker={<HeartPulse />}
+        title="Dados para o atendimento"
+        description="Informações de apoio ao atendimento e aos laudos."
+      >
+        <div className={formStyles.grid}>
+          <SelectField
+            label="Tipo sanguíneo"
+            error={errors.bloodType?.message}
+            {...register("bloodType", { setValueAs: (value) => value || null })}
+          >
+            <option value="">Não informado</option>
+            {bloodTypeOptions.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label="Sexo para referência laboratorial"
+            hint="Usado somente para selecionar faixas laboratoriais impressas no laudo."
+            error={errors.sexForClinicalUse?.message}
+            {...register("sexForClinicalUse", { setValueAs: (value) => value || null })}
+          >
+            <option value="">Não informado</option>
+            <option value="Feminino">Feminino</option>
+            <option value="Masculino">Masculino</option>
+          </SelectField>
+          <TextAreaField
+            className={formStyles.wide}
+            label="Observações"
+            placeholder="Informações operacionais relevantes para o atendimento"
+            error={errors.notes?.message}
+            {...register("notes")}
+          />
+        </div>
+      </FormSection>
+
+      {serverError ? <InlineError>{serverError}</InlineError> : null}
+
+      <FormActions>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={pending}
+          onClick={() => confirmDiscard(onCancel)}
+        >
           Cancelar
         </Button>
         <Button type="submit" loading={pending}>
           {submitLabel}
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }

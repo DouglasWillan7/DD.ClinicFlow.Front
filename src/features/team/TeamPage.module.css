@@ -67,13 +67,6 @@
 
 /* ------------------------------------------------------------------ Lista --- */
 
-/* Avisos da listagem, entre a linha de contexto e o cartão. */
-.notices {
-  display: grid;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
 /*
  * As colunas são da tabela, não de cada linha: cabeçalho e linhas usam subgrid. Assim
  * Telefone, Papel, Situação e a ação têm a largura da maior linha e ficam alinhados, e a

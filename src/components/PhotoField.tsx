@@ -1,4 +1,3 @@
-import clsx from "clsx";
 import { Camera, Trash2, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
@@ -23,7 +22,6 @@ export function PhotoField({
   dialogTitle,
   savedMessage = "Foto atualizada.",
   removeDescription,
-  divided = false,
   onSave,
   onRemove,
 }: {
@@ -37,8 +35,6 @@ export function PhotoField({
   savedMessage?: string;
   /** Texto da confirmação de remoção; sem ele a foto sai direto (foto ainda não gravada). */
   removeDescription?: string;
-  /** Linha separando o bloco do formulário que vem abaixo. */
-  divided?: boolean;
   onSave?(photo: Blob): Promise<void>;
   onRemove?(): Promise<void>;
 }) {
@@ -83,7 +79,7 @@ export function PhotoField({
   }
 
   return (
-    <div className={clsx(styles.field, divided && styles.divided)}>
+    <div className={styles.field}>
       <PhotoAvatar className={styles.preview} initials={initials} name={name} photoUrl={photoUrl} />
       <div className={styles.copy}>
         <strong>{title}</strong>

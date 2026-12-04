@@ -2,6 +2,7 @@ import { CalendarPlus, ScrollText } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/client";
 import type { Patient, PatientDemographic } from "../../api/types";
+import { arrivalNotice } from "../../app/arrivalNotice";
 import { useNavigate } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
@@ -62,7 +63,8 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["patients"] });
-      navigate(returnTo);
+      // Salvar volta para a tela de onde a edição foi aberta e leva o aviso de sucesso.
+      navigate(returnTo, arrivalNotice("Cadastro atualizado."));
     },
   });
 
@@ -89,8 +91,10 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
   const canSchedule = can(session, "ManageSchedule") && patient.data.isActive;
   const canViewPrescriptions = can(session, "ViewIssuedPrescriptions");
 
+  // Mesmo molde de "Editar vínculo" e "Editar perfil": linha de contexto com o título e o
+  // caminho de volta, o formulário em seções e as ações presas ao pé da tela.
   return (
-    <>
+    <div className={styles.editContent}>
       <ContextBar
         currentAs="h1"
         back={{
@@ -131,33 +135,33 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
           ) : undefined
         }
       />
-      <div className={styles.editContent}>
-        <section className={styles.formPanel}>
-          <dl className={styles.medicalRecord}>
-            <dt>Prontuário</dt>
-            <dd>{formatMedicalRecord(patient.data.medicalRecordNumber)}</dd>
-          </dl>
-          <PatientPhotoField patient={patient.data} />
-          <PatientForm
-            initialValue={toPatientFormValue(patient.data)}
-            submitLabel="Salvar alterações"
-            onSubmit={(values) => mutation.mutate(values)}
-            onCancel={() => navigate(returnTo)}
-            pending={mutation.isPending}
-            serverError={
-              mutation.isError
-                ? mutation.error instanceof ApiError
-                  ? mutation.error.message
-                  : "Não foi possível salvar as alterações."
-                : null
-            }
-          />
-        </section>
-        {can(session, "ManageClinicMemberships") ||
-        can(session, "ReadClinicalRecord") ? (
-          <DoctorAccessPanel patientId={patientId} />
-        ) : null}
-      </div>
-    </>
+      <PatientForm
+        initialValue={toPatientFormValue(patient.data)}
+        identityLead={
+          <>
+            <dl className={styles.medicalRecord}>
+              <dt>Prontuário</dt>
+              <dd>{formatMedicalRecord(patient.data.medicalRecordNumber)}</dd>
+            </dl>
+            <PatientPhotoField patient={patient.data} />
+          </>
+        }
+        submitLabel="Salvar alterações"
+        onSubmit={(values) => mutation.mutate(values)}
+        onCancel={() => navigate(returnTo)}
+        pending={mutation.isPending}
+        serverError={
+          mutation.isError
+            ? mutation.error instanceof ApiError
+              ? mutation.error.message
+              : "Não foi possível salvar as alterações."
+            : null
+        }
+      />
+      {can(session, "ManageClinicMemberships") ||
+      can(session, "ReadClinicalRecord") ? (
+        <DoctorAccessPanel patientId={patientId} />
+      ) : null}
+    </div>
   );
 }

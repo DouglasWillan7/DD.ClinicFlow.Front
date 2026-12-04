@@ -14,12 +14,13 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Clinic, PatientListItem } from "../../api/types";
+import { useArrivalNotice } from "../../app/arrivalNotice";
 import { useNavigate, useSearchParams } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { can } from "../../auth/permissions";
 import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
-import { EmptyState, ErrorBlock } from "../../components/Feedback";
+import { EmptyState, ErrorBlock, SuccessNote } from "../../components/Feedback";
 import { FilterChips } from "../../components/FilterChips";
 import { ListSearch } from "../../components/ListSearch";
 import list from "../../components/RecordList.module.css";
@@ -81,6 +82,8 @@ export function PatientsPage() {
   const search = params.get("search") ?? "";
   const [filter, setFilter] = useState<SituationFilter>("todos");
   const canReadClinicalRecord = can(session, "ReadClinicalRecord");
+  // "Cadastro atualizado.", deixado por Editar cadastro a quem volta para a lista ao salvar.
+  const notice = useArrivalNotice();
 
   const clinic = useQuery({
     queryKey: ["clinic", "current"],
@@ -147,6 +150,12 @@ export function PatientsPage() {
           }))}
         />
       </ContextBar>
+
+      {notice ? (
+        <div className={list.notices}>
+          <SuccessNote>{notice}</SuccessNote>
+        </div>
+      ) : null}
 
       <section className={list.card} aria-label="Lista de pacientes">
         <div className={`${list.columns} ${styles.grid}`} aria-hidden="true">

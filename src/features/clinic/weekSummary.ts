@@ -1,5 +1,5 @@
 import type { DoctorSchedule } from "../../api/types";
-import { scheduleDays } from "../clinic/scheduleForm";
+import { scheduleDays } from "./scheduleForm";
 
 /** "08:00:00" → "08:00". */
 function shortTime(value: string) {

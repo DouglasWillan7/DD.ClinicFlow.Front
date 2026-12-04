@@ -134,6 +134,17 @@ describe("EditPatientPage", () => {
     expect(screen.queryByRole("link", { name: "Receitas" })).not.toBeInTheDocument();
   });
 
+  it("segue o formulário em seções de Editar vínculo e Editar perfil", async () => {
+    renderAs("Doctor");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Editar cadastro" })).toBeVisible();
+    for (const section of ["Identificação", "Contato", "Dados para o atendimento"]) {
+      expect(screen.getByRole("region", { name: section })).toBeVisible();
+    }
+    expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeVisible();
+  });
+
   it("médico volta para a ficha do paciente, de onde abriu a edição", async () => {
     const user = userEvent.setup();
     renderAs("Doctor");
@@ -143,7 +154,12 @@ describe("EditPatientPage", () => {
     ).toHaveAttribute("href", "/app/pacientes/patient-1");
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes/patient-1"));
+    // Salvar leva o aviso de sucesso para a ficha.
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith("/app/pacientes/patient-1", {
+        state: { notice: "Cadastro atualizado." },
+      }),
+    );
   });
 
   it("médico que cancela a edição também volta para a ficha", async () => {
@@ -164,7 +180,11 @@ describe("EditPatientPage", () => {
     ).toHaveAttribute("href", "/app/pacientes");
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/app/pacientes"));
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith("/app/pacientes", {
+        state: { notice: "Cadastro atualizado." },
+      }),
+    );
   });
 
   it("não oferece agendar consulta para paciente inativo", async () => {

@@ -52,6 +52,13 @@
   appearance: none;
 }
 
+/* Avisos da listagem, entre a linha de contexto e o cartão. */
+.notices {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
 /* ------------------------------------------------------------------ Card --- */
 
 .card {

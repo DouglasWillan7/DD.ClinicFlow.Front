@@ -1,9 +1,10 @@
-import { ShieldCheck, Stethoscope } from "lucide-react";
+import { ShieldCheck, Stethoscope, UserRoundPen } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CurrentUser } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
 import { actsAsDoctor } from "../../auth/permissions";
 import { roleIcons, roleLabels } from "../../auth/roles";
+import { ButtonLink } from "../../components/ButtonLink";
 import type { ContextCrumb } from "../../components/ContextBar";
 import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 import { FormSection } from "../../components/FormSection";
@@ -14,34 +15,35 @@ import { getInitials } from "../appointments/appointmentLabels";
 import { useCurrentUser } from "./profileQueries";
 import {
   profileAvailabilityPath,
+  profileEditPath,
   profilePlansPath,
   profileSettingsPath,
 } from "./profileSettingsPaths";
 import styles from "./ProfileSettings.module.css";
 import { SettingsTabs } from "./SettingsTabs";
 
-export type ProfileSection = "account" | "availability" | "plans";
+export type ProfileSection = "overview" | "availability" | "plans";
 
 const sectionLabels: Record<ProfileSection, string> = {
-  account: "Conta",
+  overview: "Visão geral",
   availability: "Disponibilidade",
   plans: "Convênios",
 };
 
 const doctorTabs = [
-  { to: profileSettingsPath, label: sectionLabels.account },
+  { to: profileSettingsPath, label: sectionLabels.overview },
   { to: profileAvailabilityPath, label: sectionLabels.availability },
   { to: profilePlansPath, label: sectionLabels.plans },
 ];
 
 /**
- * Moldura comum às abas de Meu perfil, com o mesmo cabeçalho do perfil do integrante em
- * Equipe: trilha, cartão com a identidade e as abas dentro dele. O cabeçalho é o mesmo em
- * todas as abas para a tela não mudar de tamanho ao trocar.
+ * Moldura comum às abas de Meu perfil, com o mesmo cabeçalho do paciente e do integrante em
+ * Equipe: trilha, cartão com a identidade, "Editar perfil" à direita e as abas dentro dele.
+ * O cabeçalho é o mesmo em todas as abas para a tela não mudar de tamanho ao trocar.
  *
  * Papel e abas saem da sessão, que já está na mão, para o cabeçalho não aparecer depois
  * do carregamento; nome e contatos passam a vir do perfil quando ele chega. Quem não
- * atende como médico só tem a conta, então fica sem barra.
+ * atende como médico só tem a visão geral, então fica sem barra.
  */
 export function ProfileSettingsFrame({
   section,
@@ -79,6 +81,13 @@ export function ProfileSettingsFrame({
         photoUrl={photoUrl}
         name={name}
         metadata={contacts}
+        actionsLabel="Ações do perfil"
+        actions={
+          <ButtonLink variant="secondary" to={profileEditPath}>
+            <UserRoundPen size={17} aria-hidden="true" />
+            Editar perfil
+          </ButtonLink>
+        }
         badges={
           role ? (
             <>

@@ -1150,7 +1150,7 @@ export function TeamPage({
       </ContextBar>
 
       {feedback || partialWarning ? (
-        <div className={styles.notices}>
+        <div className={list.notices}>
           {feedback ? <SuccessNote>{feedback}</SuccessNote> : null}
           {partialWarning ? <InlineError>{partialWarning}</InlineError> : null}
         </div>

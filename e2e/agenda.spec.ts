@@ -865,10 +865,12 @@ test("médico mantém a identificação profissional no vínculo atual", async (
   });
   await page.goto("/app/configuracoes/perfil");
 
-  await expect(page.getByRole("heading", { name: "Editar conta" })).toBeVisible();
+  // Meu perfil abre na visão geral de leitura; a edição fica em "Editar perfil".
+  await page.getByRole("link", { name: "Editar perfil" }).click();
+  await expect(page.getByRole("heading", { name: "Editar perfil" })).toBeVisible();
   await expect(page.getByLabel("Registro profissional")).toHaveValue("123456");
   await expect(page.getByLabel("Especialidade")).toHaveValue("Cardiologia");
-  await expect(page.getByRole("button", { name: "Salvar conta" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Salvar perfil" })).toBeVisible();
   await expect(page.getByRole("group", { name: /Dias de atendimento/ })).toHaveCount(0);
 });
 

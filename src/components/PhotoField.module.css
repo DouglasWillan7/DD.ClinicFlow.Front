@@ -6,13 +6,6 @@
   gap: var(--space-5);
 }
 
-/* Separado do formulário abaixo: a foto é salva à parte dos outros campos. */
-.divided {
-  padding-bottom: 20px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--color-border-hairline);
-}
-
 .preview {
   display: grid;
   width: 88px;

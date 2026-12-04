@@ -52,45 +52,34 @@
   padding: 0 0 var(--space-8);
 }
 
-/* Edição: formulário e painel de acesso do médico, um abaixo do outro. */
+/*
+ * Edição do cadastro: linha de contexto, formulário em seções e o painel de acesso do médico,
+ * em largura cheia, no ritmo de "Editar vínculo" e "Editar perfil".
+ */
 .editContent {
-  display: grid;
-  width: min(100%, 760px);
+  display: flex;
   min-width: 0;
+  flex-direction: column;
   gap: var(--space-5);
   color: var(--color-ink);
 }
 
-.formPanel {
-  min-width: 0;
-  padding: 24px 28px;
-  border-radius: var(--radius-panel);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
+/* A linha de contexto traz margem própria; aqui o ritmo vem do gap. */
+.editContent > :first-child {
+  margin-bottom: 0;
 }
 
-.form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-}
-
-.wide {
-  grid-column: 1 / -1;
-}
-
-.actions {
+.sectionedForm {
   display: flex;
-  grid-column: 1 / -1;
-  gap: 10px;
-  justify-content: flex-end;
-  padding-top: 4px;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
 .medicalRecord {
   display: flex;
   gap: 8px;
-  margin: 0 0 20px;
+  margin: 0;
   color: var(--color-text-body);
 }
 
@@ -101,19 +90,4 @@
 .medicalRecord dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 639px) {
-  .formPanel {
-    padding: var(--space-5);
-  }
-
-  .form {
-    grid-template-columns: 1fr;
-  }
-
-  .wide,
-  .actions {
-    grid-column: 1;
-  }
 }

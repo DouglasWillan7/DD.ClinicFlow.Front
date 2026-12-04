@@ -7,9 +7,10 @@ import type {
   Clinic,
   PatientDemographic,
 } from "../../api/types";
+import { useArrivalNotice } from "../../app/arrivalNotice";
 import { useNavigate } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
-import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
+import { ErrorBlock, LoadingBlock, SuccessNote } from "../../components/Feedback";
 import { appointmentTypeLabels } from "../appointments/appointmentLabels";
 import {
   appointmentStatusLabels,
@@ -54,6 +55,8 @@ export function PatientDetailPage({ patientId }: { patientId: string }) {
       request<Appointment[]>(`/appointments/patients/${patientId}`),
   });
   const clinicalSummary = usePatientClinicalSummary(patientId);
+  // "Cadastro atualizado.", deixado por Editar cadastro ao voltar para a ficha.
+  const notice = useArrivalNotice();
 
   if (patient.isLoading) {
     return <LoadingBlock label="Carregando o paciente…" />;
@@ -79,6 +82,8 @@ export function PatientDetailPage({ patientId }: { patientId: string }) {
   return (
     <div className={styles.content}>
       <PatientHeader patient={person} activeSection="overview" />
+
+      {notice ? <SuccessNote>{notice}</SuccessNote> : null}
 
       <div className={overview.workspace}>
         <aside className={overview.contextColumn} aria-label="Contexto do paciente">

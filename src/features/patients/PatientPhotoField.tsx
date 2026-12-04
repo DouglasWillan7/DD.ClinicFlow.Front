@@ -43,7 +43,6 @@ export function PatientPhotoField({
 
   return (
     <PhotoField
-      divided
       title="Foto do paciente"
       dialogTitle={`Foto de ${patient.name}`}
       hint="Ajuda a equipe a reconhecer o paciente. Faz parte do cadastro e é salva na hora, sem depender de “Salvar alterações”."

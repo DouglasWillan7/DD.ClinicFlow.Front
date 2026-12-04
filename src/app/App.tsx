@@ -6,6 +6,7 @@ import { LoadingBlock } from "../components/Feedback";
 import { actsAsDoctor, canAccessAppPath, getAppStart } from "../auth/permissions";
 import {
   profileAvailabilityPath,
+  profileEditPath,
   profilePlansPath,
   profileSettingsPath,
 } from "../features/clinic/profileSettingsPaths";
@@ -70,6 +71,11 @@ const OnboardingPage = lazy(() =>
 const ProfileSettingsPage = lazy(() =>
   import("../features/clinic/profileSettingsPages").then((module) => ({
     default: module.ProfileSettingsPage,
+  })),
+);
+const ProfileEditPage = lazy(() =>
+  import("../features/clinic/profileSettingsPages").then((module) => ({
+    default: module.ProfileEditPage,
   })),
 );
 const ProfileAvailabilityPage = lazy(() =>
@@ -268,6 +274,7 @@ function AppRoutes() {
       "/app/pacientes/novo": <NewPatientPage />,
       "/app/equipe": <TeamPage />,
       [profileSettingsPath]: <ProfileSettingsPage />,
+      [profileEditPath]: <ProfileEditPage />,
       [profileAvailabilityPath]: <ProfileAvailabilityPage />,
       [profilePlansPath]: <ProfilePlansPage />,
     };

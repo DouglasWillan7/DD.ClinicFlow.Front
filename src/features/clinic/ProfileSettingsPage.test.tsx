@@ -11,6 +11,7 @@ import type {
 import { UnsavedChangesProvider } from "../../app/unsavedChanges";
 import {
   ProfileAvailabilityPage,
+  ProfileEditPage,
   ProfilePlansPage,
   ProfileSettingsPage,
 } from "./profileSettingsPages";
@@ -44,6 +45,18 @@ const schedule: DoctorSchedule = {
     { id: "interval-1", dayOfWeek: "Monday", startLocal: "08:00:00", endLocal: "12:00:00" },
   ],
 };
+
+/** "Editar perfil" é uma tela à parte, com endereço próprio. */
+function renderEditPage() {
+  window.history.replaceState({}, "", "/app/configuracoes/perfil/editar");
+  return render(<Harness><ProfileEditPage /></Harness>);
+}
+
+/** Salvar volta para a visão geral de Meu perfil e leva o aviso de sucesso. */
+async function expectSavedAndBackToProfile() {
+  await waitFor(() => expect(window.location.pathname).toBe("/app/configuracoes/perfil"));
+  expect(window.history.state).toMatchObject({ notice: "Perfil atualizado." });
+}
 
 function Harness({ children }: PropsWithChildren) {
   const client = new QueryClient({
@@ -110,11 +123,12 @@ beforeEach(() => {
   });
 });
 
-test("médico navega por Conta, Disponibilidade e Convênios, com a conta como entrada", async () => {
+test("médico navega por Visão geral, Disponibilidade e Convênios, com a visão geral como entrada", async () => {
   render(<Harness><ProfileSettingsPage /></Harness>);
 
   const tabs = within(screen.getByRole("navigation", { name: "Seções do perfil" }));
-  expect(tabs.getByRole("link", { name: "Conta" })).toHaveAttribute("aria-current", "page");
+  expect(tabs.getByRole("link", { name: "Visão geral" })).toHaveAttribute("aria-current", "page");
+  expect(tabs.queryByRole("link", { name: "Conta" })).not.toBeInTheDocument();
   expect(tabs.getByRole("link", { name: "Disponibilidade" })).toHaveAttribute(
     "href",
     "/app/configuracoes/perfil/disponibilidade",
@@ -124,28 +138,58 @@ test("médico navega por Conta, Disponibilidade e Convênios, com a conta como e
     "/app/configuracoes/perfil/convenios",
   );
 
-  expect(await screen.findByLabelText("Registro profissional")).toHaveValue("12345");
-  // Cada aba carrega só o que mostra: a conta não busca agenda nem convênios.
+  // A visão geral é só leitura: a edição fica em "Editar perfil", em tela própria.
+  expect(screen.getByRole("link", { name: "Editar perfil" })).toHaveAttribute(
+    "href",
+    "/app/configuracoes/perfil/editar",
+  );
+  const clinicData = await screen.findByRole("region", { name: "Dados nesta clínica" });
+  expect(within(clinicData).getByText("marina@example.test")).toBeVisible();
+  expect(within(clinicData).getByText("Médico")).toBeVisible();
+  const doctor = screen.getByRole("region", { name: "Perfil médico nesta clínica" });
+  expect(within(doctor).getByText("12345 · SP")).toBeVisible();
+  expect(within(doctor).getByText("Gastroenterologia")).toBeVisible();
+  expect(screen.queryByLabelText("Registro profissional")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Salvar perfil" })).not.toBeInTheDocument();
+
+  // Semana e convênios aparecem resumidos, com o atalho para a aba de cada um.
+  const availability = screen.getByRole("region", { name: "Disponibilidade" });
+  expect(await within(availability).findByText("08:00–12:00")).toBeVisible();
+  expect(within(availability).getByText("Segunda-feira")).toBeVisible();
+  const plans = screen.getByRole("region", { name: "Convênios aceitos" });
+  expect(await within(plans).findByText("Unimed")).toBeVisible();
+  expect(within(plans).queryByText("Amil")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("heading", { name: "Disponibilidade de atendimento" }),
   ).not.toBeInTheDocument();
-  expect(
-    requestedPaths().some(
-      (path) => path.includes("/schedule") || path.includes("healthcare-plans"),
-    ),
-  ).toBe(false);
+  expect(requestedPaths()).toContain(ownPlansPath);
 });
 
-test("a conta segue o formulário da aba Vínculo: título, seções em cartão e salvar", async () => {
+test("a visão geral mostra o aviso deixado por Editar perfil e não o repete", async () => {
+  window.history.replaceState({ notice: "Perfil atualizado." }, "", "/app/configuracoes/perfil");
   render(<Harness><ProfileSettingsPage /></Harness>);
 
-  expect(await screen.findByRole("heading", { level: 2, name: "Editar conta" })).toBeVisible();
+  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  // Lido uma vez: recarregar a página não traz o aviso de volta.
+  expect(window.history.state?.notice).toBeUndefined();
+});
+
+test("Editar perfil segue o formulário de Editar vínculo: título, seções em cartão e ações", async () => {
+  renderEditPage();
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Editar perfil" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Voltar para Meu perfil" })).toHaveAttribute(
+    "href",
+    "/app/configuracoes/perfil",
+  );
+  await screen.findByRole("region", { name: "Identificação" });
   const identity = screen.getByRole("region", { name: "Identificação" });
   expect(within(identity).getByLabelText("Nome")).toHaveValue("Dra. Marina Lopes");
   expect(within(identity).getByLabelText("E-mail nesta clínica")).toHaveAttribute("readonly");
   const doctor = screen.getByRole("region", { name: "Perfil médico nesta clínica" });
   expect(within(doctor).getByLabelText("Especialidade")).toHaveValue("Gastroenterologia");
-  expect(screen.getByRole("button", { name: "Salvar conta" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Salvar perfil" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Cancelar" })).toBeVisible();
 });
 
 test("a especialidade é uma lista do CFM e a gravada fora dela não se perde ao salvar", async () => {
@@ -158,15 +202,15 @@ test("a especialidade é uma lista do CFM e a gravada fora dela não se perde ao
     if (path === "/users/me") return profile;
     throw new Error(`Rota inesperada: ${path}`);
   });
-  render(<Harness><ProfileSettingsPage /></Harness>);
+  renderEditPage();
 
   const specialty = await screen.findByLabelText("Especialidade");
   await waitFor(() => expect(specialty).toHaveValue("Hepatologia"));
   expect(within(specialty).getByRole("option", { name: "Cardiologia" })).toBeInTheDocument();
 
   await user.type(screen.getByLabelText("Nome"), " Silva");
-  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
-  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Salvar perfil" }));
+  await expectSavedAndBackToProfile();
 
   const save = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
   expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({
@@ -184,7 +228,7 @@ test("a região do registro é a lista de UFs e a gravada fora dela não se perd
     if (path === "/users/me") return profile;
     throw new Error(`Rota inesperada: ${path}`);
   });
-  const { unmount } = render(<Harness><ProfileSettingsPage /></Harness>);
+  const { unmount } = renderEditPage();
 
   const region = await screen.findByLabelText("Região do registro");
   await waitFor(() => expect(region).toHaveValue("SP"));
@@ -192,8 +236,8 @@ test("a região do registro é a lista de UFs e a gravada fora dela não se perd
   expect(within(region).getByRole("option", { name: "SP - São Paulo" })).toBeInTheDocument();
 
   await user.selectOptions(region, "RJ");
-  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
-  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Salvar perfil" }));
+  await expectSavedAndBackToProfile();
   const save = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
   expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ medicalLicenseState: "RJ" });
   unmount();
@@ -201,12 +245,12 @@ test("a região do registro é a lista de UFs e a gravada fora dela não se perd
   // Região gravada que não é UF: continua na lista e volta igual para a API.
   profile = { ...profile, medicalLicenseState: "LX" };
   requestMock.mockClear();
-  render(<Harness><ProfileSettingsPage /></Harness>);
+  renderEditPage();
   const foreign = await screen.findByLabelText("Região do registro");
   await waitFor(() => expect(foreign).toHaveValue("LX"));
   await user.type(screen.getByLabelText("Nome"), " Silva");
-  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
-  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Salvar perfil" }));
+  await expectSavedAndBackToProfile();
   const second = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
   expect(JSON.parse(String(second?.[1]?.body))).toMatchObject({ medicalLicenseState: "LX" });
 });
@@ -221,27 +265,27 @@ test("registro de outro país mantém a região em texto livre; o do Brasil usa 
     if (path === "/users/me") return profile;
     throw new Error(`Rota inesperada: ${path}`);
   });
-  const { unmount } = render(<Harness><ProfileSettingsPage /></Harness>);
+  const { unmount } = renderEditPage();
 
   const region = await screen.findByLabelText("Região do registro");
   expect(region.tagName).toBe("INPUT");
   await waitFor(() => expect(region).toHaveValue("LISBOA"));
   await user.clear(region);
   await user.type(region, "Porto");
-  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
-  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Salvar perfil" }));
+  await expectSavedAndBackToProfile();
   const save = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
   expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ medicalLicenseState: "Porto" });
   unmount();
 
   profile = { ...profile, medicalLicenseState: "SP", medicalLicenseCountryCode: "BR" };
-  render(<Harness><ProfileSettingsPage /></Harness>);
+  renderEditPage();
   const list = await screen.findByLabelText("Região do registro");
   expect(list.tagName).toBe("SELECT");
   await waitFor(() => expect(list).toHaveValue("SP"));
 });
 
-test("o RQE fica ao lado da especialidade, aceita só números e é salvo com a conta", async () => {
+test("o RQE fica ao lado da especialidade, aceita só números e é salvo com o perfil", async () => {
   const user = userEvent.setup();
   requestMock.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === "/users/me" && init?.method === "PUT") {
@@ -250,7 +294,7 @@ test("o RQE fica ao lado da especialidade, aceita só números e é salvo com a 
     if (path === "/users/me") return profile;
     throw new Error(`Rota inesperada: ${path}`);
   });
-  render(<Harness><ProfileSettingsPage /></Harness>);
+  renderEditPage();
 
   const rqe = await screen.findByLabelText("RQE");
   await waitFor(() => expect(rqe).toHaveValue("54321"));
@@ -258,8 +302,8 @@ test("o RQE fica ao lado da especialidade, aceita só números e é salvo com a 
   await user.type(rqe, "RQE 98.765");
   expect(rqe).toHaveValue("98765");
 
-  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
-  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Salvar perfil" }));
+  await expectSavedAndBackToProfile();
   const save = requestMock.mock.calls.find(([, init]) => init?.method === "PUT");
   expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ rqe: "98765" });
 });
@@ -270,12 +314,12 @@ test("RQE sem especialidade não é salvo: pede a especialidade a que ele se ref
     if (path === "/users/me") return profile;
     throw new Error(`Rota inesperada: ${path}`);
   });
-  render(<Harness><ProfileSettingsPage /></Harness>);
+  renderEditPage();
 
   const specialty = await screen.findByLabelText("Especialidade");
   await waitFor(() => expect(screen.getByLabelText("RQE")).toHaveValue("54321"));
   await user.selectOptions(specialty, "");
-  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
+  await user.click(screen.getByRole("button", { name: "Salvar perfil" }));
 
   expect(await screen.findByText("Selecione a especialidade a que o RQE se refere.")).toBeVisible();
   expect(requestMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
@@ -301,28 +345,47 @@ test("o cabeçalho é o mesmo nas três abas e a aba atual acompanha o endereço
     "aria-current",
     "page",
   );
-  expect(tabs.getByRole("link", { name: "Conta" })).not.toHaveAttribute("aria-current");
+  expect(tabs.getByRole("link", { name: "Visão geral" })).not.toHaveAttribute("aria-current");
+  // A ação do cabeçalho acompanha todas as abas.
+  expect(screen.getByRole("link", { name: "Editar perfil" })).toBeVisible();
   expect(await screen.findByRole("heading", { name: "Convênios" })).toBeVisible();
   expect(screen.queryByLabelText("Registro profissional")).not.toBeInTheDocument();
 });
 
-test("trocar de aba com a conta alterada pede confirmação antes de descartar", async () => {
+test("sair da edição com o perfil alterado pede confirmação antes de descartar", async () => {
   const user = userEvent.setup();
-  render(<Harness><ProfileSettingsPage /></Harness>);
+  renderEditPage();
 
   const name = await screen.findByLabelText("Nome");
   await waitFor(() => expect(name).toHaveValue("Dra. Marina Lopes"));
   await user.type(name, " Silva");
-  await user.click(screen.getByRole("link", { name: "Disponibilidade" }));
+  // A trilha e o Cancelar levam de volta a Meu perfil e passam pelo aviso.
+  await user.click(screen.getByRole("link", { name: "Meu perfil" }));
 
   expect(await screen.findByText("Descartar alterações?")).toBeVisible();
-  expect(window.location.pathname).toBe("/app/configuracoes/perfil");
+  expect(window.location.pathname).toBe("/app/configuracoes/perfil/editar");
 
   await user.click(screen.getByRole("button", { name: "Continuar editando" }));
   expect(name).toHaveValue("Dra. Marina Lopes Silva");
+
+  await user.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(await screen.findByText("Descartar alterações?")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Descartar alterações" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/app/configuracoes/perfil"));
 });
 
-test("salvar a conta libera a troca de aba sem aviso", async () => {
+test("cancelar a edição sem alterações volta direto para Meu perfil", async () => {
+  const user = userEvent.setup();
+  renderEditPage();
+
+  await waitFor(() => expect(screen.getByLabelText("Nome")).toHaveValue("Dra. Marina Lopes"));
+  await user.click(screen.getByRole("button", { name: "Cancelar" }));
+
+  expect(screen.queryByText("Descartar alterações?")).not.toBeInTheDocument();
+  expect(window.location.pathname).toBe("/app/configuracoes/perfil");
+});
+
+test("salvar o perfil volta para a visão geral sem pedir confirmação", async () => {
   const user = userEvent.setup();
   requestMock.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === "/users/me" && init?.method === "PUT") {
@@ -331,17 +394,15 @@ test("salvar a conta libera a troca de aba sem aviso", async () => {
     if (path === "/users/me") return profile;
     throw new Error(`Rota inesperada: ${path}`);
   });
-  render(<Harness><ProfileSettingsPage /></Harness>);
+  renderEditPage();
 
   const name = await screen.findByLabelText("Nome");
   await waitFor(() => expect(name).toHaveValue("Dra. Marina Lopes"));
   await user.type(name, " Silva");
-  await user.click(screen.getByRole("button", { name: "Salvar conta" }));
-  expect(await screen.findByText("Perfil atualizado.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Salvar perfil" }));
 
-  await user.click(screen.getByRole("link", { name: "Disponibilidade" }));
+  await expectSavedAndBackToProfile();
   expect(screen.queryByText("Descartar alterações?")).not.toBeInTheDocument();
-  expect(window.location.pathname).toBe("/app/configuracoes/perfil/disponibilidade");
 });
 
 test("médico edita a própria disponibilidade na aba Disponibilidade, com salvar separado da conta", async () => {
@@ -373,18 +434,19 @@ test("horário alterado e não salvo segura a troca de aba", async () => {
   render(<Harness><ProfileAvailabilityPage /></Harness>);
 
   await user.click(await screen.findByRole("checkbox", { name: /Segunda-feira/ }));
-  await user.click(screen.getByRole("link", { name: "Conta" }));
+  await user.click(screen.getByRole("link", { name: "Visão geral" }));
 
   expect(await screen.findByText("Descartar alterações?")).toBeVisible();
   expect(window.location.pathname).toBe("/app/configuracoes/perfil/disponibilidade");
 });
 
-test("quem não é médico só tem a conta: sem abas, sem disponibilidade e sem convênios", async () => {
+test("quem não é médico só tem a visão geral: sem abas, sem disponibilidade e sem convênios", async () => {
   profile = { ...profile, role: "Secretary", medicalLicense: null, specialty: null };
   render(<Harness><ProfileSettingsPage /></Harness>);
 
   expect(await screen.findByText(/não possui atuação médica/i)).toBeVisible();
-  expect(screen.getByLabelText("Nome")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Dados nesta clínica" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Editar perfil" })).toBeVisible();
   expect(screen.queryByRole("navigation", { name: "Seções do perfil" })).not.toBeInTheDocument();
   expect(
     screen.queryByRole("heading", { name: "Disponibilidade de atendimento" }),
