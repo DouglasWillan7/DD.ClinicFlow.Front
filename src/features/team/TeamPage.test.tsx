@@ -756,8 +756,10 @@ test("cadastra o médico e grava a disponibilidade no usuário recém-criado", a
   await user.click(screen.getByRole("radio", { name: /Médico/ }));
   await user.selectOptions(screen.getByLabelText("Duração padrão da consulta"), "40");
   expect(
-    screen.getByText(/Os horários passam a ser oferecidos na agenda quando o convite for aceito/i),
-  ).toBeVisible();
+    screen.getByRole("button", { name: "Sobre Disponibilidade de atendimento" }),
+  ).toHaveAccessibleDescription(
+    /Os horários passam a ser oferecidos na agenda quando o convite for aceito/i,
+  );
   await user.click(screen.getByRole("checkbox", { name: /Quarta-feira/ }));
   await user.click(screen.getByRole("button", { name: "Adicionar integrante" }));
 

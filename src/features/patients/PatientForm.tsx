@@ -15,7 +15,6 @@ import { InlineError } from "../../components/Feedback";
 import { Field, SelectField, TextAreaField } from "../../components/Field";
 import { FormActions, FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
-import { FormIntro } from "../../components/FormSection";
 import { bloodTypeOptions, formatPatientDocument } from "./patientFormatters";
 import { patientSchema, type PatientFormValue } from "./patientForm";
 import { PatientPhoneField } from "./PatientPhoneField";
@@ -24,8 +23,8 @@ import styles from "./PatientsPage.module.css";
 
 interface PatientFormProps {
   initialValue: PatientFormValue;
-  /** Frase de abertura do formulário, abaixo do título da tela. */
-  intro?: ReactNode;
+  /** Complemento da explicação da seção "Dados para o atendimento", no cadastro. */
+  careInfo?: string;
   /**
    * Abre a seção Identificação: o prontuário e a foto. No cadastro a foto ainda não tem
    * paciente, então recebe o nome que está sendo digitado.
@@ -53,7 +52,7 @@ interface PatientFormProps {
  */
 export function PatientForm({
   initialValue,
-  intro,
+  careInfo,
   identityLead,
   documentLocked = false,
   onChangeDocument,
@@ -122,13 +121,11 @@ export function PatientForm({
       aria-busy={pending}
       noValidate
     >
-      {intro ? <FormIntro>{intro}</FormIntro> : null}
-
       <FormSection
         id="patient-identity"
         marker={<UserRound />}
         title="Identificação"
-        description="Nome e documento que identificam o paciente."
+        info="Nome e documento que identificam o paciente."
       >
         {typeof identityLead === "function" ? identityLead(name) : identityLead}
         <div className={formStyles.grid}>
@@ -199,7 +196,7 @@ export function PatientForm({
         id="patient-contact"
         marker={<Phone />}
         title="Contato"
-        description="Por onde a clínica fala com o paciente."
+        info="Por onde a clínica fala com o paciente."
       >
         <div className={formStyles.grid}>
           <Controller
@@ -230,7 +227,7 @@ export function PatientForm({
         id="patient-care"
         marker={<HeartPulse />}
         title="Dados para o atendimento"
-        description="Informações de apoio ao atendimento e aos laudos."
+        info={`Informações de apoio ao atendimento e aos laudos.${careInfo ? ` ${careInfo}` : ""}`}
       >
         <div className={formStyles.grid}>
           <SelectField
@@ -247,6 +244,7 @@ export function PatientForm({
           </SelectField>
           <SelectField
             label="Sexo para referência laboratorial"
+            hintAs="tooltip"
             hint="Usado somente para selecionar faixas laboratoriais impressas no laudo."
             error={errors.sexForClinicalUse?.message}
             {...register("sexForClinicalUse", { setValueAs: (value) => value || null })}

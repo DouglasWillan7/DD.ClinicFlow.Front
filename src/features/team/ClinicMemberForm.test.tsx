@@ -379,9 +379,10 @@ test("convênios só aparecem para o papel de médico e o cadastro avisa quando 
   await user.click(screen.getByRole("radio", { name: /Médico/ }));
   expect(screen.getByRole("heading", { name: "Convênios" })).toBeVisible();
   expect(screen.getByRole("radio", { name: /Padrão da clínica/ })).toBeChecked();
-  expect(
-    screen.getByText("Os convênios passam a ser oferecidos na agenda quando o convite for aceito."),
-  ).toBeVisible();
+  // A explicação da seção fica num balão ao lado do título, não mais em texto fixo.
+  expect(screen.getByRole("button", { name: "Sobre Convênios" })).toHaveAccessibleDescription(
+    /Os convênios passam a ser oferecidos na agenda quando o convite for aceito\./,
+  );
 });
 
 test("falha ao carregar os convênios não impede cadastrar o médico", async () => {
@@ -688,7 +689,8 @@ test("na edição, uma API que ainda só manda o documento mascarado mostra o ma
   );
 
   expect(screen.getByLabelText("Documento")).toHaveValue("***.982.247-**");
-  expect(screen.getByText(/aparece só em parte/)).toBeVisible();
+  // A dica do campo é um balão ao lado do rótulo; o campo continua descrito por ela.
+  expect(screen.getByLabelText("Documento")).toHaveAccessibleDescription(/aparece só em parte/);
 });
 
 test("na edição, sem o documento na resposta da API a identificação mostra só o nome", () => {

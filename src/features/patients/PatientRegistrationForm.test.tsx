@@ -37,7 +37,10 @@ describe("PatientRegistrationForm", () => {
     expect(screen.queryByRole("button", { name: "Continuar" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salvar paciente" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeVisible();
-    expect(screen.getByText(/acesso médico nasce apenas do consentimento/i)).toBeVisible();
+    // O aviso de consentimento é a explicação da seção, num balão ao lado do título.
+    expect(
+      screen.getByRole("button", { name: "Sobre Dados para o atendimento" }),
+    ).toHaveAccessibleDescription(/acesso médico nasce apenas do consentimento/i);
     expect(screen.queryByLabelText(/médico responsável/i)).not.toBeInTheDocument();
   });
 

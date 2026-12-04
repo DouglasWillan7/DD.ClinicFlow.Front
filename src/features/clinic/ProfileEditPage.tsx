@@ -15,7 +15,7 @@ import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
 import { ErrorBlock, InlineError, LoadingBlock } from "../../components/Feedback";
 import { Field } from "../../components/Field";
-import { FormActions, FormIntro, FormSection } from "../../components/FormSection";
+import { FormActions, FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
 import { RegistrationRegionSelectField } from "../../components/RegistrationRegionSelectField";
 import { RqeField } from "../../components/RqeField";
@@ -148,17 +148,11 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
       onSubmit={handleSubmit((values) => mutation.mutate(values))}
       noValidate
     >
-      {/* O título é o h1 da linha de contexto da tela. */}
-      <FormIntro>
-        Seu nome e sua foto são os mesmos em todas as clínicas em que você atua. Os
-        demais dados pertencem ao seu vínculo com esta clínica.
-      </FormIntro>
-
       <FormSection
         id="profile-identity"
         marker={<UserRound />}
         title="Identificação"
-        description="Como você aparece para a equipe e nos atendimentos."
+        info="Como você aparece para a equipe e nos atendimentos. Seu nome e sua foto são os mesmos em todas as clínicas em que você atua; os demais dados pertencem ao seu vínculo com esta clínica."
       >
         <ProfilePhotoField profile={profile} />
         <div className={formStyles.grid}>
@@ -175,6 +169,7 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
             label="E-mail nesta clínica"
             value={profile.email}
             readOnly
+            hintAs="tooltip"
             hint="Este contato pertence ao seu vínculo com a clínica atual. O acesso usa seu documento."
           />
         </div>
@@ -185,7 +180,7 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
           id="profile-doctor"
           marker={<Stethoscope />}
           title="Perfil médico nesta clínica"
-          description="Registro e apresentação pertencem ao seu vínculo com esta clínica."
+          info="Registro e apresentação pertencem ao seu vínculo com esta clínica."
         >
           <div className={formStyles.grid}>
             <Field label="Registro profissional" {...register("medicalLicense")} />
@@ -206,7 +201,7 @@ function AccountForm({ profile }: { profile: CurrentUser }) {
               savedValue={profile.specialty}
               {...register("specialty")}
             />
-            <RqeField error={errors.rqe?.message} {...register("rqe")} />
+            <RqeField hintAs="tooltip" error={errors.rqe?.message} {...register("rqe")} />
           </div>
         </FormSection>
       ) : (

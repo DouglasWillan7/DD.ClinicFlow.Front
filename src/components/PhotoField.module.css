@@ -19,22 +19,25 @@
   font-weight: 600;
 }
 
+/* Posicionado: o balão de informação do título se ancora aqui. */
 .copy {
+  position: relative;
   display: grid;
   min-width: 0;
-  gap: 3px;
+  gap: var(--space-2);
 }
 
-.copy > strong {
+.titleRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.titleRow > strong {
   color: var(--color-text-body);
   font-size: 14px;
   font-weight: 600;
-}
-
-.copy > small {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  line-height: 1.45;
 }
 
 .actions {

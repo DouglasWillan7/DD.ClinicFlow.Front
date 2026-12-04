@@ -1,44 +1,34 @@
 import type { ReactNode } from "react";
+import { InfoTip } from "./InfoTip";
 import styles from "./FormSection.module.css";
 
 /**
- * Formulário em seções, o padrão do vínculo em Equipe e da conta em Meu perfil: um título
- * de painel (`FormIntro`), cartões por assunto (`FormSection`) e a barra de ações presa ao
- * pé da tela (`FormActions`). Campos lado a lado usam `.grid` e `.wide` de
- * FormSection.module.css.
+ * Formulário em seções, o padrão dos cadastros e das edições de paciente, integrante e Meu
+ * perfil: cartões por assunto (`FormSection`) e, onde não há resumo ao lado, a barra de ações
+ * presa ao pé da tela (`FormActions`). Campos lado a lado usam `.grid` e `.wide` de
+ * FormSection.module.css. O título da tela é o h1 da linha de contexto.
  */
-export function FormIntro({
-  title,
-  children,
-}: {
-  /** Sem título quando a linha de contexto da tela já o traz como h1. */
-  title?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <header className={styles.heading}>
-      <div>
-        {title ? <h2>{title}</h2> : null}
-        {children ? <p>{children}</p> : null}
-      </div>
-    </header>
-  );
-}
 
 /**
- * Cartão de uma seção: marcador (número da etapa ou ícone), título e explicação, com os
- * campos abaixo. O título nomeia a seção para leitores de tela (`{id}-heading`).
+ * Cartão de uma seção: marcador (ícone do assunto) e título, com os campos abaixo. O título
+ * nomeia a seção para leitores de tela (`{id}-heading`).
+ *
+ * `info` é a explicação da seção num balão ao lado do título, para não ocupar a tela de quem
+ * já conhece o formulário. `description` fica visível: é para quando o texto é o conteúdo da
+ * seção (uma confirmação, um aviso), não uma ajuda.
  */
 export function FormSection({
   id,
   marker,
   title,
+  info,
   description,
   children,
 }: {
   id: string;
   marker: ReactNode;
   title: string;
+  info?: ReactNode;
   description?: ReactNode;
   children?: ReactNode;
 }) {
@@ -50,7 +40,14 @@ export function FormSection({
           {marker}
         </span>
         <div>
-          <h3 id={headingId}>{title}</h3>
+          <div className={styles.titleRow}>
+            <h3 id={headingId}>{title}</h3>
+            {info ? (
+              <InfoTip id={`${id}-info`} label={`Sobre ${title}`}>
+                {info}
+              </InfoTip>
+            ) : null}
+          </div>
           {description ? <p>{description}</p> : null}
         </div>
       </div>

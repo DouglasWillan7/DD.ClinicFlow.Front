@@ -33,7 +33,7 @@ import { normalizeRegion, toBrazilianState } from "../../components/address";
 import { Button } from "../../components/Button";
 import { InlineError, LoadingBlock } from "../../components/Feedback";
 import { Field, SelectField, TextAreaField } from "../../components/Field";
-import { FormIntro, FormSection } from "../../components/FormSection";
+import { FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
 import { InternationalPhoneField } from "../../components/InternationalPhoneField";
 import { RegistrationRegionSelectField } from "../../components/RegistrationRegionSelectField";
@@ -321,21 +321,14 @@ export function ClinicMemberForm({
       noValidate
     >
       <div className={styles.sections}>
-        {/* O título é o h1 da linha de contexto da tela, no cadastro e na edição. */}
-        <FormIntro>
-          O papel define a hierarquia operacional. A administração é uma
-          permissão independente.
-          {mode === "edit"
-            ? " A identidade e o documento não mudam neste vínculo."
-            : null}
-        </FormIntro>
-
+        {/* O título é o h1 da linha de contexto da tela. As explicações de cada seção ficam em
+            balões ao lado do título, para o formulário não virar um bloco de texto. */}
         {mode === "create" ? (
           <FormSection
             id="member-identity"
             marker={<UserRound />}
             title="Identificação"
-            description="O documento localiza ou cria a pessoa sem usar e-mail como login."
+            info="O documento localiza ou cria a pessoa sem usar e-mail como login."
           >
             <div className={formStyles.grid}>
               <Field
@@ -376,7 +369,7 @@ export function ClinicMemberForm({
             id="member-identity"
             marker={<UserRound />}
             title="Identificação"
-            description="Dados do cadastro da pessoa. São os mesmos em todas as clínicas em que ela atua e não mudam por este vínculo."
+            info="Dados do cadastro da pessoa. São os mesmos em todas as clínicas em que ela atua e não mudam por este vínculo."
           >
             {photo}
             <div className={formStyles.grid}>
@@ -403,6 +396,7 @@ export function ClinicMemberForm({
                     label="Documento"
                     value={identityDocument}
                     readOnly
+                    hintAs="tooltip"
                     hint={
                       member?.document
                         ? "O documento é o acesso da pessoa ao sistema."
@@ -419,7 +413,7 @@ export function ClinicMemberForm({
           id="member-context"
           marker={<Building2 />}
           title="Dados nesta clínica"
-          description="E-mail e telefone podem ser diferentes em cada clínica."
+          info="E-mail e telefone podem ser diferentes em cada clínica."
         >
           <div className={formStyles.grid}>
             <Field
@@ -438,6 +432,7 @@ export function ClinicMemberForm({
                   value={field.value}
                   label="Telefone"
                   countrySelectLabel="País ou região do telefone"
+                  hintAs="tooltip"
                   hint="Armazenado em formato internacional: DDI, código de área e número."
                   error={errors.phone?.message}
                   onBlur={field.onBlur}
@@ -452,7 +447,7 @@ export function ClinicMemberForm({
           id="member-access"
           marker={<ShieldCheck />}
           title="Papel e administração"
-          description="Escolha exatamente um papel na hierarquia."
+          info="Escolha exatamente um papel: ele define a hierarquia operacional. A administração é uma permissão independente do papel."
         >
           <fieldset className={styles.roleFieldset}>
             <legend className="srOnly">Papel na clínica</legend>
@@ -499,7 +494,7 @@ export function ClinicMemberForm({
             id="member-doctor"
             marker={<Stethoscope />}
             title="Perfil médico nesta clínica"
-            description="Registro e apresentação pertencem a este vínculo."
+            info="Registro e apresentação pertencem a este vínculo."
           >
             <div className={formStyles.grid}>
               <Field label="Conselho profissional" placeholder="CRM" {...register("professionalAuthority")} />
@@ -526,7 +521,7 @@ export function ClinicMemberForm({
                 savedValue={member?.doctorProfile?.specialty}
                 {...register("specialty")}
               />
-              <RqeField error={errors.rqe?.message} {...register("rqe")} />
+              <RqeField hintAs="tooltip" error={errors.rqe?.message} {...register("rqe")} />
               <Controller
                 control={control}
                 name="practiceAreas"
@@ -549,6 +544,7 @@ export function ClinicMemberForm({
               {durationInProfile ? (
                 <SelectField
                   label="Duração padrão da consulta"
+                  hintAs="tooltip"
                   hint="Os horários de atendimento ficam na aba Disponibilidade, depois de salvar."
                   error={errors.defaultAppointmentDurationMinutes?.message}
                   {...register("defaultAppointmentDurationMinutes")}
@@ -568,9 +564,9 @@ export function ClinicMemberForm({
             id="member-availability"
             marker={<CalendarClock />}
             title="Disponibilidade de atendimento"
-            description={`Semana padrão do médico nesta clínica${
+            info={`Semana padrão do médico nesta clínica${
               timeZone ? `, no fuso de ${timeZoneLabel(timeZone)}` : ""
-            }. Ausências e férias são bloqueadas direto na Agenda.`}
+            }. Ausências e férias são bloqueadas direto na Agenda. Os horários passam a ser oferecidos na agenda quando o convite for aceito.`}
           >
             <div className={formStyles.grid}>
               <SelectField
@@ -592,9 +588,6 @@ export function ClinicMemberForm({
               disabled={pending}
               onChange={changeDraft}
             />
-            <p className={styles.scheduleNote}>
-              Os horários passam a ser oferecidos na agenda quando o convite for aceito.
-            </p>
             {scheduleError ? <InlineError>{scheduleError}</InlineError> : null}
           </FormSection>
         ) : null}
@@ -604,7 +597,7 @@ export function ClinicMemberForm({
             id="member-plans"
             marker={<IdCard />}
             title="Convênios"
-            description="Quais convênios o médico atende nesta clínica. É a lista oferecida ao agendar uma consulta com ele."
+            info="Quais convênios o médico atende nesta clínica. É a lista oferecida ao agendar uma consulta com ele. Os convênios passam a ser oferecidos na agenda quando o convite for aceito."
           >
             {plans.status === "loading" ? (
               <LoadingBlock label="Carregando os convênios…" />
@@ -620,21 +613,16 @@ export function ClinicMemberForm({
                 </Button>
               </div>
             ) : (
-              <>
-                <DoctorPlansEditor
-                  doctorName="este médico"
-                  plans={plans.catalog}
-                  clinic={plans.clinic}
-                  draft={currentPlans}
-                  savedCustomPlanIds={null}
-                  disabled={pending}
-                  listHeadingAs="h4"
-                  onChange={setPlansDraft}
-                />
-                <p className={styles.scheduleNote}>
-                  Os convênios passam a ser oferecidos na agenda quando o convite for aceito.
-                </p>
-              </>
+              <DoctorPlansEditor
+                doctorName="este médico"
+                plans={plans.catalog}
+                clinic={plans.clinic}
+                draft={currentPlans}
+                savedCustomPlanIds={null}
+                disabled={pending}
+                listHeadingAs="h4"
+                onChange={setPlansDraft}
+              />
             )}
           </FormSection>
         ) : null}

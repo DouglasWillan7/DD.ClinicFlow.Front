@@ -1,9 +1,10 @@
 import { Camera, Trash2, Upload } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { InlineError, SuccessNote } from "./Feedback";
+import { InfoTip } from "./InfoTip";
 import { PhotoAvatar } from "./PhotoAvatar";
 import { PhotoDialog, type PhotoOrigin } from "./PhotoDialog";
 import styles from "./PhotoField.module.css";
@@ -38,6 +39,7 @@ export function PhotoField({
   onSave?(photo: Blob): Promise<void>;
   onRemove?(): Promise<void>;
 }) {
+  const infoId = useId();
   const [origin, setOrigin] = useState<PhotoOrigin | null>(null);
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -82,8 +84,13 @@ export function PhotoField({
     <div className={styles.field}>
       <PhotoAvatar className={styles.preview} initials={initials} name={name} photoUrl={photoUrl} />
       <div className={styles.copy}>
-        <strong>{title}</strong>
-        <small>{hint}</small>
+        {/* A explicação da foto fica num balão ao lado do título, para não ocupar o formulário. */}
+        <div className={styles.titleRow}>
+          <strong>{title}</strong>
+          <InfoTip id={infoId} label={`Sobre ${title}`}>
+            {hint}
+          </InfoTip>
+        </div>
         {onSave ? (
           <div className={styles.actions}>
             <Button type="button" variant="secondary" onClick={() => open("camera")}>

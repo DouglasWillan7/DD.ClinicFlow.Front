@@ -114,3 +114,22 @@
     padding-inline: 9px;
   }
 }
+
+/* Rótulo com o ícone da dica em balão ao lado; o balão se ancora no campo. */
+.field {
+  position: relative;
+}
+
+.labelWithInfo {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: -3px;
+}
+
+.field:focus-within [data-info-bubble] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}

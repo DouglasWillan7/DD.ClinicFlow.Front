@@ -18,6 +18,7 @@ export const PatientPhoneField = forwardRef<
     {...props}
     label="WhatsApp"
     countrySelectLabel="País ou região do WhatsApp"
+    hintAs="tooltip"
     hint="Selecione o país e digite o número com DDD."
     autoComplete="tel-national"
   />
