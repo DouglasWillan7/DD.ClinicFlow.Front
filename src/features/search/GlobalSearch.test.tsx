@@ -250,6 +250,42 @@ test("⌘K traz o foco para a busca de qualquer lugar da tela", async () => {
   expect(search).toHaveFocus();
 });
 
+test("Ctrl+K também traz o foco para a busca, para quem não tem a tecla ⌘", async () => {
+  const user = userEvent.setup();
+  const search = renderSearch();
+  expect(search).not.toHaveFocus();
+
+  await user.keyboard("{Control>}k{/Control}");
+  expect(search).toHaveFocus();
+});
+
+test.each([
+  [
+    "Windows",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Ctrl+K",
+  ],
+  [
+    "Linux",
+    "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+    "Ctrl+K",
+  ],
+  [
+    "macOS",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+    "⌘K",
+  ],
+])("a dica do atalho no %s mostra a tecla daquele teclado", (_system, userAgent, label) => {
+  const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+  try {
+    renderSearch();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText(label === "⌘K" ? "Ctrl+K" : "⌘K")).not.toBeInTheDocument();
+  } finally {
+    agent.mockRestore();
+  }
+});
+
 test("enquanto o índice carrega não oferece cadastrar duplicado", async () => {
   let releasePatients: (value: PatientListItem[]) => void = () => undefined;
   requestMock.mockImplementation(async (path: string) => {

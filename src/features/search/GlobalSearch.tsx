@@ -70,6 +70,14 @@ interface Row {
 }
 
 /**
+ * Teclado da Apple tem a tecla ⌘; nos demais (Windows, Linux, ChromeOS) o
+ * mesmo atalho é feito com Ctrl. iPad com teclado se identifica como Macintosh.
+ */
+function isAppleKeyboard() {
+  return /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+}
+
+/**
  * Busca global da topbar: um único campo resolve pacientes e médicos a partir
  * de qualquer tela. O filtro roda sobre o índice em memória, então o dropdown
  * responde na tecla — sem debounce e sem uma requisição por digitação.
@@ -96,6 +104,9 @@ export function GlobalSearch() {
   const listId = `${fieldId}-resultados`;
 
   const term = query.trim();
+  // O atalho responde a ⌘K e a Ctrl+K em qualquer sistema; a dica mostra só a
+  // tecla que existe no teclado de quem está usando.
+  const shortcutLabel = isAppleKeyboard() ? "⌘K" : "Ctrl+K";
 
   // ⌘K / Ctrl+K traz o foco para a busca de qualquer lugar do painel.
   useEffect(() => {
@@ -356,7 +367,7 @@ export function GlobalSearch() {
           </button>
         ) : null}
         <span className={styles.shortcut} aria-hidden="true">
-          ⌘K
+          {shortcutLabel}
         </span>
       </div>
 

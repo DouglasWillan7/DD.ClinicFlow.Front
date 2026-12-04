@@ -1139,7 +1139,7 @@ test("troca de médico pela busca global da topbar", async ({ page }) => {
   await expect(search).toHaveValue("");
 });
 
-test("⌘K foca a busca e o teclado escolhe o médico", async ({ page }) => {
+test("⌘K ou Ctrl+K foca a busca e o teclado escolhe o médico", async ({ page }) => {
   await mockClinicFlow(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/app/agenda");
