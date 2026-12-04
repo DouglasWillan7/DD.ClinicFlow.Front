@@ -182,14 +182,27 @@ test("Editar perfil segue o formulário de Editar vínculo: título, seções em
     "href",
     "/app/configuracoes/perfil",
   );
-  await screen.findByRole("region", { name: "Identificação" });
-  const identity = screen.getByRole("region", { name: "Identificação" });
-  expect(within(identity).getByLabelText("Nome")).toHaveValue("Dra. Marina Lopes");
-  expect(within(identity).getByLabelText("E-mail nesta clínica")).toHaveAttribute("readonly");
-  const doctor = screen.getByRole("region", { name: "Perfil médico nesta clínica" });
-  expect(within(doctor).getByLabelText("Especialidade")).toHaveValue("Gastroenterologia");
+  // Médico: identificação e perfil médico num cartão só, ao lado da coluna da foto.
+  const card = await screen.findByRole("region", { name: "Identificação e perfil médico" });
+  expect(within(card).getByLabelText("Nome")).toHaveValue("Dra. Marina Lopes");
+  expect(within(card).getByLabelText("E-mail nesta clínica")).toHaveAttribute("readonly");
+  expect(within(card).getByLabelText("Registro profissional")).toHaveValue("12345");
+  expect(within(card).getByLabelText("Especialidade")).toHaveValue("Gastroenterologia");
+  expect(within(card).getByRole("button", { name: "Tirar foto" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Perfil médico nesta clínica" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Salvar perfil" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Cancelar" })).toBeVisible();
+});
+
+test("quem não é médico edita só a identificação, com a foto, e vê o aviso de perfil médico", async () => {
+  profile = { ...profile, role: "Secretary", medicalLicense: null, specialty: null, rqe: null };
+  renderEditPage();
+
+  const identity = await screen.findByRole("region", { name: "Identificação" });
+  expect(within(identity).getByLabelText("Nome")).toHaveValue("Dra. Marina Lopes");
+  expect(within(identity).getByRole("button", { name: "Enviar arquivo" })).toBeVisible();
+  expect(screen.queryByLabelText("Registro profissional")).not.toBeInTheDocument();
+  expect(screen.getByText(/não possui atuação médica/i)).toBeVisible();
 });
 
 test("a especialidade é uma lista do CFM e a gravada fora dela não se perde ao salvar", async () => {

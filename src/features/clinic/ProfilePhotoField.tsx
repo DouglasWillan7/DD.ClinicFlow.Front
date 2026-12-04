@@ -11,7 +11,14 @@ import { currentUserKey } from "./profileQueries";
  * Foto de quem está logado. É da pessoa, como o nome: vale em todas as clínicas em que ela
  * atua, e só ela troca. É gravada na hora, à parte de "Salvar conta".
  */
-export function ProfilePhotoField({ profile }: { profile: CurrentUser }) {
+export function ProfilePhotoField({
+  profile,
+  layout,
+}: {
+  profile: CurrentUser;
+  /** "row" quando a seção tem poucos campos: ver PhotoField. */
+  layout?: "column" | "row";
+}) {
   const { request, session } = useAuth();
   const queryClient = useQueryClient();
   const photoUrl = usePhoto(ownPhotoPath, profile.photoUpdatedAtUtc);
@@ -33,6 +40,7 @@ export function ProfilePhotoField({ profile }: { profile: CurrentUser }) {
       name={profile.name}
       initials={getInitials(profile.name)}
       photoUrl={photoUrl}
+      layout={layout}
       removeDescription="Sua foto deixa de aparecer para a equipe e voltam as iniciais. Você pode enviar outra depois."
       onSave={async (photo) => {
         const saved = await uploadPhoto(request, ownPhotoPath, photo);

@@ -1,30 +1,42 @@
-/* Bloco de foto dos formulários: o círculo com a foto (ou as iniciais) e as ações ao lado. */
+/*
+ * Coluna da foto nos formulários: a foto (ou as iniciais) grande, o título com a explicação em
+ * balão e as ações empilhadas embaixo. Fica à esquerda dos campos da seção (`.withPhoto` em
+ * FormSection.module.css); em telas estreitas sobe para cima deles.
+ */
 .field {
+  /* O balão do título se ancora na coluna, mas pode ser mais largo que ela. */
+  --info-tip-max-width: min(320px, calc(100vw - 48px));
+
+  position: relative;
   display: flex;
   min-width: 0;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-4);
+  border-radius: 20px;
+  background: var(--color-app-background);
 }
 
 .preview {
   display: grid;
-  width: 88px;
-  height: 88px;
-  flex: 0 0 88px;
+  width: 120px;
+  height: 120px;
+  flex: 0 0 120px;
   place-items: center;
   border-radius: 50%;
   color: var(--color-primary);
   background: var(--color-primary-soft);
-  font-size: 28px;
+  font-size: 36px;
   font-weight: 600;
 }
 
-/* Posicionado: o balão de informação do título se ancora aqui. */
 .copy {
-  position: relative;
   display: grid;
+  width: 100%;
   min-width: 0;
-  gap: var(--space-2);
+  justify-items: center;
+  gap: var(--space-3);
 }
 
 .titleRow {
@@ -42,26 +54,89 @@
 
 .actions {
   display: flex;
-  flex-wrap: wrap;
+  width: 100%;
+  flex-direction: column;
   gap: var(--space-2);
-  margin-top: var(--space-2);
+}
+
+.actions > button {
+  width: 100%;
 }
 
 .notice {
-  width: fit-content;
-  margin-top: var(--space-2);
+  width: 100%;
 }
 
-@media (max-width: 639px) {
+/* Faixa horizontal: a foto à esquerda e as ações lado a lado, acima dos campos. */
+.row {
+  flex-direction: row;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+}
+
+.row .preview {
+  width: 88px;
+  height: 88px;
+  flex-basis: 88px;
+  font-size: 28px;
+}
+
+.row .copy {
+  justify-items: start;
+}
+
+.row .actions {
+  flex-flow: row wrap;
+}
+
+.row .actions > button {
+  width: auto;
+}
+
+/* Acima dos campos: a foto à esquerda e as ações lado a lado, para a faixa não ficar alta. */
+@media (max-width: 959px) {
   .field {
-    align-items: flex-start;
-    gap: var(--space-4);
+    flex-direction: row;
+    gap: var(--space-5);
+    padding: var(--space-4) var(--space-5);
   }
 
   .preview {
-    width: 64px;
-    height: 64px;
-    flex-basis: 64px;
-    font-size: 20px;
+    width: 88px;
+    height: 88px;
+    flex-basis: 88px;
+    font-size: 28px;
+  }
+
+  .copy {
+    justify-items: start;
+  }
+
+  .actions {
+    flex-flow: row wrap;
+  }
+
+  .actions > button {
+    width: auto;
+  }
+}
+
+/* No celular volta a ser uma coluna centrada, com os botões na largura toda. */
+@media (max-width: 639px) {
+  .field {
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .copy {
+    justify-items: center;
+  }
+
+  .actions {
+    flex-flow: column nowrap;
+  }
+
+  .actions > button {
+    width: 100%;
   }
 }

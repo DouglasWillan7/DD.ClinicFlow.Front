@@ -77,6 +77,25 @@
   grid-column: 1 / -1;
 }
 
+/*
+ * Seção com foto: a coluna da foto (PhotoField) à esquerda e os campos à direita. Em telas
+ * estreitas a foto sobe para cima dos campos.
+ */
+.withPhoto {
+  display: grid;
+  min-width: 0;
+  align-items: start;
+  gap: var(--space-6);
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+
+.besidePhoto {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .actions {
   position: sticky;
   bottom: 0;
@@ -92,6 +111,11 @@
 @media (max-width: 959px) {
   .grid {
     grid-template-columns: 1fr;
+  }
+
+  .withPhoto {
+    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
