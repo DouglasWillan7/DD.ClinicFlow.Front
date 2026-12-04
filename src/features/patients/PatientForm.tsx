@@ -15,15 +15,31 @@ import { InlineError } from "../../components/Feedback";
 import { Field, SelectField, TextAreaField } from "../../components/Field";
 import { FormActions, FormSection } from "../../components/FormSection";
 import formStyles from "../../components/FormSection.module.css";
-import { bloodTypeOptions } from "./patientFormatters";
+import { FormIntro } from "../../components/FormSection";
+import { bloodTypeOptions, formatPatientDocument } from "./patientFormatters";
 import { patientSchema, type PatientFormValue } from "./patientForm";
 import { PatientPhoneField } from "./PatientPhoneField";
+import registrationStyles from "./PatientRegistrationForm.module.css";
 import styles from "./PatientsPage.module.css";
 
 interface PatientFormProps {
   initialValue: PatientFormValue;
-  /** Abre a seção Identificação: o número do prontuário e a foto, gravada à parte. */
-  identityLead?: ReactNode;
+  /** Frase de abertura do formulário, abaixo do título da tela. */
+  intro?: ReactNode;
+  /**
+   * Abre a seção Identificação: o prontuário e a foto. No cadastro a foto ainda não tem
+   * paciente, então recebe o nome que está sendo digitado.
+   */
+  identityLead?: ReactNode | ((name: string) => ReactNode);
+  /**
+   * O documento já foi consultado antes do cadastro e não pode mudar aqui: outro documento
+   * precisa de outra consulta, que pode encontrar um cadastro existente.
+   */
+  documentLocked?: boolean;
+  onChangeDocument?: () => void;
+  /** Chamado a cada alteração, para descartar o erro do envio anterior. */
+  onChange?: () => void;
+  loadingLabel?: string;
   submitLabel: string;
   onSubmit: (value: PatientFormValue) => void;
   onCancel: () => void;
@@ -37,7 +53,12 @@ interface PatientFormProps {
  */
 export function PatientForm({
   initialValue,
+  intro,
   identityLead,
+  documentLocked = false,
+  onChangeDocument,
+  onChange,
+  loadingLabel,
   submitLabel,
   onSubmit,
   onCancel,
@@ -60,6 +81,7 @@ export function PatientForm({
   const confirmDiscard = useConfirmDiscard();
   const documentCountryCode = useWatch({ control, name: "documentCountryCode" });
   const documentType = useWatch({ control, name: "documentType" });
+  const name = useWatch({ control, name: "name" });
 
   // O tipo anterior pode não existir no país novo (ex.: CPF fora do Brasil). Sem esta troca a
   // lista mostrava o primeiro tipo do país, mas o formulário seguia enviando o tipo antigo.
@@ -96,15 +118,19 @@ export function PatientForm({
     <form
       className={styles.sectionedForm}
       onSubmit={handleSubmit((value) => onSubmit(value))}
+      onChangeCapture={onChange}
+      aria-busy={pending}
       noValidate
     >
+      {intro ? <FormIntro>{intro}</FormIntro> : null}
+
       <FormSection
         id="patient-identity"
         marker={<UserRound />}
         title="Identificação"
         description="Nome e documento que identificam o paciente."
       >
-        {identityLead}
+        {typeof identityLead === "function" ? identityLead(name) : identityLead}
         <div className={formStyles.grid}>
           <Field
             className={formStyles.wide}
@@ -113,25 +139,52 @@ export function PatientForm({
             error={errors.name?.message}
             {...register("name")}
           />
-          <SelectField label="País do documento" {...register("documentCountryCode")}>
-            {documentCountries.map((country) => (
-              <option key={country.code} value={country.code}>{country.label}</option>
-            ))}
-          </SelectField>
-          <SelectField label="Tipo de documento" {...register("documentType")}>
-            {documentTypesFor(documentCountryCode).map((type) => (
-              <option key={type.code} value={type.code}>{type.label}</option>
-            ))}
-          </SelectField>
-          <Field
-            label="Documento"
-            inputMode={documentCountryCode === "BR" && documentType === "CPF" ? "numeric" : "text"}
-            autoComplete="off"
-            placeholder={documentPlaceholder(documentCountryCode, documentType)}
-            maxLength={80}
-            error={errors.document?.message}
-            {...register("document", { onChange: maskDocument })}
-          />
+          {documentLocked ? (
+            <div className={`${registrationStyles.lockedDocument} ${formStyles.wide}`}>
+              <dl>
+                <dt>Documento</dt>
+                <dd>
+                  {documentTypesFor(documentCountryCode).find(
+                    (type) => type.code === documentType,
+                  )?.label ?? documentType}{" "}
+                  {formatPatientDocument(
+                    documentCountryCode,
+                    documentType,
+                    initialValue.document,
+                  )}
+                </dd>
+              </dl>
+              {onChangeDocument ? (
+                <Button type="button" variant="ghost" onClick={onChangeDocument}>
+                  Alterar documento
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <SelectField label="País do documento" {...register("documentCountryCode")}>
+                {documentCountries.map((country) => (
+                  <option key={country.code} value={country.code}>{country.label}</option>
+                ))}
+              </SelectField>
+              <SelectField label="Tipo de documento" {...register("documentType")}>
+                {documentTypesFor(documentCountryCode).map((type) => (
+                  <option key={type.code} value={type.code}>{type.label}</option>
+                ))}
+              </SelectField>
+              <Field
+                label="Documento"
+                inputMode={
+                  documentCountryCode === "BR" && documentType === "CPF" ? "numeric" : "text"
+                }
+                autoComplete="off"
+                placeholder={documentPlaceholder(documentCountryCode, documentType)}
+                maxLength={80}
+                error={errors.document?.message}
+                {...register("document", { onChange: maskDocument })}
+              />
+            </>
+          )}
           <Field
             label="Data de nascimento"
             type="date"
@@ -223,7 +276,7 @@ export function PatientForm({
         >
           Cancelar
         </Button>
-        <Button type="submit" loading={pending}>
+        <Button type="submit" loading={pending} loadingLabel={loadingLabel}>
           {submitLabel}
         </Button>
       </FormActions>

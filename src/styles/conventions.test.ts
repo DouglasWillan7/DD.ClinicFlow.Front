@@ -31,7 +31,6 @@ const breakpointExceptions: Record<string, string[]> = {
   "auth/LoginPage.module.css": ["max-920"],
   "auth/RegisterPage.module.css": ["max-390"],
   "components/InternationalPhoneField.module.css": ["max-430"],
-  "features/patients/PatientRegistrationForm.module.css": ["max-430"],
 };
 
 /** Aliases do antigo bloco de migração de tokens.css: não existem mais e não voltam. */

@@ -1,5 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CalendarClock, IdCard, RotateCcw, ShieldCheck, Stethoscope } from "lucide-react";
+import {
+  Building2,
+  CalendarClock,
+  IdCard,
+  RotateCcw,
+  ShieldCheck,
+  Stethoscope,
+  UserRound,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import {
@@ -306,8 +314,8 @@ export function ClinicMemberForm({
       onSubmit={handleSubmit(submit)}
       noValidate
     >
-      {/* Na edição o título é o h1 da linha de contexto da tela. */}
-      <FormIntro title={mode === "create" ? "Adicionar integrante" : undefined}>
+      {/* O título é o h1 da linha de contexto da tela, no cadastro e na edição. */}
+      <FormIntro>
         O papel define a hierarquia operacional. A administração é uma
         permissão independente.
         {mode === "edit"
@@ -318,7 +326,7 @@ export function ClinicMemberForm({
       {mode === "create" ? (
         <FormSection
           id="member-identity"
-          marker="1"
+          marker={<UserRound />}
           title="Identificação"
           description="O documento localiza ou cria a pessoa sem usar e-mail como login."
         >
@@ -359,7 +367,7 @@ export function ClinicMemberForm({
         // administra a clínica; de uma API anterior ele chega só com parte escondida.
         <FormSection
           id="member-identity"
-          marker="1"
+          marker={<UserRound />}
           title="Identificação"
           description="Dados do cadastro da pessoa. São os mesmos em todas as clínicas em que ela atua e não mudam por este vínculo."
         >
@@ -402,7 +410,7 @@ export function ClinicMemberForm({
 
       <FormSection
         id="member-context"
-        marker="2"
+        marker={<Building2 />}
         title="Dados nesta clínica"
         description="E-mail e telefone podem ser diferentes em cada clínica."
       >
@@ -435,7 +443,7 @@ export function ClinicMemberForm({
 
       <FormSection
         id="member-access"
-        marker="3"
+        marker={<ShieldCheck />}
         title="Papel e administração"
         description="Escolha exatamente um papel na hierarquia."
       >

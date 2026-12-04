@@ -44,17 +44,9 @@
 
 /* --------------------------------------- Formulários (novo/editar paciente) --- */
 
-.registrationPage {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 0 0 var(--space-8);
-}
-
 /*
- * Edição do cadastro: linha de contexto, formulário em seções e o painel de acesso do médico,
- * em largura cheia, no ritmo de "Editar vínculo" e "Editar perfil".
+ * Cadastro e edição do paciente: linha de contexto, formulário em seções e, na edição, o
+ * painel de acesso do médico, em largura cheia, no ritmo de "Editar vínculo" e "Editar perfil".
  */
 .editContent {
   display: flex;

@@ -2,9 +2,11 @@ import { CircleOff, UserRoundCheck } from "lucide-react";
 import type { ExistingPatientPreview } from "../../api/types";
 import { Button } from "../../components/Button";
 import { InlineError } from "../../components/Feedback";
+import { FormActions, FormSection } from "../../components/FormSection";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatBloodType, formatDateOnly } from "./patientFormatters";
 import styles from "./PatientRegistrationForm.module.css";
+import pageStyles from "./PatientsPage.module.css";
 
 interface ExistingPatientConfirmationProps {
   patient: ExistingPatientPreview;
@@ -35,90 +37,84 @@ export function ExistingPatientConfirmation({
   serverError,
 }: ExistingPatientConfirmationProps) {
   return (
-    <div className={styles.registration}>
-      <section className={styles.card} aria-labelledby="existing-patient-title" aria-busy={pending}>
-        <header className={styles.header}>
-          <div className={styles.badges}>
-            <StatusBadge tone="info" icon={UserRoundCheck}>Cadastro existente</StatusBadge>
-            {patient.isActive ? null : (
-              <StatusBadge tone="neutral" icon={CircleOff}>Inativo</StatusBadge>
-            )}
-          </div>
-          <h1 id="existing-patient-title">Confirme os dados do paciente</h1>
-          <p>
-            Este documento já tem cadastro no ClinicFlow. Confira os dados com a pessoa:
-            ao confirmar, ela passa a ser paciente desta clínica e nenhum cadastro novo é criado.
-          </p>
-        </header>
-
-        <dl className={styles.summary}>
-          <div>
-            <dt>Nome completo</dt>
-            <dd>{patient.name}</dd>
-          </div>
-          <div>
-            <dt>Documento</dt>
-            <dd>{documentLabel}</dd>
-          </div>
-          <div>
-            <dt>WhatsApp</dt>
-            <dd>{patient.phone}</dd>
-          </div>
-          <div>
-            <dt>E-mail</dt>
-            <dd>{patient.email ?? notInformed}</dd>
-          </div>
-          <div>
-            <dt>Data de nascimento</dt>
-            <dd>{patient.birthDate ? formatDateOnly(patient.birthDate) : notInformed}</dd>
-          </div>
-          <div>
-            <dt>Tipo sanguíneo</dt>
-            <dd>{patient.bloodType ? formatBloodType(patient.bloodType) : notInformed}</dd>
-          </div>
-          <div>
-            <dt>Sexo para referência laboratorial</dt>
-            <dd>{patient.sexForClinicalUse ?? notInformed}</dd>
-          </div>
-          <div className={styles.summaryWide}>
-            <dt>Observações</dt>
-            <dd>{patient.notes?.trim() || "Sem observações"}</dd>
-          </div>
-        </dl>
-
-        {patient.isActive ? null : (
-          <p className={styles.note}>
-            Este cadastro está inativo. Ao confirmar, ele volta a ficar ativo.
-          </p>
-        )}
-        <p className={styles.note}>
-          O vínculo não dá acesso ao prontuário: o acesso médico nasce apenas do
-          consentimento do paciente.
-        </p>
-
-        {serverError ? <InlineError>{serverError}</InlineError> : null}
-
-        <div className={styles.actions}>
-          {pending ? null : (
-            <Button type="button" variant="secondary" onClick={onBack}>
-              Voltar
-            </Button>
+    <div className={pageStyles.sectionedForm} aria-busy={pending}>
+      <FormSection
+        id="existing-patient"
+        marker={<UserRoundCheck />}
+        title="Confirme os dados do paciente"
+        description="Este documento já tem cadastro no ClinicFlow. Confira os dados com a pessoa: ao confirmar, ela passa a ser paciente desta clínica e nenhum cadastro novo é criado."
+      >
+        <div className={styles.badges}>
+          <StatusBadge tone="info" icon={UserRoundCheck}>Cadastro existente</StatusBadge>
+          {patient.isActive ? null : (
+            <StatusBadge tone="neutral" icon={CircleOff}>Inativo</StatusBadge>
           )}
-          <Button
-            type="button"
-            className={styles.primary}
-            loading={pending}
-            loadingLabel="Vinculando paciente…"
-            onClick={onConfirm}
-          >
-            Confirmar e vincular
-          </Button>
         </div>
-      </section>
 
-      <Button type="button" variant="ghost" className={styles.cancel} onClick={onCancel}>
-        Cancelar
-      </Button>
+          <dl className={styles.summary}>
+            <div>
+              <dt>Nome completo</dt>
+              <dd>{patient.name}</dd>
+            </div>
+            <div>
+              <dt>Documento</dt>
+              <dd>{documentLabel}</dd>
+            </div>
+            <div>
+              <dt>WhatsApp</dt>
+              <dd>{patient.phone}</dd>
+            </div>
+            <div>
+              <dt>E-mail</dt>
+              <dd>{patient.email ?? notInformed}</dd>
+            </div>
+            <div>
+              <dt>Data de nascimento</dt>
+              <dd>{patient.birthDate ? formatDateOnly(patient.birthDate) : notInformed}</dd>
+            </div>
+            <div>
+              <dt>Tipo sanguíneo</dt>
+              <dd>{patient.bloodType ? formatBloodType(patient.bloodType) : notInformed}</dd>
+            </div>
+            <div>
+              <dt>Sexo para referência laboratorial</dt>
+              <dd>{patient.sexForClinicalUse ?? notInformed}</dd>
+            </div>
+            <div className={styles.summaryWide}>
+              <dt>Observações</dt>
+              <dd>{patient.notes?.trim() || "Sem observações"}</dd>
+            </div>
+          </dl>
+
+          {patient.isActive ? null : (
+            <p className={styles.note}>
+              Este cadastro está inativo. Ao confirmar, ele volta a ficar ativo.
+            </p>
+          )}
+          <p className={styles.note}>
+            O vínculo não dá acesso ao prontuário: o acesso médico nasce apenas do
+            consentimento do paciente.
+          </p>
+      </FormSection>
+
+      {serverError ? <InlineError>{serverError}</InlineError> : null}
+
+      <FormActions>
+        <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
+          Cancelar
+        </Button>
+        <Button type="button" variant="secondary" disabled={pending} onClick={onBack}>
+          Voltar
+        </Button>
+        <Button
+          type="button"
+          loading={pending}
+          loadingLabel="Vinculando paciente…"
+          onClick={onConfirm}
+        >
+          Confirmar e vincular
+        </Button>
+      </FormActions>
     </div>
   );
 }

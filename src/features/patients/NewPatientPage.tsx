@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ImageOff } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import type {
@@ -7,6 +8,7 @@ import type {
   PatientDemographic,
   PatientDocumentLookup,
 } from "../../api/types";
+import { arrivalNotice } from "../../app/arrivalNotice";
 import { useNavigate, useSearchParams } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { documentTypesFor } from "../../auth/documentIdentity";
@@ -14,6 +16,7 @@ import { can } from "../../auth/permissions";
 import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
 import { InlineError } from "../../components/Feedback";
+import { FormActions, FormSection } from "../../components/FormSection";
 import { patientPhotoPath, uploadPhoto } from "../../components/usePhoto";
 import { ExistingPatientConfirmation } from "./ExistingPatientConfirmation";
 import { PatientDocumentStep } from "./PatientDocumentStep";
@@ -71,11 +74,15 @@ export function NewPatientPage() {
   const [lastDocument, setLastDocument] = useState<PatientDocumentValue>(emptyPatientDocument);
   const [alreadyLinkedId, setAlreadyLinkedId] = useState<string | null>(null);
 
-  /** Mesmo destino para o cadastro novo e para o vínculo de um paciente existente. */
-  function finish(patientId: string) {
+  /**
+   * Mesmo destino para o cadastro novo e para o vínculo de um paciente existente. De volta à
+   * lista, leva o aviso de sucesso, como "Integrante adicionado." em Equipe; o agendamento
+   * que pediu o cadastro já mostra o paciente escolhido.
+   */
+  function finish(patientId: string, notice = "Paciente cadastrado.") {
     void queryClient.invalidateQueries({ queryKey: ["patients"] });
     if (returnTo === "/app/pacientes") {
-      navigate(returnTo);
+      navigate(returnTo, arrivalNotice(notice));
       return;
     }
     const separator = returnTo.indexOf("?");
@@ -153,7 +160,7 @@ export function NewPatientPage() {
         method: "POST",
         body: JSON.stringify(toPatientDocumentPayload(document)),
       }),
-    onSuccess: (patient) => finish(patient.id),
+    onSuccess: (patient) => finish(patient.id, "Paciente vinculado a esta clínica."),
   });
 
   const retryPhoto = useMutation({
@@ -183,117 +190,116 @@ export function NewPatientPage() {
     );
   }
 
+  // Mesmo molde de "Novo integrante" e das telas de edição: o título na linha de contexto, o
+  // formulário em seções e as ações presas ao pé da tela. A consulta do documento vem antes
+  // porque é ela que decide entre cadastrar, vincular ou abrir quem já é paciente daqui.
   return (
-    <>
-      {/* O título da tela é o passo atual do assistente, dentro do cartão. */}
+    <div className={styles.editContent}>
       <ContextBar
+        currentAs="h1"
         back={{ label: "Voltar sem cadastrar", onClick: () => navigate(returnTo) }}
         crumbs={[{ label: "Pacientes", to: "/app/pacientes" }, { label: "Novo paciente" }]}
       />
-      <div className={styles.registrationPage}>
-        {phase.kind === "document" ? (
-          <PatientDocumentStep
-            initialValue={lastDocument}
-            onSubmit={(document) => lookup.mutate(document)}
-            onCancel={() => navigate(returnTo)}
-            onChange={() => {
-              if (alreadyLinkedId) setAlreadyLinkedId(null);
-              if (lookup.isError) lookup.reset();
-            }}
-            pending={lookup.isPending}
-            serverError={
-              lookup.isError
-                ? errorMessage(lookup.error, "Não foi possível consultar o documento.")
-                : null
-            }
-            notice={
-              alreadyLinkedId ? (
-                <div className={registrationStyles.lockedDocument} role="status">
-                  <p className={registrationStyles.note}>
-                    Este documento já é de um paciente desta clínica. Não é preciso cadastrar de novo.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => openLinkedPatient(alreadyLinkedId)}
-                  >
-                    {returnTo === "/app/pacientes" ? "Abrir cadastro" : "Usar este paciente"}
-                  </Button>
-                </div>
-              ) : null
-            }
-          />
-        ) : null}
+      {phase.kind === "document" ? (
+        <PatientDocumentStep
+          initialValue={lastDocument}
+          onSubmit={(document) => lookup.mutate(document)}
+          onCancel={() => navigate(returnTo)}
+          onChange={() => {
+            if (alreadyLinkedId) setAlreadyLinkedId(null);
+            if (lookup.isError) lookup.reset();
+          }}
+          pending={lookup.isPending}
+          serverError={
+            lookup.isError
+              ? errorMessage(lookup.error, "Não foi possível consultar o documento.")
+              : null
+          }
+          notice={
+            alreadyLinkedId ? (
+              <div className={registrationStyles.lockedDocument} role="status">
+                <p className={registrationStyles.note}>
+                  Este documento já é de um paciente desta clínica. Não é preciso cadastrar de novo.
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => openLinkedPatient(alreadyLinkedId)}
+                >
+                  {returnTo === "/app/pacientes" ? "Abrir cadastro" : "Usar este paciente"}
+                </Button>
+              </div>
+            ) : null
+          }
+        />
+      ) : null}
 
-        {phase.kind === "register" ? (
-          <PatientRegistrationForm
-            initialValue={{ ...emptyPatientForm, ...phase.document, name: suggestedName }}
-            onSubmit={(values, photo) => create.mutate({ values, photo })}
-            onCancel={() => navigate(returnTo)}
-            onResetServerError={create.reset}
-            pending={create.isPending || lookup.isPending}
-            serverError={
-              create.isError
-                ? errorMessage(create.error, "Não foi possível cadastrar o paciente.")
-                : null
-            }
-            documentLocked
-            onChangeDocument={backToDocument}
-          />
-        ) : null}
+      {phase.kind === "register" ? (
+        <PatientRegistrationForm
+          initialValue={{ ...emptyPatientForm, ...phase.document, name: suggestedName }}
+          onSubmit={(values, photo) => create.mutate({ values, photo })}
+          onCancel={() => navigate(returnTo)}
+          onResetServerError={create.reset}
+          pending={create.isPending || lookup.isPending}
+          serverError={
+            create.isError
+              ? errorMessage(create.error, "Não foi possível cadastrar o paciente.")
+              : null
+          }
+          documentLocked
+          onChangeDocument={backToDocument}
+        />
+      ) : null}
 
-        {phase.kind === "photo-failed" ? (
-          <section className={registrationStyles.card} aria-labelledby="photo-failed-title">
-            <header className={registrationStyles.header}>
-              <h1 id="photo-failed-title">Paciente cadastrado, mas a foto não foi salva</h1>
-              <p>
-                O cadastro de {phase.patient.name} está gravado. Só a foto não chegou: envie de
-                novo agora ou siga sem ela e inclua depois, em Editar cadastro.
-              </p>
-            </header>
-            {retryPhoto.isError ? (
-              <InlineError>
-                {errorMessage(retryPhoto.error, "Não foi possível enviar a foto.")}
-              </InlineError>
-            ) : null}
-            <div className={registrationStyles.actions}>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={retryPhoto.isPending}
-                onClick={() => finish(phase.patient.id)}
-              >
-                Continuar sem a foto
-              </Button>
-              <Button
-                type="button"
-                className={registrationStyles.primary}
-                loading={retryPhoto.isPending}
-                loadingLabel="Enviando a foto…"
-                onClick={() => retryPhoto.mutate({ patient: phase.patient, photo: phase.photo })}
-              >
-                Enviar a foto de novo
-              </Button>
-            </div>
-          </section>
-        ) : null}
-
-        {phase.kind === "confirm" ? (
-          <ExistingPatientConfirmation
-            patient={phase.patient}
-            documentLabel={documentLabel(phase.document)}
-            onConfirm={() => link.mutate(phase.document)}
-            onBack={backToDocument}
-            onCancel={() => navigate(returnTo)}
-            pending={link.isPending}
-            serverError={
-              link.isError
-                ? errorMessage(link.error, "Não foi possível vincular o paciente.")
-                : null
-            }
+      {phase.kind === "photo-failed" ? (
+        <div className={styles.sectionedForm}>
+          <FormSection
+            id="photo-failed"
+            marker={<ImageOff />}
+            title="Paciente cadastrado, mas a foto não foi salva"
+            description={`O cadastro de ${phase.patient.name} está gravado. Só a foto não chegou: envie de novo agora ou siga sem ela e inclua depois, em Editar cadastro.`}
           />
-        ) : null}
-      </div>
-    </>
+          {retryPhoto.isError ? (
+            <InlineError>
+              {errorMessage(retryPhoto.error, "Não foi possível enviar a foto.")}
+            </InlineError>
+          ) : null}
+          <FormActions>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={retryPhoto.isPending}
+              onClick={() => finish(phase.patient.id)}
+            >
+              Continuar sem a foto
+            </Button>
+            <Button
+              type="button"
+              loading={retryPhoto.isPending}
+              loadingLabel="Enviando a foto…"
+              onClick={() => retryPhoto.mutate({ patient: phase.patient, photo: phase.photo })}
+            >
+              Enviar a foto de novo
+            </Button>
+          </FormActions>
+        </div>
+      ) : null}
+
+      {phase.kind === "confirm" ? (
+        <ExistingPatientConfirmation
+          patient={phase.patient}
+          documentLabel={documentLabel(phase.document)}
+          onConfirm={() => link.mutate(phase.document)}
+          onBack={backToDocument}
+          onCancel={() => navigate(returnTo)}
+          pending={link.isPending}
+          serverError={
+            link.isError
+              ? errorMessage(link.error, "Não foi possível vincular o paciente.")
+              : null
+          }
+        />
+      ) : null}
+    </div>
   );
 }

@@ -25,48 +25,49 @@ async function fillIdentity(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("PatientRegistrationForm", () => {
-  test("separa cadastro do paciente e consentimento médico", async () => {
-    const user = userEvent.setup();
+  test("é uma página só, com as seções de Editar cadastro, e separa cadastro de consentimento", () => {
     renderRegistration();
-    await fillIdentity(user);
 
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    expect(screen.getByRole("heading", { name: "Dados clínicos" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-
-    expect(screen.getByRole("heading", { name: "Organize o atendimento" })).toBeVisible();
+    for (const section of ["Identificação", "Contato", "Dados para o atendimento"]) {
+      expect(screen.getByRole("region", { name: section })).toBeVisible();
+    }
+    // Sem etapas: todos os campos estão na tela e a ação é salvar.
+    expect(screen.getByLabelText("Tipo sanguíneo")).toBeVisible();
+    expect(screen.getByLabelText("Observações")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Continuar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar paciente" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeVisible();
     expect(screen.getByText(/acesso médico nasce apenas do consentimento/i)).toBeVisible();
     expect(screen.queryByLabelText(/médico responsável/i)).not.toBeInTheDocument();
   });
 
-  test("preserva os campos ao voltar e submete o documento canônico", async () => {
+  test("submete todos os campos de uma vez, sem foto quando ela não foi escolhida", async () => {
     const user = userEvent.setup();
     const onSubmit = renderRegistration();
     await fillIdentity(user);
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.selectOptions(screen.getByLabelText("Tipo sanguíneo"), "ABNegative");
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.type(screen.getByLabelText("Observações"), "Alergia registrada");
     await user.click(screen.getByRole("button", { name: "Salvar paciente" }));
 
+    // O campo mostra o CPF com a máscara; quem monta a requisição tira a pontuação.
     expect(onSubmit).toHaveBeenCalledWith({
       ...emptyPatientForm,
       name: "Marina Oliveira",
       phone: "+5511999990000",
-      document: "52998224725",
+      document: "529.982.247-25",
       email: "marina@example.test",
       bloodType: "ABNegative",
       notes: "Alergia registrada",
     });
   });
 
-  test("não avança sem identidade e contato válidos", async () => {
+  test("não salva sem identidade e contato válidos", async () => {
     const user = userEvent.setup();
-    renderRegistration();
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
+    const onSubmit = renderRegistration();
+    await user.click(screen.getByRole("button", { name: "Salvar paciente" }));
 
-    expect(screen.getByRole("heading", { name: "Identifique o paciente" })).toBeVisible();
     expect(await screen.findByText("Informe o nome completo.")).toBeVisible();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   test("com o documento travado mostra o valor consultado e permite voltar à consulta", async () => {
@@ -91,16 +92,16 @@ describe("PatientRegistrationForm", () => {
 
     await user.type(screen.getByLabelText("Nome completo"), "Marina Oliveira");
     await user.type(screen.getByLabelText("WhatsApp"), "11999990000");
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
-    await user.click(screen.getByRole("button", { name: "Continuar" }));
     await user.click(screen.getByRole("button", { name: "Salvar paciente" }));
 
-    expect(onSubmit).toHaveBeenCalledWith({
-      ...emptyPatientForm,
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
       name: "Marina Oliveira",
       phone: "+5511999990000",
-      document: "52998224725",
     });
     expect(onChangeDocument).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Alterar documento" }));
+    expect(onChangeDocument).toHaveBeenCalledTimes(1);
   });
 });

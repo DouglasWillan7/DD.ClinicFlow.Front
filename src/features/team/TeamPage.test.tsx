@@ -591,7 +591,7 @@ test("cadastro ocupa a tela sozinho, sem listagem nem botão de novo integrante"
   render(<Harness><TeamPage /></Harness>);
   await user.click(await screen.findByRole("button", { name: "Novo integrante" }));
 
-  expect(screen.getByRole("heading", { name: "Adicionar integrante" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Novo integrante" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Novo integrante" })).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Lista de equipe" })).not.toBeInTheDocument();
   expect(screen.queryByRole("listitem", { name: /Ana Martins/ })).not.toBeInTheDocument();
@@ -605,7 +605,7 @@ test("link Equipe devolve a listagem durante um cadastro sem alterações", asyn
   await user.click(screen.getByRole("link", { name: "Equipe" }));
 
   expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();
-  expect(screen.queryByRole("heading", { name: "Adicionar integrante" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { level: 1, name: "Novo integrante" })).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
@@ -648,7 +648,7 @@ test("sair pelo link com dados preenchidos também pede confirmação", async ()
   await user.click(screen.getByRole("link", { name: "Equipe" }));
 
   expect(screen.getByRole("dialog", { name: "Descartar alterações?" })).toBeVisible();
-  expect(screen.getByRole("heading", { name: "Adicionar integrante" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Novo integrante" })).toBeVisible();
 
   await user.click(screen.getByRole("button", { name: "Descartar alterações" }));
   expect(await screen.findByRole("region", { name: "Lista de equipe" })).toBeVisible();

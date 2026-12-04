@@ -712,7 +712,7 @@ test("cadastro mostra só o formulário e o menu Equipe confirma antes de descar
   const directory = page.getByRole("region", { name: "Lista de equipe" });
 
   await createMember.click();
-  await expect(page.getByRole("heading", { name: "Adicionar integrante" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Novo integrante" })).toBeVisible();
   await expect(createMember).toHaveCount(0);
   await expect(directory).toHaveCount(0);
 
