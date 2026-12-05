@@ -37,7 +37,7 @@ export function getCalendarAvailabilityState({
   availability,
   clinicToday,
   selectedDate,
-  pastDatesSelectable = false,
+  alwaysSelectable = false,
   keepSelection = false,
   blockedSelectable = false,
 }: {
@@ -45,7 +45,11 @@ export function getCalendarAvailabilityState({
   availability: AvailabilityDay | undefined;
   clinicToday: string | null;
   selectedDate: string | null;
-  pastDatesSelectable?: boolean;
+  /**
+   * Agenda: o dia abre mesmo passado, lotado ou sem agenda, porque tem consultas para mostrar
+   * ou é hoje. No agendamento só abre o dia com horário livre.
+   */
+  alwaysSelectable?: boolean;
   /**
    * Marca o dia escolhido mesmo indisponível. Na Agenda ele é o dia aberto na tela, e
    * continua sendo depois de bloqueado; no agendamento só um dia com horário vale.
@@ -57,10 +61,11 @@ export function getCalendarAvailabilityState({
   const past = clinicToday !== null && date < clinicToday;
   const hasRealSlots = Boolean(availability?.slots.length);
   const blocked = !past && availability?.status === "Blocked";
-  const available = past
-    ? pastDatesSelectable
-    : (availability?.status === "Available" && hasRealSlots) ||
-      (blockedSelectable && blocked);
+  const available =
+    alwaysSelectable ||
+    (!past &&
+      ((availability?.status === "Available" && hasRealSlots) ||
+        (blockedSelectable && blocked)));
   const withoutSlots =
     !past &&
     (availability?.status === "Full" ||

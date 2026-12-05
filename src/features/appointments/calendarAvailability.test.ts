@@ -91,7 +91,7 @@ test("permite data passada sem disponibilidade somente para navegação históri
       availability: undefined,
       clinicToday: "2026-08-10",
       selectedDate: "2026-08-09",
-      pastDatesSelectable: true,
+      alwaysSelectable: true,
     }),
   ).toEqual({
     available: true,
@@ -101,6 +101,29 @@ test("permite data passada sem disponibilidade somente para navegação históri
     blocked: false,
     partiallyBlocked: false,
   });
+});
+
+test("na Agenda o dia sem horário livre abre quando tem o que mostrar e mantém a marca", () => {
+  // Hoje depois do último horário livre chega como "Full": as consultas do dia seguem lá.
+  expect(
+    getCalendarAvailabilityState({
+      date: "2026-08-10",
+      availability: { date: "2026-08-10", status: "Full", slots: [] },
+      clinicToday: "2026-08-10",
+      selectedDate: null,
+      alwaysSelectable: true,
+    }),
+  ).toMatchObject({ available: true, withoutSlots: true, status: "sem horários" });
+
+  expect(
+    getCalendarAvailabilityState({
+      date: "2026-08-10",
+      availability: { date: "2026-08-10", status: "NoSchedule", slots: [] },
+      clinicToday: "2026-08-10",
+      selectedDate: null,
+      alwaysSelectable: true,
+    }),
+  ).toMatchObject({ available: true, status: "sem agenda" });
 });
 
 test("na Agenda o dia bloqueado abre e o bloqueio parcial é identificado", () => {

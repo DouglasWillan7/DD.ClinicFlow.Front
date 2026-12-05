@@ -30,7 +30,7 @@ test("aplica disponibilidade compartilhada sem perder contagem de consultas", ()
       selectedDate="2026-08-10"
       days={days}
       timeZoneId="America/Sao_Paulo"
-      pastDatesSelectable
+      appointmentDaysSelectable
       countByDate={new Map([
         ["2026-08-05", 1],
         ["2026-08-10", 2],
@@ -67,11 +67,19 @@ test("aplica disponibilidade compartilhada sem perder contagem de consultas", ()
     }),
     // Na Agenda o dia bloqueado abre, para ver quem ficou marcado e liberar o bloqueio.
   ).toBeEnabled();
+  // Dia lotado com consultas abre: é o caso de hoje depois do último horário livre.
+  const fullDayWithAppointment = screen.getByRole("button", {
+    name: "12 de agosto de 2026, sem horários, 1 consulta",
+  });
+  expect(fullDayWithAppointment).toBeEnabled();
+  fireEvent.click(fullDayWithAppointment);
+  expect(onDateChange).toHaveBeenNthCalledWith(3, "2026-08-12");
+  // Hoje abre mesmo sem consultas e sem agenda, para dar de voltar a ele.
   expect(
     screen.getByRole("button", {
-      name: "12 de agosto de 2026, sem horários, 1 consulta",
+      name: "6 de agosto de 2026, indisponível, sem consultas",
     }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   expect(
     screen.getByRole("button", {
       name: "13 de agosto de 2026, sem agenda, sem consultas",
@@ -100,7 +108,7 @@ test("mantém disponibilidade autoritativa com fuso inválido", () => {
         selectedDate="2026-08-10"
         days={days}
         timeZoneId="Fuso/Inexistente"
-        pastDatesSelectable
+        appointmentDaysSelectable
         countByDate={new Map()}
         onMonthChange={vi.fn()}
         onDateChange={vi.fn()}

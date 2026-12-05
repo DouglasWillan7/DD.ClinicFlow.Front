@@ -34,8 +34,11 @@ export interface MonthCalendarProps {
   selectedDate: string | null;
   /** Consultas por dia: marca o dia e entra no nome acessível. */
   countByDate?: Map<string, number>;
-  /** Permite abrir dias passados que tenham consultas (Agenda). */
-  pastDatesSelectable?: boolean;
+  /**
+   * Agenda: o dia com consultas abre sempre (passado, lotado ou sem agenda), e hoje também,
+   * mesmo vazio. Sem isso, o dia de hoje trava assim que o último horário livre passa.
+   */
+  appointmentDaysSelectable?: boolean;
   /** Destaca o dia escolhido mesmo indisponível (Agenda: é o dia aberto na tela). */
   keepSelection?: boolean;
   /**
@@ -96,7 +99,7 @@ export function MonthCalendar({
   timeZoneId,
   selectedDate,
   countByDate,
-  pastDatesSelectable = false,
+  appointmentDaysSelectable = false,
   keepSelection = false,
   columnMinWidth = 44,
   onDayContextMenu,
@@ -220,7 +223,9 @@ export function MonthCalendar({
                     availability: availabilityByDate.get(key),
                     clinicToday,
                     selectedDate,
-                    pastDatesSelectable: pastDatesSelectable && count > 0,
+                    alwaysSelectable:
+                      appointmentDaysSelectable &&
+                      (count > 0 || key === clinicToday),
                     keepSelection,
                     blockedSelectable: showBlocks,
                   });

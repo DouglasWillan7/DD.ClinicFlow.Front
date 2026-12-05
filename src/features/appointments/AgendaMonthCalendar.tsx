@@ -7,7 +7,7 @@ export interface AgendaMonthCalendarProps {
   selectedDate: string;
   days: AvailabilityDay[];
   timeZoneId: string;
-  pastDatesSelectable: boolean;
+  appointmentDaysSelectable: boolean;
   countByDate: Map<string, number>;
   onMonthChange(month: Date): void;
   onDateChange(date: string): void;
@@ -16,8 +16,8 @@ export interface AgendaMonthCalendarProps {
 }
 
 /**
- * Calendário da Agenda: marca os dias com consultas, abre dias passados que as tenham e abre
- * os dias bloqueados, que ganham marca própria.
+ * Calendário da Agenda: marca os dias com consultas e os abre mesmo passados ou sem horário
+ * livre, abre sempre o dia de hoje e abre os dias bloqueados, que ganham marca própria.
  */
 export function AgendaMonthCalendar(props: AgendaMonthCalendarProps) {
   return (
