@@ -71,11 +71,11 @@ test("duas séries: legenda, total no tooltip e na tabela", () => {
   );
 
   expect(screen.getByRole("list", { name: "Legenda" })).toHaveTextContent("ParticularConvênio");
-  expect(
-    screen.getByRole("img", {
-      name: "junho de 2026: Particular: 300 un, Convênio: 100 un, Total: 400 un",
-    }),
-  ).toBeInTheDocument();
+  const june = screen.getByRole("img", {
+    name: "junho de 2026: Particular: 300 un, Convênio: 100 un, Total: 400 un",
+  });
+  // O tooltip traz uma linha por série e o total, com o valor separado do nome.
+  expect(june).toHaveTextContent("junho de 2026Particular300 unConvênio100 unTotal400 un");
   const table = screen.getByRole("table", { name: "Faturamento por mês", hidden: true });
   const lastRow = within(table).getAllByRole("row", { hidden: true }).at(-1)!;
   expect(lastRow).toHaveTextContent("junho de 2026300 un100 un400 un");

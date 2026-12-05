@@ -158,29 +158,63 @@
   white-space: nowrap;
 }
 
+/* Tooltip claro, igual ao do gráfico das Avaliações (DESIGN.md › Charts). */
 .tooltip {
   position: absolute;
-  z-index: var(--z-dropdown);
+  z-index: var(--z-tooltip);
   bottom: calc(100% + 6px);
   left: 50%;
   display: none;
+  min-width: 168px;
   flex-direction: column;
-  gap: 2px;
-  padding: 8px 11px;
-  color: var(--color-surface);
-  border-radius: 10px;
-  background: var(--color-ink);
-  box-shadow: var(--shadow-overlay);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.45;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+  font-size: 13px;
+  line-height: 1.4;
   pointer-events: none;
   transform: translateX(-50%);
   white-space: nowrap;
 }
 
 .tooltip strong {
-  font-weight: 650;
+  margin-bottom: var(--space-2);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.tooltipRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.tooltipRow + .tooltipRow {
+  margin-top: var(--space-1);
+}
+
+.tooltipRow b {
+  padding-left: var(--space-3);
+  margin-left: auto;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.tooltipDot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: var(--radius-pill);
+}
+
+/* O total não é uma série: fica sem marca e separado das parcelas. */
+.tooltipRow.tooltipTotal {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-hairline);
+  margin-top: var(--space-2);
 }
 
 /* Nas pontas o balão alinha pela borda da coluna, para não sair do cartão. */
@@ -273,5 +307,19 @@
   /* Doze colunas em 390px não comportam o número no topo: fica no tooltip e na tabela. */
   .top {
     display: none;
+  }
+
+  /* O balão é mais largo que meia área do gráfico: ancorado na coluna, sairia da
+     tela. Sem `position` na coluna ele passa a se apoiar na área inteira e fica
+     centralizado sobre ela, qualquer que seja o mês. */
+  .column {
+    position: static;
+  }
+
+  .column .tooltip,
+  .column[data-edge] .tooltip {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
   }
 }
