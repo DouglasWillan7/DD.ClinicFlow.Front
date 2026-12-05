@@ -449,6 +449,73 @@ describe("App routing", () => {
     ).toEqual([]);
   });
 
+  test("médico abre Indicadores com os próprios números do mês passado", async () => {
+    sessionStorage.setItem(
+      "clinicflow.session",
+      JSON.stringify(contextualSession("Doctor", false, ["Doctor"])),
+    );
+    window.history.replaceState({}, "", "/app/indicadores");
+    const empty = {
+      patientsAttended: 0,
+      newPatients: 0,
+      completed: 0,
+      noShows: 0,
+      cancelled: 0,
+      inPerson: 0,
+      teleconsultation: 0,
+      privateCompleted: 0,
+      planCompleted: 0,
+      privateRevenue: 0,
+      planRevenue: 0,
+      unpricedCompleted: 0,
+      averageDurationMinutes: null,
+      averageWaitMinutes: null,
+    };
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path.startsWith("/indicators")) {
+        return {
+          from: "2026-11-01",
+          to: "2026-11-30",
+          doctorUserId: "user-1",
+          current: empty,
+          previous: empty,
+          months: [],
+          origins: [],
+          doctors: [],
+        };
+      }
+      return [];
+    });
+
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Indicadores" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Atendimento" })).toBeVisible();
+    expect(window.location.pathname).toBe("/app/indicadores");
+    const requested = apiRequest.mock.calls
+      .map(([path]) => String(path))
+      .filter((path) => path.startsWith("/indicators"));
+    expect(requested).toHaveLength(1);
+    expect(requested[0]).toMatch(/&doctorId=user-1$/);
+  });
+
+  test("equipe sem administração não abre Indicadores nem consulta os números", async () => {
+    sessionStorage.setItem(
+      "clinicflow.session",
+      JSON.stringify(contextualSession("Nurse", false, ["Nurse"])),
+    );
+    window.history.replaceState({}, "", "/app/indicadores");
+
+    render(<App />);
+
+    await waitFor(() => expect(window.location.pathname).toBe("/app/agenda"));
+    expect(
+      apiRequest.mock.calls
+        .map(([path]) => String(path))
+        .filter((path) => path.startsWith("/indicators")),
+    ).toEqual([]);
+  });
+
   test("administração abre o receituário como aba da configuração da clínica", async () => {
     sessionStorage.setItem(
       "clinicflow.session",

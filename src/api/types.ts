@@ -1164,3 +1164,91 @@ export interface WhatsAppConfig {
   hasToken: boolean;
   updatedAtUtc: string | null;
 }
+
+/** Totais de um período dos Indicadores. A consulta entra pela data agendada, no fuso da clínica. */
+export interface IndicatorTotals {
+  /** Pacientes distintos com consulta realizada. */
+  patientsAttended: number;
+  /** Pacientes cuja primeira consulta realizada (no alcance pedido) cai no período. */
+  newPatients: number;
+  completed: number;
+  noShows: number;
+  cancelled: number;
+  /** Realizadas presenciais e por teleconsulta. */
+  inPerson: number;
+  teleconsultation: number;
+  /** Realizadas sem convênio (particular) e com convênio. */
+  privateCompleted: number;
+  planCompleted: number;
+  privateRevenue: number;
+  planRevenue: number;
+  /** Realizadas sem valor registrado: ficam fora do faturamento. */
+  unpricedCompleted: number;
+  averageDurationMinutes: number | null;
+  averageWaitMinutes: number | null;
+}
+
+export interface IndicatorMonth {
+  /** "2026-01". */
+  month: string;
+  patientsAttended: number;
+  completed: number;
+  privateRevenue: number;
+  planRevenue: number;
+}
+
+export interface IndicatorOrigin {
+  /** Nulo = particular. */
+  healthcarePlanId: string | null;
+  completed: number;
+  revenue: number;
+}
+
+export interface IndicatorDoctor {
+  doctorUserId: string;
+  patientsAttended: number;
+  completed: number;
+  revenue: number;
+}
+
+export interface IndicatorsResponse {
+  /** Dias locais da clínica (YYYY-MM-DD), inclusivos. */
+  from: string;
+  to: string;
+  /** Nulo = clínica inteira. */
+  doctorUserId: string | null;
+  current: IndicatorTotals;
+  /** Só vem quando o pedido leva o período de comparação. */
+  previous: IndicatorTotals | null;
+  /** Os 12 meses do ano de `to`. */
+  months: IndicatorMonth[];
+  /** Só origens com consulta realizada no período. */
+  origins: IndicatorOrigin[];
+  /** Só no alcance da clínica inteira; senão vem vazio. */
+  doctors: IndicatorDoctor[];
+}
+
+export interface ConsultationFeePlan {
+  healthcarePlanId: string;
+  amount: number;
+}
+
+/** Tabela de valores de um médico: é copiada para a consulta quando ela é concluída. */
+export interface ConsultationFees {
+  doctorUserId: string;
+  privateAmount: number | null;
+  plans: ConsultationFeePlan[];
+  /** Consultas realizadas desse médico ainda sem valor. */
+  unpricedCompleted: number;
+}
+
+export interface ConsultationFeesRequest {
+  privateAmount: number | null;
+  /** Substitui a tabela inteira. */
+  plans: ConsultationFeePlan[];
+}
+
+export interface ConsultationFeesApplyResult {
+  applied: number;
+  unpricedCompleted: number;
+}

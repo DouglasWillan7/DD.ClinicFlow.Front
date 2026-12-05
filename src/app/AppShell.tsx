@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import {
   CalendarDays,
+  ChartColumn,
   ChevronDown,
   House,
   LogOut,
@@ -154,6 +155,11 @@ export function AppShell({ children }: PropsWithChildren) {
       : undefined,
     can(session, "ViewSchedule")
       ? { to: "/app/agenda", label: "Agendas", icon: CalendarDays }
+      : undefined,
+    // Números do atendimento e do faturamento: do próprio médico ou, para a
+    // administração, da clínica.
+    can(session, "ViewIndicators")
+      ? { to: "/app/indicadores", label: "Indicadores", icon: ChartColumn }
       : undefined,
     can(session, "ManageClinicMemberships")
       ? { to: "/app/equipe", label: "Equipe", icon: UserRoundPlus }
