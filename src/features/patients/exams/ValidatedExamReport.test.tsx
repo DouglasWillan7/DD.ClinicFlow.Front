@@ -197,11 +197,37 @@ test("diferencia pelo material o mesmo exame medido no sangue e na urina", () =>
   const urine = screen.getByRole("row", { name: /CREATININA \(Urina\) 400 mg\/dL/i });
   expect(within(serum).getByText("Soro")).toBeInTheDocument();
   expect(within(urine).getByText("Urina")).toBeInTheDocument();
-  // Um único ponto, o da própria coleta: não há "anterior" vindo do outro resultado do laudo.
-  expect(within(serum).getByText("Sem histórico anterior")).toBeInTheDocument();
-  expect(within(urine).getByText("Sem histórico anterior")).toBeInTheDocument();
   const finding = screen.getByRole("button", { name: /CREATININA \(Urina\) 400 mg\/dL, Elevado/i });
   expect(within(finding).getByText("Urina")).toBeInTheDocument();
+});
+
+test("o laudo mostra só a própria coleta: sem coluna de histórico nem variação nos achados", () => {
+  render(<ValidatedExamReport report={report} />);
+
+  const table = screen.getByRole("table", { name: "Todos os resultados" });
+  expect(within(table).getAllByRole("columnheader").map((header) => header.textContent))
+    .toEqual(["Exame", "Resultado", "Referência"]);
+  // A API ainda manda `history` e `deltaPercent` para a web anterior; esta tela não os lê mais.
+  expect(screen.queryByText(/Histórico do paciente/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/anterior/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/281|294/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/\+91%/)).not.toBeInTheDocument();
+});
+
+test("leva ao comparativo entre coletas quando a página oferece a comparação", async () => {
+  const user = userEvent.setup();
+  const onCompare = vi.fn();
+  const { rerender } = render(<ValidatedExamReport report={report} onCompare={onCompare} />);
+
+  await user.click(screen.getByRole("button", { name: "Comparar com outras coletas" }));
+  expect(onCompare).toHaveBeenCalledTimes(1);
+
+  rerender(<ValidatedExamReport report={report} />);
+  expect(screen.queryByRole("button", { name: "Comparar com outras coletas" })).not.toBeInTheDocument();
+
+  // Laudo sem resultados estruturados não tem o que comparar.
+  rerender(<ValidatedExamReport report={{ ...report, findings: [], results: [] }} onCompare={onCompare} />);
+  expect(screen.queryByRole("button", { name: "Comparar com outras coletas" })).not.toBeInTheDocument();
 });
 
 test("mostra uma única nota quando toda confiança está ausente e não cria coluna", () => {

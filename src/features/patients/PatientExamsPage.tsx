@@ -22,9 +22,11 @@ import { Button } from "../../components/Button";
 import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { useClinicTimeZone } from "../clinic/clinicTimeZone";
+import { ExamComparisonPanel } from "./exams/ExamComparisonPanel";
 import { ExamDetailPanel } from "./exams/ExamDetailPanel";
 import { ExamListPanel } from "./exams/ExamListPanel";
 import { ExamPager } from "./exams/ExamPager";
+import type { ExamsView } from "./exams/ExamsPanelHeader";
 import { clinicalReportKeys, useClinicalExamReport } from "./exams/clinicalReportQueries";
 import { flattenExamPages } from "./exams/examList";
 import { openExamDocumentInNewTab } from "./exams/examDocument";
@@ -69,6 +71,10 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [attachedExamId, setAttachedExamId] = useState<string | null>(null);
   const selectedExamId = params.get("exame");
+  // A aba tem duas vistas: os laudos um a um e o comparativo entre coletas. A vista fica na URL
+  // para o Voltar de um laudo aberto pelo comparativo devolver o comparativo.
+  const view: ExamsView = params.get("vista") === "comparativo" ? "comparativo" : "laudos";
+  const comparisonExamId = params.get("laudo");
 
   const patient = useQuery({
     queryKey: ["patients", patientId],
@@ -153,6 +159,36 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
     }, { replace: !push });
   }, [setParams]);
   const openExam = useCallback((examId: string) => selectExam(examId, { push: true }), [selectExam]);
+
+  const changeView = useCallback((next: ExamsView) => {
+    setParams((previous) => {
+      const params = new URLSearchParams(previous);
+      if (next === "comparativo") params.set("vista", "comparativo");
+      else params.delete("vista");
+      params.delete("laudo");
+      return params;
+    }, { replace: true });
+  }, [setParams]);
+
+  /** Do laudo aberto para o comparativo, só com os exames dele. */
+  const compareExam = useCallback((examId: string) => {
+    setParams((previous) => {
+      const params = new URLSearchParams(previous);
+      params.delete("exame");
+      params.delete("acao");
+      params.set("vista", "comparativo");
+      params.set("laudo", examId);
+      return params;
+    });
+  }, [setParams]);
+
+  const clearComparisonExam = useCallback(() => {
+    setParams((previous) => {
+      const params = new URLSearchParams(previous);
+      params.delete("laudo");
+      return params;
+    }, { replace: true });
+  }, [setParams]);
 
   const openAttach = useCallback(() => {
     setParams((previous) => {
@@ -333,8 +369,20 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
         onClose={closeAttach}
       />
 
-      {!selectedExamId ? (
-        <ExamListPanel timeZone={timeZone} pages={pages} capabilities={pageCapabilities} filters={filters} isLoading={list.isLoading} error={list.error instanceof Error ? list.error : null} isFetchingNextPage={list.isFetchingNextPage} hasNextPage={list.hasNextPage} onFiltersChange={setFilters} onSelect={openExam} onLoadMore={() => void list.fetchNextPage()} onRetry={() => void list.refetch()} onAttach={openAttach} onOpenDocument={openListDocument} />
+      {!selectedExamId && view === "comparativo" ? (
+        <ExamComparisonPanel
+          patientId={patientId}
+          patientName={person.name}
+          scopeExamId={comparisonExamId}
+          scopeExamName={visibleExams.find((exam) => exam.id === comparisonExamId)?.name ?? null}
+          canAttachDocument={pageCapabilities.canAttachDocument}
+          onClearScope={clearComparisonExam}
+          onOpenExam={openExam}
+          onViewChange={changeView}
+          onAttach={openAttach}
+        />
+      ) : !selectedExamId ? (
+        <ExamListPanel timeZone={timeZone} onViewChange={changeView} pages={pages} capabilities={pageCapabilities} filters={filters} isLoading={list.isLoading} error={list.error instanceof Error ? list.error : null} isFetchingNextPage={list.isFetchingNextPage} hasNextPage={list.hasNextPage} onFiltersChange={setFilters} onSelect={openExam} onLoadMore={() => void list.fetchNextPage()} onRetry={() => void list.refetch()} onAttach={openAttach} onOpenDocument={openListDocument} />
       ) : (
         <div className={styles.openExam}>
           <ExamPager
@@ -366,7 +414,7 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
                 // Em exame validado a aplicação abre uma correção: o médico confere e valida no editor.
                 setCorrecting(true);
                 complete(applied);
-              }} onShowHistory={() => setHistoryOpen((value) => !value)} />
+              }} onShowHistory={() => setHistoryOpen((value) => !value)} onCompare={() => compareExam(selected.id)} />
               {selected.status === "Validado" && clinicalReport.isLoading ? (
                 <section className={styles.detailFeedback}><LoadingBlock label="Carregando laudo validado…" /></section>
               ) : null}

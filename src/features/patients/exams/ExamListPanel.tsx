@@ -3,7 +3,6 @@ import {
   ChevronRight,
   FileQuestion,
   FileText,
-  FileUp,
   FlaskConical,
   HeartPulse,
   Image,
@@ -19,12 +18,12 @@ import type {
   PatientExamPage,
   PatientExamSummary,
 } from "../../../api/types";
-import { Button } from "../../../components/Button";
 import { FilterChips } from "../../../components/FilterChips";
 import { fallbackTimeZone } from "../../clinic/clinicTimeZone";
 import { examDocumentUnavailableMessage } from "./examDocument";
 import { examStatusScopes, flattenExamPages, statusScopeOf, statusesForScope } from "./examList";
 import { ExamStatusBadge } from "./ExamStatusBadge";
+import { ExamsPanelHeader, type ExamsView } from "./ExamsPanelHeader";
 import styles from "./ExamListPanel.module.css";
 
 const categoryOptions: ExamCategory[] = [
@@ -51,6 +50,8 @@ export interface ExamListPanelProps {
   onLoadMore(): void;
   onRetry(): void;
   onAttach(): void;
+  /** Troca para o comparativo entre coletas; sem ele o alternador de vista não aparece. */
+  onViewChange?: (view: ExamsView) => void;
   /**
    * Abre o PDF do exame direto da lista. O documento existe em qualquer estado, inclusive quando a
    * análise por IA falhou ou nem foi pedida, e não deve depender de entrar no detalhe.
@@ -164,18 +165,14 @@ export function ExamListPanel(props: ExamListPanelProps) {
 
   return (
     <section className={styles.panel} aria-labelledby="exam-list-title">
-      <header className={styles.header}>
-        <div className={styles.heading}>
-          <h2 id="exam-list-title">Exames</h2>
-          <p>{allLoaded ? countLabel(items.length, filtered) : "Laudos e revisões do paciente."}</p>
-        </div>
-        {props.capabilities.canAttachDocument ? (
-          <Button type="button" onClick={props.onAttach}>
-            <FileUp size={17} aria-hidden="true" />
-            Anexar laudo
-          </Button>
-        ) : null}
-      </header>
+      <ExamsPanelHeader
+        titleId="exam-list-title"
+        meta={allLoaded ? countLabel(items.length, filtered) : "Laudos e revisões do paciente."}
+        view="laudos"
+        onViewChange={props.onViewChange}
+        canAttachDocument={props.capabilities.canAttachDocument}
+        onAttach={props.onAttach}
+      />
 
       <div className={styles.toolbar} role="group" aria-label="Filtros de exames">
         <div className={styles.searchWrap}>

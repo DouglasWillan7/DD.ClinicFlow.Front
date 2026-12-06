@@ -43,6 +43,8 @@ interface ExamDetailPanelProps {
   onEditRevision?: () => void;
   onApplyRegistrationReference?: () => Promise<void>;
   onShowHistory?: () => void;
+  /** Abre o comparativo entre coletas com os exames deste laudo. */
+  onCompare?: () => void;
 }
 
 function Confidence({ value }: { value: number | null }) {
@@ -138,6 +140,7 @@ export function ExamDetailPanel({
   onEditRevision,
   onApplyRegistrationReference,
   onShowHistory,
+  onCompare,
 }: ExamDetailPanelProps) {
   const [documentError, setDocumentError] = useState<string | null>(null);
   const [openingDocument, setOpeningDocument] = useState(false);
@@ -167,6 +170,7 @@ export function ExamDetailPanel({
         timeZone={timeZone}
         loadDocument={loadDocument}
         onShowHistory={onShowHistory}
+        onCompare={onCompare}
         onOpenCorrection={exam.capabilities.canOpenCorrection ? onOpenCorrection : undefined}
         onEditRevision={exam.capabilities.canEditRevision && exam.draftRevision ? onEditRevision : undefined}
         onApplyRegistrationReference={exam.capabilities.canOpenCorrection ? onApplyRegistrationReference : undefined}

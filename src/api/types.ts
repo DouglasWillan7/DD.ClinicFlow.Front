@@ -1136,6 +1136,36 @@ export interface ClinicalExamTrend {
   subtitle?: string | null;
 }
 
+/** Um resultado dentro de uma série do comparativo, com o exame de onde veio. */
+export interface ExamComparisonPoint {
+  examId: string;
+  /** Data da coleta (ISO, só a data). */
+  date: string;
+  numericValue: number | null;
+  valueText: string;
+  referenceState: ClinicalReferenceState;
+  /** Variação sobre o ponto anterior da série; nula sem dois valores numéricos seguidos. */
+  deltaPercent: number | null;
+}
+
+/**
+ * Um analito acompanhado entre coletas (mesmo analito, unidade e material). Nome, unidade e
+ * referência são os do resultado mais recente; os pontos vêm do mais antigo para o mais novo.
+ */
+export interface ExamComparisonSeries extends ExamReferenceFields {
+  key: string;
+  catalogCode: string | null;
+  name: string;
+  subtitle: string | null;
+  unit: string | null;
+  referenceText: string | null;
+  points: ExamComparisonPoint[];
+}
+
+export interface PatientExamComparison {
+  series: ExamComparisonSeries[];
+}
+
 export interface PatientClinicalSummary {
   latestReport: ClinicalExamReport | null;
   totalFindingCount: number;

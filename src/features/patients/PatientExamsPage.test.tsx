@@ -6,6 +6,7 @@ import { ApiError } from "../../api/client";
 import type { Patient } from "../../api/types";
 import { PatientExamsPage } from "./PatientExamsPage";
 import { clinicalReportKeys } from "./exams/clinicalReportQueries";
+import { comparisonPayload } from "./exams/examComparisonTestData";
 import {
   examKeys,
   normalizePatientExamDetail,
@@ -1088,4 +1089,69 @@ test("Continuar correção abre o editor da correção de um exame validado", as
 
   expect(await screen.findByRole("group", { name: "Resultado 1" })).toBeVisible();
   expect(screen.getByText("A versão validada atual permanece publicada até esta correção ser validada.")).toBeVisible();
+});
+
+function validatedExamRequest(path: string, init?: RequestInit) {
+  if (path === `/exams/patients/${patient.id}/comparison`) {
+    const payload = comparisonPayload();
+    // Os pontos de julho vêm do laudo validado da lista, para o clique abrir um exame que existe.
+    payload.series?.forEach((series) => series.points?.forEach((point) => {
+      if (point.date === "2026-07-14") point.examId = summaries[0].id;
+    }));
+    return Promise.resolve(payload);
+  }
+  if (path.startsWith(`/exams/patients/${patient.id}`) && !init?.method) {
+    return Promise.resolve(pagePayload({ items: [{ ...summaries[0], status: "Validado" }, summaries[1]] }));
+  }
+  if (path === `/exams/${summaries[0].id}` && !init?.method) {
+    return Promise.resolve(rawDetail(summaries[0].id, {
+      status: "Validado",
+      activeRevision: { ...rawDetail().draftRevision, status: "Validada" },
+      draftRevision: null,
+    }));
+  }
+  if (path === `/exams/${summaries[0].id}/report` && !init?.method) return Promise.resolve(rawClinicalReport());
+  return defaultRequest(path, init);
+}
+
+test("o comparativo é uma vista da aba: fica na URL, abre o laudo de um valor e o Voltar devolve o comparativo", async () => {
+  const user = userEvent.setup();
+  requestMock.mockImplementation(validatedExamRequest);
+  renderPage();
+
+  const views = await screen.findByRole("group", { name: "O que mostrar dos exames" });
+  expect(within(views).getByRole("button", { name: "Laudos" })).toHaveAttribute("aria-pressed", "true");
+  expect(requestMock).not.toHaveBeenCalledWith(`/exams/patients/${patient.id}/comparison`);
+
+  await user.click(within(views).getByRole("button", { name: "Comparativo" }));
+  expect(window.location.search).toBe("?vista=comparativo");
+  await user.click(await screen.findByRole("button", { name: /Glicose em jejum, 14\/07\/2026: 104 mg\/dL/ }));
+
+  expect(await screen.findByRole("table", { name: "Todos os resultados" })).toBeInTheDocument();
+  expect(window.location.search).toBe(`?vista=comparativo&exame=${summaries[0].id}`);
+
+  await user.click(screen.getByRole("button", { name: "Voltar aos exames" }));
+  expect(await screen.findByRole("button", { name: /Glicose em jejum, 14\/07\/2026/ })).toBeInTheDocument();
+  expect(window.location.search).toBe("?vista=comparativo");
+
+  await user.click(within(screen.getByRole("group", { name: "O que mostrar dos exames" })).getByRole("button", { name: "Laudos" }));
+  expect(await screen.findByRole("table", { name: "Exames" })).toBeInTheDocument();
+  expect(window.location.search).toBe("");
+});
+
+test("do laudo validado, Comparar com outras coletas abre o comparativo só com os exames dele", async () => {
+  const user = userEvent.setup();
+  requestMock.mockImplementation(validatedExamRequest);
+  renderPage(`/app/pacientes/${patient.id}/exames?exame=${summaries[0].id}`);
+
+  await user.click(await screen.findByRole("button", { name: "Comparar com outras coletas" }));
+
+  expect(await screen.findByText("Só os exames do laudo “Perfil lipídico”")).toBeInTheDocument();
+  expect(window.location.search).toBe(`?vista=comparativo&laudo=${summaries[0].id}`);
+  expect(screen.getAllByRole("rowheader").map((header) => header.textContent))
+    .toEqual(["Glicose em jejummg/dL", "CreatininaUrina · mg/dL"]);
+
+  await user.click(screen.getByRole("button", { name: "Mostrar todos os exames" }));
+  expect(window.location.search).toBe("?vista=comparativo");
+  expect(screen.getAllByRole("rowheader")).toHaveLength(4);
 });
