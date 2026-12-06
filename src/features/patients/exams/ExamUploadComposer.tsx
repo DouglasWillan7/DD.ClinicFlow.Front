@@ -70,6 +70,8 @@ export function ExamUploadComposer({
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const wasOpenRef = useRef(false);
+  // O arquivo do formulário já foi aceito pelo backend: na próxima abertura ele não volta.
+  const sentRef = useRef(false);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<ExamCategory>("Laboratório");
@@ -108,6 +110,7 @@ export function ExamUploadComposer({
 
   function resetForm() {
     resetFlight();
+    sentRef.current = false;
     setFile(null);
     setName("");
     setCategory("Laboratório");
@@ -127,6 +130,15 @@ export function ExamUploadComposer({
     if (open && !wasOpenRef.current) {
       returnFocusRef.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      // Depois de um envio aceito o modal reabre vazio. O arquivo só sobrevive quando não foi
+      // enviado, que é o caso de descartar a duplicata e voltar para reenviar o mesmo PDF.
+      if (sentRef.current) {
+        sentRef.current = false;
+        setFile(null);
+        setName("");
+        setCategory("Laboratório");
+        setWantsAnalysis(true);
+      }
       resetFlight();
     } else if (!open && wasOpenRef.current) {
       returnFocusRef.current?.focus();
@@ -206,6 +218,7 @@ export function ExamUploadComposer({
     setDuplicateId(null);
     try {
       const exam = await onUpload(body, controller.signal);
+      sentRef.current = true;
       setAcceptedExam(exam);
       onTrackChange(exam.id);
     } catch (error) {

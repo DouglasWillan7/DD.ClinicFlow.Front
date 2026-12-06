@@ -186,6 +186,45 @@ test("anexar outro volta ao formulário e para de acompanhar", async () => {
   expect(screen.getByRole("status")).toHaveTextContent("Nenhum arquivo selecionado");
 });
 
+test("reabrir depois de um envio aceito começa vazio, sem o laudo anterior", async () => {
+  const user = userEvent.setup();
+  const onUpload = vi.fn().mockResolvedValue(acceptedExam);
+  const { rerender } = render(<ExamUploadComposer {...baseProps} onUpload={onUpload} />);
+  await user.upload(screen.getByLabelText("Selecionar arquivo PDF"), pdf());
+  await user.type(screen.getByLabelText(/Nome do exame/), "Hemograma de rotina");
+  await user.selectOptions(screen.getByLabelText(/Tipo/), "Imagem");
+  await user.click(screen.getByRole("button", { name: "Enviar laudo" }));
+  await screen.findByText("Na fila de processamento");
+
+  // Fecha com o laudo em processamento e abre de novo para anexar outro.
+  rerender(<ExamUploadComposer {...baseProps} onUpload={onUpload} open={false} />);
+  rerender(<ExamUploadComposer {...baseProps} onUpload={onUpload} />);
+
+  expect(screen.getByText("Arraste o PDF aqui ou clique para escolher")).toBeVisible();
+  expect(screen.getByText("Nenhum arquivo selecionado")).toBeInTheDocument();
+  expect(screen.queryByText("laudo.pdf")).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/Nome do exame/)).toHaveValue("");
+  expect(screen.getByLabelText(/Tipo/)).toHaveValue("Laboratório");
+  await user.click(screen.getByRole("button", { name: "Enviar laudo" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Selecione o PDF do laudo.");
+  expect(onUpload).toHaveBeenCalledTimes(1);
+});
+
+test("reabrir depois de uma duplicidade mantém o PDF, que ainda não foi enviado", async () => {
+  const user = userEvent.setup();
+  const onUpload = vi.fn().mockRejectedValue(new ApiError("Duplicado", 409, { existingExamId: "exam-existing" }));
+  const { rerender } = render(<ExamUploadComposer {...baseProps} onUpload={onUpload} />);
+  await user.upload(screen.getByLabelText("Selecionar arquivo PDF"), pdf());
+  await user.click(screen.getByRole("button", { name: "Enviar laudo" }));
+  await screen.findByRole("alert");
+
+  rerender(<ExamUploadComposer {...baseProps} onUpload={onUpload} open={false} />);
+  rerender(<ExamUploadComposer {...baseProps} onUpload={onUpload} />);
+
+  expect(screen.getByText("laudo.pdf selecionado")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
 test("falha de extração oferece o caminho da recuperação", async () => {
   const user = userEvent.setup();
   const onOpenExam = vi.fn();
