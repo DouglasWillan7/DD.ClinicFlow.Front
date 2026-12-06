@@ -253,7 +253,8 @@
   color: var(--color-danger-text);
 }
 
-.flat {
+.flat,
+.neutral {
   color: var(--color-text-muted);
 }
 
@@ -262,6 +263,28 @@
   color: var(--color-text-muted);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* Ação dentro da frase do aviso: texto de link com área de toque própria. */
+.linkButton {
+  min-height: 44px;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.linkButton:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .removeButton {

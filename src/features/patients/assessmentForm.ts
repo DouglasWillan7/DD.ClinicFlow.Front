@@ -1,25 +1,19 @@
-import type { BodyMeasurementType } from "../../api/types";
-import {
-  measurementInputOrder,
-  measurementLabels,
-  measurementRanges,
-  measurementUnits,
-} from "./bodyAssessments";
+import type { AssessmentParameter } from "../../api/types";
+import { decimalPlaces, parseDecimal } from "./assessmentParameters";
 
-export type AssessmentDraft = Record<BodyMeasurementType, string>;
+/** O que foi digitado em cada campo, por id de parâmetro. Campo ausente é campo em branco. */
+export type AssessmentDraft = Record<string, string>;
 
-export const emptyDraft: AssessmentDraft = Object.fromEntries(
-  measurementInputOrder.map((type) => [type, ""]),
-) as AssessmentDraft;
+export const emptyDraft: AssessmentDraft = {};
 
 export interface MeasurementPayload {
-  type: BodyMeasurementType;
+  parameterId: string;
   value: number;
 }
 
 export interface DraftErrors {
   assessedOn?: string;
-  fields: Partial<Record<BodyMeasurementType, string>>;
+  fields: Record<string, string>;
   summary?: string;
 }
 
@@ -34,12 +28,21 @@ export function todayIso(now = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-/** Aceita "84,5" e "84.5"; devolve null quando o campo ficou em branco. */
-function parseDecimal(value: string) {
-  const trimmed = value.trim().replace(",", ".");
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : Number.NaN;
+const boundFormatter = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+
+function withUnit(value: number, unit: string) {
+  const text = boundFormatter.format(value);
+  return unit ? `${text} ${unit}` : text;
+}
+
+/** A faixa é de cada parâmetro e só barra digitação trocada; quem decide é o servidor. */
+function rangeError(parameter: AssessmentParameter, value: number) {
+  const { min, max, unit } = parameter;
+  if ((min === null || value >= min) && (max === null || value <= max)) return null;
+  if (min !== null && max !== null) {
+    return `Informe entre ${boundFormatter.format(min)} e ${withUnit(max, unit)}.`;
+  }
+  return min !== null ? `Informe ${withUnit(min, unit)} ou mais.` : `Informe até ${withUnit(max as number, unit)}.`;
 }
 
 /**
@@ -50,6 +53,7 @@ function parseDecimal(value: string) {
 export function parseAssessmentDraft(
   assessedOn: string,
   draft: AssessmentDraft,
+  parameters: AssessmentParameter[],
   today = todayIso(),
 ): DraftResult {
   const errors: DraftErrors = { fields: {} };
@@ -61,22 +65,31 @@ export function parseAssessmentDraft(
     errors.assessedOn = "A data da avaliação não pode estar no futuro.";
   }
 
-  for (const type of measurementInputOrder) {
-    const value = parseDecimal(draft[type]);
+  for (const parameter of parameters) {
+    const value = parseDecimal(draft[parameter.id] ?? "");
     if (value === null) continue;
 
     if (Number.isNaN(value)) {
-      errors.fields[type] = "Informe um número.";
+      errors.fields[parameter.id] = "Informe um número.";
       continue;
     }
 
-    const { min, max } = measurementRanges[type];
-    if (value < min || value > max) {
-      errors.fields[type] = `Informe entre ${min} e ${max} ${measurementUnits[type]}.`;
+    const outOfRange = rangeError(parameter, value);
+    if (outOfRange) {
+      errors.fields[parameter.id] = outOfRange;
       continue;
     }
 
-    measurements.push({ type, value: Number(value.toFixed(1)) });
+    // Arredondar em silêncio trocaria o número digitado por outro: 120,5 não é 121.
+    if (decimalPlaces(value) > parameter.decimals) {
+      errors.fields[parameter.id] =
+        parameter.decimals === 0
+          ? "Informe um número inteiro."
+          : `Use no máximo ${parameter.decimals} ${parameter.decimals === 1 ? "casa decimal" : "casas decimais"}.`;
+      continue;
+    }
+
+    measurements.push({ parameterId: parameter.id, value });
   }
 
   if (measurements.length === 0 && Object.keys(errors.fields).length === 0) {
@@ -88,8 +101,4 @@ export function parseAssessmentDraft(
   }
 
   return { ok: true, measurements };
-}
-
-export function fieldLabel(type: BodyMeasurementType) {
-  return `${measurementLabels[type]} (${measurementUnits[type]})`;
 }

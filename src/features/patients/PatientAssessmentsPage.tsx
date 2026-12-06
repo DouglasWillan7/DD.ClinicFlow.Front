@@ -1,23 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Plus } from "lucide-react";
-import { useMemo, useState, type CSSProperties } from "react";
+import { Plus, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ApiError } from "../../api/client";
-import type { BodyAssessment, PatientDemographic } from "../../api/types";
+import type {
+  AssessmentParameterSet,
+  BodyAssessment,
+  PatientDemographic,
+} from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
 import { Button } from "../../components/Button";
 import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
+import { AssessmentParametersDialog } from "./AssessmentParametersDialog";
 import { AssessmentsChart } from "./AssessmentsChart";
 import { AssessmentsTable } from "./AssessmentsTable";
 import type { MeasurementPayload } from "./assessmentForm";
+import { buildMetrics, buildRows, buildSeries, formatPeriod } from "./assessmentMetrics";
 import {
-  assessmentMetrics,
-  buildRows,
-  buildSeries,
-  formatPeriod,
-  type MetricId,
-} from "./assessmentMetrics";
-import { latestAssessment, latestHeightCm } from "./bodyAssessments";
+  allParameters,
+  assessmentParametersKey,
+  columnParameters,
+  formParameters,
+  heightParameterId,
+  listInPortuguese,
+  outsideWithData,
+  parameterColors,
+  tableNote,
+  unknownParameterIds,
+} from "./assessmentParameters";
+import { latestAssessment, latestValue } from "./bodyAssessments";
 import { NewAssessmentDialog } from "./NewAssessmentDialog";
 import { ClinicalAccessNotice } from "./ClinicalAccessNotice";
 import { isClinicalAccessDenied } from "./patientClinicalAccess";
@@ -32,8 +43,12 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>("tabela");
   const [chartMode, setChartMode] = useState<ChartMode>("agrupado");
-  const [hidden, setHidden] = useState<ReadonlySet<MetricId>>(new Set());
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [parametersOpen, setParametersOpen] = useState(false);
+  // Parâmetros fora da lista do médico que ele pediu para ver; o pedido vale para este paciente.
+  const [revealedFor, setRevealedFor] = useState<string | null>(null);
+  const revealOutside = revealedFor === patientId;
 
   const patient = useQuery({
     queryKey: ["patients", patientId],
@@ -42,6 +57,11 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
   const assessments = useQuery({
     queryKey: ["patients", patientId, "assessments"],
     queryFn: () => request<BodyAssessment[]>(`/assessments/patients/${patientId}`),
+  });
+  // A lista de parâmetros é do médico, não do paciente: uma leitura serve a todos.
+  const parameters = useQuery({
+    queryKey: assessmentParametersKey,
+    queryFn: () => request<AssessmentParameterSet>("/assessments/parameters"),
   });
 
   function invalidate() {
@@ -73,13 +93,31 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
   });
 
   const list = useMemo(() => assessments.data ?? [], [assessments.data]);
-  const rows = useMemo(() => buildRows(list), [list]);
-  const series = useMemo(() => buildSeries(list), [list]);
+  const set = parameters.data;
+  const outside = useMemo(() => (set ? outsideWithData(set, list) : []), [set, list]);
+  const columns = useMemo(
+    () => (set ? [...columnParameters(set), ...(revealOutside ? outside : [])] : []),
+    [set, outside, revealOutside],
+  );
+  const colors = useMemo(() => parameterColors(set ? allParameters(set) : []), [set]);
+  const metrics = useMemo(() => buildMetrics(columns, colors), [columns, colors]);
+  const rows = useMemo(() => buildRows(list, metrics), [list, metrics]);
+  const series = useMemo(() => buildSeries(list, metrics), [list, metrics]);
   const activeSeries = series.filter((item) => !hidden.has(item.metric.id));
   const period = formatPeriod(list);
   const previous = latestAssessment(list);
 
-  function toggleMetric(id: MetricId) {
+  // Medição de um parâmetro que a lista carregada não conhece: um colega o criou depois.
+  // Uma releitura por conjunto de ids basta; se continuar desconhecido, não insiste.
+  const unknown = set ? unknownParameterIds(set, list).join(",") : "";
+  const refetchedFor = useRef("");
+  useEffect(() => {
+    if (!unknown || refetchedFor.current === unknown) return;
+    refetchedFor.current = unknown;
+    void queryClient.invalidateQueries({ queryKey: assessmentParametersKey });
+  }, [unknown, queryClient]);
+
+  function toggleMetric(id: string) {
     setHidden((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
@@ -115,6 +153,25 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
       </div>
     );
   }
+
+  // Tirar um parâmetro da lista nunca esconde um dado que existe: a tela avisa e deixa mostrar.
+  const outsideNotice =
+    outside.length > 0 ? (
+      <p className={styles.tableNote}>
+        {listInPortuguese(outside.map((parameter) => parameter.name))}{" "}
+        {outside.length === 1
+          ? "está fora dos seus parâmetros e tem"
+          : "estão fora dos seus parâmetros e têm"}{" "}
+        medições neste paciente.{" "}
+        <button
+          type="button"
+          className={styles.linkButton}
+          onClick={() => setRevealedFor(revealOutside ? null : patientId)}
+        >
+          {revealOutside ? "Ocultar da tabela" : "Mostrar na tabela"}
+        </button>
+      </p>
+    ) : null;
 
   return (
     <div className={styles.content}>
@@ -156,18 +213,33 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
             </button>
           </div>
 
-          <Button type="button" onClick={() => setDialogOpen(true)}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!set}
+            onClick={() => setParametersOpen(true)}
+          >
+            <SlidersHorizontal size={17} aria-hidden="true" />
+            Parâmetros
+          </Button>
+
+          <Button type="button" disabled={!set} onClick={() => setDialogOpen(true)}>
             <Plus size={17} aria-hidden="true" />
             Nova avaliação
           </Button>
         </header>
 
-        {assessments.isLoading ? (
+        {assessments.isLoading || parameters.isLoading ? (
           <LoadingBlock label="Carregando avaliações…" />
         ) : assessments.isError ? (
           <ErrorBlock
             message="Não foi possível carregar as avaliações."
             retry={() => void assessments.refetch()}
+          />
+        ) : parameters.isError || !set ? (
+          <ErrorBlock
+            message="Não foi possível carregar os parâmetros da avaliação."
+            retry={() => void parameters.refetch()}
           />
         ) : list.length === 0 ? (
           <p className={styles.empty}>
@@ -176,6 +248,13 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
         ) : view === "tabela" ? (
           <AssessmentsTable
             rows={rows}
+            metrics={metrics}
+            note={
+              <>
+                <p className={styles.tableNote}>{tableNote(columns)}</p>
+                {outsideNotice}
+              </>
+            }
             patientName={person.name}
             onRemove={(id) => remove.mutate(id)}
             removing={remove.isPending}
@@ -215,7 +294,7 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
               <span className={styles.controlsDivider} aria-hidden="true" />
 
               <div className={styles.chips} role="group" aria-label="Métricas exibidas">
-                {assessmentMetrics.map((metric) => {
+                {metrics.map((metric) => {
                   const on = !hidden.has(metric.id);
                   return (
                     <button
@@ -247,6 +326,7 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
                 )}
               />
             )}
+            {outsideNotice}
           </>
         )}
 
@@ -260,10 +340,11 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
       </section>
 
       <NewAssessmentDialog
-        open={dialogOpen}
+        open={dialogOpen && Boolean(set)}
         patientName={person.name}
+        parameters={set ? formParameters(set) : []}
         previous={previous}
-        previousHeightCm={latestHeightCm(list)}
+        previousHeightCm={set ? latestValue(list, heightParameterId(set)) : null}
         pending={create.isPending}
         serverError={
           create.isError
@@ -278,6 +359,10 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
         }}
         onSubmit={(payload) => create.mutate(payload)}
       />
+
+      {parametersOpen && set ? (
+        <AssessmentParametersDialog set={set} onClose={() => setParametersOpen(false)} />
+      ) : null}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import clsx from "clsx";
 import { Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 import {
-  assessmentMetrics,
   describeDelta,
   deltaTone,
   formatMetricValue,
   formatSignedDelta,
+  type AssessmentMetric,
   type AssessmentRow,
 } from "./assessmentMetrics";
 import { formatDateOnly } from "./patientFormatters";
@@ -13,11 +14,17 @@ import styles from "./PatientAssessmentsPage.module.css";
 
 export function AssessmentsTable({
   rows,
+  metrics,
+  note,
   patientName,
   onRemove,
   removing,
 }: {
   rows: AssessmentRow[];
+  /** Colunas, na ordem da lista de parâmetros do médico. */
+  metrics: AssessmentMetric[];
+  /** Explicação das cores da variação e avisos sobre parâmetros fora da lista. */
+  note: ReactNode;
   patientName: string;
   onRemove(assessmentId: string): void;
   removing: boolean;
@@ -33,7 +40,7 @@ export function AssessmentsTable({
           <thead>
             <tr>
               <th scope="col">Data</th>
-              {assessmentMetrics.map((metric) => (
+              {metrics.map((metric) => (
                 <th key={metric.id} scope="col" className={styles.numericHead}>
                   <span className={styles.metricName}>{metric.label}</span>
                   <span className={styles.metricUnit}>{metric.unit}</span>
@@ -54,17 +61,17 @@ export function AssessmentsTable({
                   <span className={styles.rowNumber}>Avaliação {row.number}</span>
                 </th>
 
-                {assessmentMetrics.map((metric) => {
-                  const cell = row.cells[metric.id];
+                {metrics.map((metric) => {
+                  const cell = row.cells[metric.id] ?? { value: null, delta: null };
                   const tone = cell.delta === null ? null : deltaTone(metric, cell.delta);
                   return (
                     <td key={metric.id} className={styles.numeric}>
                       <span className={styles.cellValue}>
-                        {formatMetricValue(cell.value)}
+                        {formatMetricValue(cell.value, metric.decimals)}
                       </span>
                       {cell.delta !== null && tone ? (
                         <span className={clsx(styles.delta, styles[tone])}>
-                          {formatSignedDelta(cell.delta)}
+                          {formatSignedDelta(cell.delta, metric.decimals)}
                           <span className="srOnly"> {describeDelta(tone)}</span>
                         </span>
                       ) : null}
@@ -89,11 +96,7 @@ export function AssessmentsTable({
         </table>
       </div>
 
-      <p className={styles.tableNote}>
-        Variação relativa à avaliação anterior. Verde indica evolução favorável para a
-        métrica — perder peso, IMC, gordura e cintura; ganhar braço, antebraço, coxa e
-        panturrilha. O IMC é calculado a partir do peso e da altura registrados.
-      </p>
+      {note}
     </>
   );
 }
