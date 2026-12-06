@@ -166,14 +166,16 @@
   color: var(--color-text-disabled);
 }
 
-.calendarDay.busyDay:disabled .dayCircle {
+/* Sem horário livre. Na Agenda o dia com consultas abre mesmo assim e mantém a marca. */
+.calendarDay.busyDay .dayCircle {
   color: var(--color-danger-text);
   background: var(--busy-day);
   text-decoration: line-through;
 }
 
 /* Dia aberto na Agenda que ficou indisponível (bloqueado, lotado): segue marcado como atual. */
-.calendarDay[aria-pressed="true"]:disabled .dayCircle {
+.calendarDay[aria-pressed="true"]:disabled .dayCircle,
+.calendarDay[aria-pressed="true"].busyDay .dayCircle {
   color: var(--color-surface);
   background: var(--color-primary);
   text-decoration: none;

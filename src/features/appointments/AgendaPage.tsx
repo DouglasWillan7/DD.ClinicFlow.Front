@@ -625,7 +625,7 @@ export function AgendaPage({
               selectedDate={day}
               days={[]}
               timeZoneId={timeZone}
-              pastDatesSelectable={false}
+              appointmentDaysSelectable={false}
               countByDate={countByDate}
               onMonthChange={setMonth}
               onDateChange={changeDay}
@@ -647,7 +647,7 @@ export function AgendaPage({
               selectedDate={day}
               days={monthAvailability.data.days}
               timeZoneId={monthAvailability.data.timeZoneId}
-              pastDatesSelectable
+              appointmentDaysSelectable
               countByDate={countByDate}
               onMonthChange={setMonth}
               onDateChange={changeDay}
