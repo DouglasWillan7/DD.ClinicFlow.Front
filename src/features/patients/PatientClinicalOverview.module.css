@@ -215,16 +215,10 @@
   font-weight: 700;
 }
 
-.reference,
-.delta {
+.reference {
   color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1.4;
-}
-
-.delta {
-  color: var(--color-text-body);
-  font-weight: 600;
 }
 
 .reportMeta {

@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import {
   analyteLabel,
   clinicalTrendKey,
-  formatDelta,
   normalizeClinicalExamReport,
   referenceStateLabel,
 } from "./clinicalReport";
@@ -105,9 +104,5 @@ describe("clinical report helpers", () => {
     expect(clinicalTrendKey(trend)).toBe("CREATININA|unit:MG/DL");
     expect(analyteLabel("Creatinina", " Urina ")).toBe("Creatinina (Urina)");
     expect(analyteLabel("Creatinina", null)).toBe("Creatinina");
-  });
-
-  test("não calcula delta quando a coleta anterior vale zero", () => {
-    expect(formatDelta(null)).toBeNull();
   });
 });
