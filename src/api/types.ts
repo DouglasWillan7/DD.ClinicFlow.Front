@@ -508,7 +508,7 @@ export interface ConsultationNote {
   canEdit: boolean;
 }
 
-/** GET /consultations/{appointmentId}/record: relato manual e as notas que quem pede pode ler. */
+/** GET /consultations/{appointmentId}/record: evolução manual e as notas que quem pede pode ler. */
 export interface ConsultationRecord {
   appointmentId: string;
   manualText: string;

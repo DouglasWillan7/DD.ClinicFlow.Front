@@ -204,7 +204,7 @@ test("separa as consultas em aberto das anteriores e identifica o atendimento do
   expect(past[1]).toHaveTextContent("Realizada");
   // A linha diz o que ficou registrado; a consulta cancelada não tem o que dizer.
   expect(past[1]).toHaveTextContent("Transcrição");
-  expect(past[1]).toHaveTextContent("Relato");
+  expect(past[1]).toHaveTextContent("Evolução");
   expect(past[1]).toHaveTextContent("1 ponto");
   expect(past[1]).toHaveTextContent("1 nota");
   expect(past[0]).not.toHaveTextContent("nota");
@@ -270,16 +270,16 @@ test("consulta aguardando o paciente explica por que não dá para iniciar", asy
   expect(screen.queryByRole("button", { name: "Iniciar atendimento" })).not.toBeInTheDocument();
 });
 
-test("atendimento de colega abre no resumo e separa relato, transcrição e notas em abas, sem escrita", async () => {
+test("atendimento de colega abre no resumo e separa evolução, transcrição e notas em abas, sem escrita", async () => {
   const user = userEvent.setup();
   renderPage(`?atendimento=${colleagueId}`);
 
   expect(await screen.findByText("Atendimento de Dr. Rafael Moura")).toBeVisible();
   const tabs = within(screen.getByRole("tablist", { name: "Partes do registro" })).getAllByRole("tab");
-  expect(tabs.map((tab) => tab.textContent)).toEqual(["Resumo", "Relato", "Transcrição", "Notas1"]);
+  expect(tabs.map((tab) => tab.textContent)).toEqual(["Resumo", "Evolução", "Transcrição", "Notas1"]);
   expect(tabs[0]).toHaveAttribute("aria-selected", "true");
 
-  // Resumo: o tema do ponto em destaque, o começo do relato e a última nota pública.
+  // Resumo: o tema do ponto em destaque, o começo da evolução e a última nota pública.
   const summary = screen.getByRole("tabpanel", { name: "Resumo" });
   expect(await within(summary).findByText("Queimação depois das refeições há 2 meses.")).toBeVisible();
   // O tema aparece uma vez só, com os dois pontos dele embaixo, mesmo falados em momentos diferentes.
@@ -291,8 +291,8 @@ test("atendimento de colega abre no resumo e separa relato, transcrição e nota
   expect(within(summary).queryByText(/Nega perda de peso/)).not.toBeInTheDocument();
   expect(within(summary).getByText("Encaminhada para gastroenterologia.")).toBeVisible();
 
-  await user.click(within(summary).getByRole("button", { name: "Ler relato completo" }));
-  expect(screen.getByRole("tabpanel", { name: "Relato" })).toHaveTextContent("Nega perda de peso e disfagia.");
+  await user.click(within(summary).getByRole("button", { name: "Ler evolução completa" }));
+  expect(screen.getByRole("tabpanel", { name: "Evolução" })).toHaveTextContent("Nega perda de peso e disfagia.");
 
   await user.click(screen.getByRole("tab", { name: "Transcrição" }));
   const transcript = screen.getByRole("region", { name: "Transcrição do atendimento" });

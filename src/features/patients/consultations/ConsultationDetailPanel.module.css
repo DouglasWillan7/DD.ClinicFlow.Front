@@ -147,7 +147,7 @@
   font-weight: 400;
 }
 
-/* Abas do registro: resumo, relato, transcrição e notas. Rolam na horizontal se faltar largura. */
+/* Abas do registro: resumo, evolução, transcrição e notas. Rolam na horizontal se faltar largura. */
 .tabs {
   display: flex;
   min-width: 0;

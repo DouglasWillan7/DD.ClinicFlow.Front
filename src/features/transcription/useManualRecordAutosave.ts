@@ -6,11 +6,11 @@ import { consultationKeys } from "../patients/consultations/consultationQueries"
 
 export type ManualSaveState = "idle" | "pending" | "saving" | "saved" | "error";
 
-/** Espera depois da última tecla antes de enviar o relato. */
+/** Espera depois da última tecla antes de enviar a evolução. */
 export const manualAutosaveDelayMs = 1200;
 
 /**
- * Relato manual salvo sozinho enquanto o médico escreve: um envio por vez, sempre do texto mais
+ * Evolução manual salva sozinha enquanto o médico escreve: um envio por vez, sempre do texto mais
  * recente, e `flush` para garantir o envio antes de finalizar o atendimento. Até a primeira
  * edição o texto exibido acompanha o servidor; depois, o que está na tela é a fonte da verdade.
  */

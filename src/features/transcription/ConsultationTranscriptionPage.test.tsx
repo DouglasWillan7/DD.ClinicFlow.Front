@@ -107,7 +107,7 @@ let recordPayload: {
 let transcriptionAvailable: boolean;
 
 /**
- * Rotas do registro (relato, notas e disponibilidade da IA) que toda tela de atendimento consulta;
+ * Rotas do registro (evolução, notas e disponibilidade da IA) que toda tela de atendimento consulta;
  * os testes que trocam o mock de requisições continuam respondendo a elas.
  */
 function withRecordRoutes(
@@ -674,7 +674,7 @@ function mockInProgress(extra?: (path: string, init?: RequestInit) => Promise<un
   }));
 }
 
-test("salva o relato manual ao sair do campo e mostra quando foi salvo", async () => {
+test("salva a evolução manual ao sair do campo e mostra quando foi salva", async () => {
   mockInProgress((path, init) => {
     if (path === `/consultations/${appointmentId}/record/manual` && init?.method === "PUT") {
       const body = JSON.parse(String(init.body)) as { text: string };
@@ -689,8 +689,8 @@ test("salva o relato manual ao sair do campo e mostra quando foi salvo", async (
   const user = userEvent.setup();
   renderPage();
 
-  await user.click(await screen.findByRole("tab", { name: /Relato manual/ }));
-  const field = await screen.findByRole("textbox", { name: "Relato do atendimento" });
+  await user.click(await screen.findByRole("tab", { name: /Evolução manual/ }));
+  const field = await screen.findByRole("textbox", { name: "Evolução do atendimento" });
   await user.type(field, "Queixa: azia à noite");
   await user.tab();
 
@@ -700,20 +700,20 @@ test("salva o relato manual ao sair do campo e mostra quando foi salvo", async (
       body: JSON.stringify({ text: "Queixa: azia à noite" }),
     }),
   );
-  expect(await screen.findByText(/^Salvo às/)).toBeVisible();
-  expect(screen.getByRole("tab", { name: /Relato manual/ })).toContainElement(
+  expect(await screen.findByText(/^Salva às/)).toBeVisible();
+  expect(screen.getByRole("tab", { name: /Evolução manual/ })).toContainElement(
     screen.getByLabelText("com conteúdo"),
   );
 });
 
-test("sem transcrição disponível abre o relato manual e não oferece gravação", async () => {
+test("sem transcrição disponível abre a evolução manual e não oferece gravação", async () => {
   transcriptionAvailable = false;
   mockInProgress();
   const user = userEvent.setup();
   renderPage();
 
-  expect(await screen.findByRole("tab", { name: /Relato manual/ })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByRole("textbox", { name: "Relato do atendimento" })).toBeVisible();
+  expect(await screen.findByRole("tab", { name: /Evolução manual/ })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("textbox", { name: "Evolução do atendimento" })).toBeVisible();
 
   await user.click(screen.getByRole("tab", { name: /Transcrição por IA/ }));
   expect(screen.getByText("Transcrição por IA indisponível")).toBeVisible();
