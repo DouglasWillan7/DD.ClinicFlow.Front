@@ -1,5 +1,6 @@
 import {
   CalendarClock,
+  CheckCheck,
   CheckCircle2,
   CircleAlert,
   MessageCircleCheck,
@@ -20,7 +21,14 @@ const visuals: Record<
   neutral: { tone: "neutral", icon: CalendarClock },
 };
 
-/** Tom e ícone do estado da consulta: o estado nunca é comunicado só por cor. */
-export function appointmentStatusVisual(status: AppointmentStatus) {
-  return visuals[appointmentStatusTone(status)];
+/**
+ * Tom e ícone do estado da consulta: o estado nunca é comunicado só por cor. Com a presença
+ * confirmada pelo paciente, o visto vira duplo.
+ */
+export function appointmentStatusVisual(
+  status: AppointmentStatus,
+  attendanceConfirmed = false,
+) {
+  const visual = visuals[appointmentStatusTone(status)];
+  return attendanceConfirmed ? { ...visual, icon: CheckCheck } : visual;
 }

@@ -364,6 +364,11 @@ export interface Appointment {
   actualStartUtc?: string | null;
   actualEndUtc?: string | null;
   version?: number;
+  /**
+   * Quando o paciente respondeu ao lembrete que vai comparecer. Independe do estado: uma
+   * consulta `Confirmed` (com autorização de dados) pode ainda não ter a presença confirmada.
+   */
+  attendanceConfirmedAtUtc?: string | null;
 }
 
 export type PatientActionType =
@@ -442,6 +447,27 @@ export interface PatientActionPublicView {
   requestedAtUtc: string;
   expiresAtUtc: string;
   challengeStatus: ChallengeStatus;
+}
+
+export type AppointmentAttendanceState =
+  | "AwaitingResponse"
+  | "Confirmed"
+  | "Cancelled"
+  | "Closed";
+
+/** Página pública aberta pelo link dos lembretes de consulta: sem identificadores nem dados do paciente. */
+export interface AppointmentAttendancePublicView {
+  state: AppointmentAttendanceState;
+  canConfirm: boolean;
+  canDecline: boolean;
+  clinicName: string;
+  doctorName: string;
+  doctorSpecialty: string | null;
+  scheduledStartUtc: string;
+  scheduledEndUtc: string;
+  timeZoneId: string;
+  clinicAddress: string | null;
+  type: AppointmentType;
 }
 
 export type TranscriptionSessionStatus = "Starting" | "Recording" | "Paused" | "StopRequested" | "Draining" | "Recovering" | "Completed" | "Failed";

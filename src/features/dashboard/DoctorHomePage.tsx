@@ -38,7 +38,7 @@ import {
   parseDateOnly,
 } from "../appointments/appointmentLabels";
 import {
-  appointmentStatusLabels,
+  appointmentStatusLabel,
   canOpenClinicalAppointment,
   isAppointmentCancelled,
   isAppointmentCompleted,
@@ -367,7 +367,7 @@ export function DoctorHomePage() {
                       type="button"
                       className={clsx(styles.appointmentRow, active && styles.activeRow)}
                       onClick={() => navigate(`/app/pacientes/${appointment.patientId}`)}
-                      aria-label={`${formatInTimeZone(appointment.startUtc, timeZone, "HH:mm")}, ${appointment.patientName}, ${active ? "em atendimento" : appointmentStatusLabels[appointment.status]}`}
+                      aria-label={`${formatInTimeZone(appointment.startUtc, timeZone, "HH:mm")}, ${appointment.patientName}, ${active ? "em atendimento" : appointmentStatusLabel(appointment)}`}
                     >
                       <span className={styles.appointmentTime}>
                         <strong>{formatInTimeZone(appointment.startUtc, timeZone, "HH:mm")}</strong>
@@ -389,7 +389,10 @@ export function DoctorHomePage() {
                           Em atendimento
                         </span>
                       ) : (
-                        <AppointmentStatusBadge status={appointment.status} />
+                        <AppointmentStatusBadge
+                          status={appointment.status}
+                          attendanceConfirmedAtUtc={appointment.attendanceConfirmedAtUtc}
+                        />
                       )}
                     </button>
                   </li>
@@ -474,7 +477,10 @@ export function DoctorHomePage() {
                           {formatInTimeZone(appointment.startUtc, timeZone, "EEEE, HH:mm", { locale: ptBR })}
                         </small>
                       </span>
-                      <AppointmentStatusBadge status={appointment.status} />
+                      <AppointmentStatusBadge
+                          status={appointment.status}
+                          attendanceConfirmedAtUtc={appointment.attendanceConfirmedAtUtc}
+                        />
                     </button>
                   </li>
                 ))}

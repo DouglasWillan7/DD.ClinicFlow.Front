@@ -81,6 +81,33 @@ describe("App routing", () => {
     expect(window.location.pathname).toBe("/cadastro");
   });
 
+  test("abre o link do lembrete de consulta sem exigir sessão", async () => {
+    window.history.replaceState({}, "", "/consulta/opaque-reference");
+    apiRequest.mockResolvedValue({
+      state: "AwaitingResponse",
+      canConfirm: true,
+      canDecline: true,
+      clinicName: "Clínica Horizonte",
+      doctorName: "Dra. Helena Costa",
+      doctorSpecialty: null,
+      scheduledStartUtc: "2026-12-11T13:00:00Z",
+      scheduledEndUtc: "2026-12-11T13:30:00Z",
+      timeZoneId: "America/Sao_Paulo",
+      clinicAddress: null,
+      type: "InPerson",
+    });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Você vem à consulta?" }),
+    ).toBeVisible();
+    expect(window.location.pathname).toBe("/consulta/opaque-reference");
+    expect(apiRequest).toHaveBeenCalledWith(
+      "/public/appointment-attendance/opaque-reference",
+    );
+  });
+
   test("abre a ação pública sem exigir sessão", async () => {
     window.history.replaceState({}, "", "/acao-paciente/opaque-reference");
     apiRequest.mockResolvedValue({

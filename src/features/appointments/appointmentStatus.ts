@@ -1,4 +1,4 @@
-import type { AppointmentStatus } from "../../api/types";
+import type { Appointment, AppointmentStatus } from "../../api/types";
 
 export const appointmentStatusLabels: Record<AppointmentStatus, string> = {
   AwaitingPatientAction: "Aguardando confirmação do paciente",
@@ -9,6 +9,26 @@ export const appointmentStatusLabels: Record<AppointmentStatus, string> = {
   Cancelled: "Cancelada",
   NoShow: "Não compareceu",
 };
+
+type AttendanceFields = Pick<Appointment, "status" | "attendanceConfirmedAtUtc">;
+
+/**
+ * O paciente respondeu ao lembrete que vai comparecer. Só conta na consulta confirmada: nos
+ * outros estados o que a equipe precisa ler é o próprio estado.
+ */
+export function hasConfirmedAttendance(appointment: AttendanceFields) {
+  return (
+    appointment.status === "Confirmed" &&
+    Boolean(appointment.attendanceConfirmedAtUtc)
+  );
+}
+
+/** Rótulo do estado como a equipe lê na agenda, com a resposta do paciente ao lembrete. */
+export function appointmentStatusLabel(appointment: AttendanceFields) {
+  return hasConfirmedAttendance(appointment)
+    ? "Presença confirmada"
+    : appointmentStatusLabels[appointment.status];
+}
 
 export function appointmentStatusTone(status: AppointmentStatus) {
   if (status === "Confirmed" || status === "Completed") {
