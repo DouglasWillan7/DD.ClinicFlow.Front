@@ -227,7 +227,7 @@ test("comunica resultados elevados, baixos e limítrofes com texto além da cor"
 
 test.each([
   ["normal", "Normal", "lucide-circle-check"],
-  ["indeterminado", "Indeterminado", "lucide-circle-question-mark"],
+  ["indeterminado", "Sem classificação", "lucide-circle-question-mark"],
   ["elevado", "Elevado", "lucide-arrow-up"],
   ["baixo", "Baixo", "lucide-arrow-down"],
   ["limítrofe", "Limítrofe", "lucide-arrow-right"],
@@ -549,4 +549,107 @@ test("acompanha o scroll natural na navegação local com aria-current", () => {
   unmount();
   expect(disconnect).toHaveBeenCalledOnce();
   Reflect.deleteProperty(window, "IntersectionObserver");
+});
+
+test("resultado com faixa aplicada mostra a faixa e o critério, e sem referência deixa de ser indeterminado", () => {
+  render(
+    <ValidatedExamReport
+      report={{
+        ...report,
+        findings: [],
+        notes: [],
+        results: [
+          {
+            ...report.results[0],
+            id: "result-psa",
+            name: "PSA total",
+            referenceState: "normal",
+            referenceText: "Inferior a 2,50 ng/mL",
+            referenceCriterion: "Homens, até 60 anos",
+            referenceSelection: "aplicada",
+            referenceOptions: [
+              { group: "Homens", label: "Até 60 anos", rangeText: "Inferior a 2,50 ng/mL", applied: true, relevant: false },
+              { group: "Homens", label: "Acima de 60 anos", rangeText: "Inferior a 4,00 ng/mL", applied: false, relevant: false },
+            ],
+          },
+          {
+            ...report.results[0],
+            id: "result-vpm",
+            name: "VPM",
+            referenceState: "indeterminado",
+            referenceText: null,
+          },
+        ],
+      }}
+    />,
+  );
+
+  const psa = screen.getByRole("row", { name: /PSA total.*Normal/i });
+  expect(within(psa).getByText("Inferior a 2,50 ng/mL")).toBeVisible();
+  expect(within(psa).getByText("Homens, até 60 anos")).toBeVisible();
+  // O nome acessível leva o analito (e o material, quando o laudo informa) para distinguir as linhas.
+  expect(within(psa).getByRole("button", { name: /^Ver as 2 faixas do laudo de PSA total/ })).toHaveTextContent("Ver as 2 faixas do laudo");
+  const vpm = screen.getByRole("row", { name: /VPM.*Sem referência/i });
+  expect(within(vpm).getByText("Sem referência")).toHaveAttribute("data-state", "indeterminado");
+  expect(within(vpm).getByText("Não informada")).toBeVisible();
+});
+
+test("laudo que diverge do cadastro avisa acima da tabela e só oferece aplicar a quem pode corrigir", async () => {
+  const user = userEvent.setup();
+  const onApply = vi.fn().mockResolvedValue(undefined);
+  const diverging = {
+    ...report,
+    referenceContext: { patientMismatch: true, pendingCount: 1, registrationApplied: false },
+    results: [{
+      ...report.results[0],
+      referenceState: "indeterminado" as const,
+      referenceText: null,
+      referenceSelection: "divergente" as const,
+      referenceOptions: [
+        { group: null, label: "Homens", rangeText: "23,9 a 336,2 ng/mL", applied: false, relevant: false },
+        { group: null, label: "Mulheres", rangeText: "11,0 a 306,8 ng/mL", applied: false, relevant: false },
+      ],
+    }],
+  };
+  const { rerender } = render(
+    <ValidatedExamReport
+      report={{ ...diverging, capabilities: { ...report.capabilities, canOpenCorrection: true } }}
+      onApplyRegistrationReference={onApply}
+    />,
+  );
+
+  const notice = screen.getByRole("complementary", { name: "Faixas de referência e cadastro do paciente" });
+  expect(notice).toHaveTextContent("As faixas por sexo e idade não foram aplicadas a 1 resultado.");
+  expect(screen.getByText("Faixa por sexo e idade não aplicada")).toBeVisible();
+  expect(screen.getByText("Sem classificação")).toBeVisible();
+  await user.click(within(notice).getByRole("button", { name: "Aplicar faixas pelo cadastro" }));
+  expect(onApply).toHaveBeenCalledTimes(1);
+
+  rerender(
+    <ValidatedExamReport
+      report={{ ...diverging, capabilities: { ...report.capabilities, canOpenCorrection: false } }}
+      onApplyRegistrationReference={onApply}
+    />,
+  );
+  expect(screen.getByRole("complementary", { name: "Faixas de referência e cadastro do paciente" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Aplicar faixas pelo cadastro" })).not.toBeInTheDocument();
+});
+
+test("falha ao aplicar as faixas pelo cadastro aparece no aviso e o laudo continua na tela", async () => {
+  const user = userEvent.setup();
+  render(
+    <ValidatedExamReport
+      report={{
+        ...report,
+        capabilities: { ...report.capabilities, canOpenCorrection: true },
+        referenceContext: { patientMismatch: true, pendingCount: 2, registrationApplied: false },
+      }}
+      onApplyRegistrationReference={() => Promise.reject(new Error("O exame foi alterado por outro usuário. Recarregue os dados atuais."))}
+    />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Aplicar faixas pelo cadastro" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("O exame foi alterado por outro usuário.");
+  expect(screen.getByRole("table", { name: "Todos os resultados" })).toBeVisible();
 });

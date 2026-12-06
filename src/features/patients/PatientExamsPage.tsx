@@ -9,6 +9,7 @@ import type {
   ClassifyExamRequest,
   DiscardFailedExamRequest,
   ExamListFilters,
+  ApplyExamReferenceContextRequest,
   OpenExamRevisionRequest,
   PatientDemographic,
   PatientExamDetail,
@@ -60,6 +61,9 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
   const [params, setParams] = useSearchParams();
   const [filters, setFilters] = useState({ ...initialFilters });
   const [openingCorrection, setOpeningCorrection] = useState(false);
+  // Exame validado com correção em rascunho: o laudo validado continua sendo a tela padrão, e o
+  // editor da correção abre a pedido ("Continuar correção", iniciar correção, aplicar faixas).
+  const [correctingExamId, setCorrectingExamId] = useState<string | null>(null);
   const [correctionReason, setCorrectionReason] = useState("");
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -88,6 +92,8 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
     queryFn: async () => normalizePatientExamDetail(await request<PatientExamDetailTransport>(`/exams/${selectedExamId}`)),
   });
   const selected = detail.data;
+  const correctingValidated = selected?.status === "Validado" && correctingExamId === selected.id;
+  const setCorrecting = (value: boolean) => setCorrectingExamId(value ? selectedExamId : null);
 
   // Enquanto o modal de anexo acompanha a extração, o detalhe é buscado por conta
   // própria: o realtime invalida esta chave e o intervalo cobre queda de conexão.
@@ -253,6 +259,16 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
     }));
   }
 
+  /** O laudo diverge do cadastro e o médico manda aplicar as faixas pelo cadastro. */
+  async function applyRegistrationReference() {
+    if (!selectedExamId || !detail.data) throw new Error("Exame não selecionado.");
+    const body: ApplyExamReferenceContextRequest = { expectedVersion: detail.data.version };
+    return normalizePatientExamDetail(await request<PatientExamDetailTransport>(
+      `/exams/${selectedExamId}/reference-context/apply`,
+      { method: "POST", body: JSON.stringify(body) },
+    ));
+  }
+
   async function openCorrection() {
     if (!selectedExamId || !detail.data) return;
     if (!correctionReason.trim()) {
@@ -265,6 +281,7 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
       const result = normalizePatientExamDetail(await request<PatientExamDetailTransport>(`/exams/${selectedExamId}/revisions`, { method: "POST", body: JSON.stringify(body) }));
       setOpeningCorrection(false);
       setCorrectionReason("");
+      setCorrecting(true);
       complete(result);
     } catch (error) {
       setCorrectionError(error instanceof Error ? error.message : "Não foi possível iniciar a correção.");
@@ -330,7 +347,7 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
             <section className={styles.detailFeedback}><LoadingBlock label="Carregando o exame…" /></section>
           ) : detail.isError || !selected ? (
             <section className={styles.detailFeedback}><ErrorBlock message="Não foi possível carregar este exame." retry={() => void detail.refetch()} /></section>
-          ) : selected.status === "Em revisão" && selected.draftRevision && selected.capabilities.canEditRevision ? (
+          ) : (selected.status === "Em revisão" || correctingValidated) && selected.draftRevision && selected.capabilities.canEditRevision ? (
             <ExamRevisionEditor
               exam={selected}
               loadDocument={loadSelectedDocument}
@@ -340,10 +357,16 @@ export function PatientExamsPage({ patientId }: { patientId: string }) {
               onDiscard={discardFailedExam}
               onCompleted={complete}
               onReload={() => void detail.refetch()}
+              onApplyRegistrationReference={applyRegistrationReference}
             />
           ) : (
             <>
-              <ExamDetailPanel exam={selected} timeZone={timeZone} report={selected.status === "Validado" ? clinicalReport.data : undefined} loadDocument={loadSelectedDocument} analysisAvailability={analysisAvailability.data ?? null} onRetry={reprocessExam} onDiscard={discardFailedExam} onReload={() => void detail.refetch()} onOpenCorrection={() => setOpeningCorrection(true)} onEditRevision={() => document.getElementById("exam-revision-editor")?.focus()} onShowHistory={() => setHistoryOpen((value) => !value)} />
+              <ExamDetailPanel exam={selected} timeZone={timeZone} report={selected.status === "Validado" ? clinicalReport.data : undefined} loadDocument={loadSelectedDocument} analysisAvailability={analysisAvailability.data ?? null} onRetry={reprocessExam} onDiscard={discardFailedExam} onReload={() => void detail.refetch()} onOpenCorrection={() => setOpeningCorrection(true)} onEditRevision={() => setCorrecting(true)} onApplyRegistrationReference={async () => {
+                const applied = await applyRegistrationReference();
+                // Em exame validado a aplicação abre uma correção: o médico confere e valida no editor.
+                setCorrecting(true);
+                complete(applied);
+              }} onShowHistory={() => setHistoryOpen((value) => !value)} />
               {selected.status === "Validado" && clinicalReport.isLoading ? (
                 <section className={styles.detailFeedback}><LoadingBlock label="Carregando laudo validado…" /></section>
               ) : null}

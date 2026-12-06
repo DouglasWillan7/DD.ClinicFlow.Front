@@ -724,6 +724,9 @@
     font-size: 12px;
     font-weight: 600;
   }
+  /* Valor, estado e confiança ficam empilhados na coluna do valor, como no desktop. Sem isto o
+     estado caía na coluna do rótulo, onde "Sem classificação" não cabe em uma linha. */
+  .resultsTable td:nth-child(2) > * { grid-column: 2; }
   .resultsTable tbody tr:last-child td { border-bottom: 1px solid var(--color-border-hairline); }
   .resultsTable tbody tr td:last-child { border-bottom: 0; }
   .actions { align-items: stretch; flex-direction: column; }

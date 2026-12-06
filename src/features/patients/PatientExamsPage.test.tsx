@@ -974,3 +974,118 @@ test("Voltar aos exames remove somente o exame da query", async () => {
   await user.click(await screen.findByRole("button", { name: "Voltar aos exames" }));
   await waitFor(() => expect(window.location.search).toBe("?origem=atalho"));
 });
+
+function validatedWithPendingReference() {
+  const pendingResult = {
+    id: "result-1", order: 0, catalogCode: null, name: "Ferritina", numericValue: 98, textValue: "98,0", unit: "ng/mL",
+    referenceText: null, outOfRangeSuggestion: null, confidence: 0.99, referenceState: "indeterminado",
+    referenceSelection: "divergente",
+    referenceOptions: [
+      { group: null, label: "Homens", rangeText: "23,9 a 336,2 ng/mL", applied: false, relevant: false },
+      { group: null, label: "Mulheres", rangeText: "11,0 a 306,8 ng/mL", applied: false, relevant: false },
+    ],
+  };
+  const activeRevision = {
+    ...rawDetail().draftRevision,
+    status: "Validada",
+    validatedByUserId: doctorUserId,
+    validatedAtUtc: "2026-08-09T14:30:00Z",
+    structuredResults: [pendingResult],
+    referenceContext: { patientMismatch: true, pendingCount: 1, registrationApplied: false },
+  };
+  const validated = rawDetail(summaries[0].id, {
+    status: "Validado",
+    version: 3,
+    activeRevision,
+    draftRevision: null,
+    capabilities: { ...capabilities, canOpenCorrection: true },
+  });
+  const correction = {
+    ...activeRevision,
+    id: "revision-2",
+    number: 2,
+    status: "Rascunho",
+    correctionReason: "Faixas de referência aplicadas pelo cadastro do paciente.",
+    validatedByUserId: null,
+    validatedAtUtc: null,
+    referenceContext: { patientMismatch: true, pendingCount: 0, registrationApplied: true },
+    structuredResults: [{
+      ...pendingResult,
+      id: "result-2",
+      referenceText: "23,9 a 336,2 ng/mL",
+      referenceCriterion: "Homens",
+      referenceSelection: "aplicada",
+      referenceState: "normal",
+      referenceOptions: pendingResult.referenceOptions.map((option, index) => ({ ...option, applied: index === 0 })),
+    }],
+  };
+  const corrected = rawDetail(summaries[0].id, {
+    status: "Validado",
+    version: 5,
+    activeRevision,
+    draftRevision: correction,
+    capabilities: { ...capabilities, canOpenCorrection: false },
+  });
+  const report = rawClinicalReport({
+    referenceContext: activeRevision.referenceContext,
+    findings: [],
+    results: [{
+      id: "result-1", catalogCode: null, name: "Ferritina", subtitle: null, numericValue: 98, valueText: "98,0", unit: "ng/mL",
+      referenceText: null, detailedReferenceText: null, referenceState: "indeterminado", confidence: 0.99, deltaPercent: null, history: [],
+      referenceSelection: "divergente", referenceOptions: pendingResult.referenceOptions,
+    }],
+  });
+  return { validated, corrected, report };
+}
+
+test("aplicar faixas pelo cadastro em exame validado chama a rota com a versão atual e abre a correção para validar", async () => {
+  const user = userEvent.setup();
+  const { validated, corrected, report } = validatedWithPendingReference();
+  let current = validated;
+  requestMock.mockImplementation((path: string, init?: RequestInit) => {
+    if (path === `/exams/${summaries[0].id}` && !init?.method) return Promise.resolve(current);
+    if (path === `/exams/${summaries[0].id}/report` && !init?.method) return Promise.resolve(report);
+    if (path === `/exams/${summaries[0].id}/reference-context/apply` && init?.method === "POST") {
+      current = corrected;
+      return Promise.resolve(corrected);
+    }
+    return defaultRequest(path, init);
+  });
+  renderPage(`/app/pacientes/${patient.id}/exames?exame=${summaries[0].id}`);
+
+  const notice = await screen.findByRole("complementary", { name: "Faixas de referência e cadastro do paciente" });
+  expect(screen.getByText("Faixa por sexo e idade não aplicada")).toBeVisible();
+  await user.click(within(notice).getByRole("button", { name: "Aplicar faixas pelo cadastro" }));
+
+  // Em exame validado a mudança é uma correção: o médico cai no editor, com a faixa já aplicada.
+  expect(await screen.findByText("A versão validada atual permanece publicada até esta correção ser validada.")).toBeVisible();
+  expect(requestMock).toHaveBeenCalledWith(
+    `/exams/${summaries[0].id}/reference-context/apply`,
+    { method: "POST", body: JSON.stringify({ expectedVersion: 3 }) },
+  );
+  const result = screen.getByRole("group", { name: "Resultado 1" });
+  expect(within(result).getByText("23,9 a 336,2 ng/mL")).toBeVisible();
+  expect(within(result).getByText("Homens")).toBeVisible();
+  expect(screen.getByText("Faixas por sexo e idade aplicadas pelo cadastro.")).toBeVisible();
+  expect(screen.getByLabelText("Motivo da correção")).toHaveValue("Faixas de referência aplicadas pelo cadastro do paciente.");
+});
+
+test("Continuar correção abre o editor da correção de um exame validado", async () => {
+  const user = userEvent.setup();
+  const { corrected, report } = validatedWithPendingReference();
+  requestMock.mockImplementation((path: string, init?: RequestInit) => {
+    if (path === `/exams/${summaries[0].id}` && !init?.method) return Promise.resolve(corrected);
+    if (path === `/exams/${summaries[0].id}/report` && !init?.method) return Promise.resolve(report);
+    return defaultRequest(path, init);
+  });
+  renderPage(`/app/pacientes/${patient.id}/exames?exame=${summaries[0].id}`);
+
+  // O laudo validado continua sendo a tela padrão enquanto a correção não é validada.
+  expect(await screen.findByRole("table", { name: "Todos os resultados" })).toBeVisible();
+  expect(screen.queryByRole("group", { name: "Resultado 1" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Continuar correção" }));
+
+  expect(await screen.findByRole("group", { name: "Resultado 1" })).toBeVisible();
+  expect(screen.getByText("A versão validada atual permanece publicada até esta correção ser validada.")).toBeVisible();
+});

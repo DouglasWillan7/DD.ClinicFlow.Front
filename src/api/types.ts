@@ -826,6 +826,43 @@ export type ClinicalReferenceState =
   | "limítrofe"
   | "indeterminado";
 
+/** O que a API concluiu ao escolher a faixa de referência de um resultado. */
+export type ExamReferenceSelection =
+  | "aplicada"
+  | "condicional"
+  | "divergente"
+  | "sem-contexto"
+  | "indefinida";
+
+/** Uma faixa de referência como o laudo imprime: cabeçalho, rótulo da linha e a faixa. */
+export interface ExamReferenceOption {
+  group: string | null;
+  label: string | null;
+  rangeText: string;
+  /** A faixa usada para classificar o resultado. */
+  applied: boolean;
+  /** Serve ao paciente, mas depende de algo que o cadastro não informa. */
+  relevant: boolean;
+}
+
+/** Faixas por sexo e idade de um laudo cujos dados do paciente divergem do cadastro. */
+export interface ExamReferenceContext {
+  patientMismatch: boolean;
+  /** Resultados que ficaram sem faixa por causa da divergência. */
+  pendingCount: number;
+  registrationApplied: boolean;
+}
+
+/**
+ * Campos da faixa de referência. Opcionais porque API e web implantam separadamente, e exame
+ * processado antes deles tem só `referenceText`.
+ */
+export interface ExamReferenceFields {
+  referenceCriterion?: string | null;
+  referenceSelection?: ExamReferenceSelection | null;
+  referenceOptions?: ExamReferenceOption[] | null;
+}
+
 export interface ExamListFilters {
   search: string;
   statuses: ExamStatus[];
@@ -877,7 +914,7 @@ export interface PatientExamDetailCapabilities {
   canRequestAnalysis: boolean;
 }
 
-export interface PatientExamStructuredResult {
+export interface PatientExamStructuredResult extends ExamReferenceFields {
   id: string;
   order: number;
   catalogCode: string | null;
@@ -948,6 +985,7 @@ export interface PatientExamRevision {
   narrativeSections: PatientExamNarrativeSection[];
   structuredFindings: PatientExamStructuredFinding[];
   extractionIssues: PatientExamExtractionIssue[];
+  referenceContext?: ExamReferenceContext | null;
 }
 
 export interface PatientExamDetail {
@@ -982,6 +1020,10 @@ export interface OpenExamRevisionRequest {
   expectedVersion: number;
 }
 
+export interface ApplyExamReferenceContextRequest {
+  expectedVersion: number;
+}
+
 export interface ClassifyExamRequest {
   category: Exclude<ExamCategory, "Não classificado">;
   expectedVersion: number;
@@ -1004,7 +1046,7 @@ export interface ClinicalExamHistoryPoint {
   outOfRange: boolean;
 }
 
-export interface ClinicalExamResult {
+export interface ClinicalExamResult extends ExamReferenceFields {
   id: string;
   catalogCode: string | null;
   name: string;
@@ -1081,6 +1123,7 @@ export interface ClinicalExamReport {
   results: ClinicalExamResult[];
   notes: ClinicalExamNote[];
   capabilities: ClinicalExamCapabilities;
+  referenceContext?: ExamReferenceContext | null;
 }
 
 export interface ClinicalExamTrend {

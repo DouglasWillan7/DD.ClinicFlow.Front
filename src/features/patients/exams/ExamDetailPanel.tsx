@@ -24,6 +24,7 @@ import { ExamStatusBadge } from "./ExamStatusBadge";
 import { FailedExamRecovery } from "./FailedExamRecovery";
 import { ReviewExamDiscard } from "./ReviewExamDiscard";
 import { StoredExamAnalysis } from "./StoredExamAnalysis";
+import { ExamReferenceCell } from "./ExamReference";
 import { ValidatedExamReport } from "./ValidatedExamReport";
 
 interface ExamDetailPanelProps {
@@ -40,6 +41,7 @@ interface ExamDetailPanelProps {
   onReload?: () => void;
   onOpenCorrection?: () => void;
   onEditRevision?: () => void;
+  onApplyRegistrationReference?: () => Promise<void>;
   onShowHistory?: () => void;
 }
 
@@ -79,7 +81,7 @@ function RevisionContent({ revision }: { revision: PatientExamRevision }) {
                     {formatExamResultValue(result)}
                     {result.outOfRangeSuggestion ? <small className={styles.outOfRange}>Fora da referência sugerida</small> : null}
                   </td>
-                  <td data-label="Referência">{result.referenceText || "Não informada"}</td>
+                  <td data-label="Referência"><ExamReferenceCell resultName={result.name} reference={result} /></td>
                   <td data-label="Confiança"><Confidence value={result.confidence} /></td>
                 </tr>
               ))}
@@ -134,6 +136,7 @@ export function ExamDetailPanel({
   onReload,
   onOpenCorrection,
   onEditRevision,
+  onApplyRegistrationReference,
   onShowHistory,
 }: ExamDetailPanelProps) {
   const [documentError, setDocumentError] = useState<string | null>(null);
@@ -166,6 +169,7 @@ export function ExamDetailPanel({
         onShowHistory={onShowHistory}
         onOpenCorrection={exam.capabilities.canOpenCorrection ? onOpenCorrection : undefined}
         onEditRevision={exam.capabilities.canEditRevision && exam.draftRevision ? onEditRevision : undefined}
+        onApplyRegistrationReference={exam.capabilities.canOpenCorrection ? onApplyRegistrationReference : undefined}
       />
     );
   }

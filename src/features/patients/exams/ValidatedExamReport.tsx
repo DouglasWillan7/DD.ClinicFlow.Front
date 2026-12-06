@@ -30,6 +30,8 @@ import {
   withoutDerivedStructuredFindings,
 } from "./clinicalReport";
 import { formatFileSize } from "./examDetail";
+import { ExamReferenceCell, ExamReferenceNotice } from "./ExamReference";
+import { examResultStateLabel } from "./examReferenceView";
 import styles from "./ValidatedExamReport.module.css";
 
 interface ValidatedExamReportProps {
@@ -38,6 +40,11 @@ interface ValidatedExamReportProps {
   onShowHistory?: () => void;
   onOpenCorrection?: () => void;
   onEditRevision?: () => void;
+  /**
+   * O laudo diverge do cadastro: aplica as faixas por sexo e idade pelo cadastro. Em exame
+   * validado isso abre uma correção, por isso só quem pode corrigir vê o botão.
+   */
+  onApplyRegistrationReference?: () => Promise<void>;
   /** Fuso da clínica; a validação chega em UTC. */
   timeZone?: string;
 }
@@ -99,6 +106,7 @@ export function ValidatedExamReport({
   onShowHistory,
   onOpenCorrection,
   onEditRevision,
+  onApplyRegistrationReference,
   timeZone = fallbackTimeZone,
 }: ValidatedExamReportProps) {
   const structuredFindings = withoutDerivedStructuredFindings(
@@ -117,6 +125,8 @@ export function ValidatedExamReport({
   const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
   const [documentError, setDocumentError] = useState<string | null>(null);
   const [openingDocument, setOpeningDocument] = useState(false);
+  const [applyingReference, setApplyingReference] = useState(false);
+  const [referenceError, setReferenceError] = useState<string | null>(null);
   const highlightTimer = useRef<number | null>(null);
 
   useEffect(() => () => {
@@ -211,6 +221,19 @@ export function ValidatedExamReport({
       setDocumentError("O laudo original está indisponível no momento.");
     } finally {
       setOpeningDocument(false);
+    }
+  };
+
+  const applyRegistrationReference = async () => {
+    if (!onApplyRegistrationReference) return;
+    setReferenceError(null);
+    setApplyingReference(true);
+    try {
+      await onApplyRegistrationReference();
+    } catch (error) {
+      setReferenceError(error instanceof Error ? error.message : "Não foi possível aplicar as faixas pelo cadastro.");
+    } finally {
+      setApplyingReference(false);
     }
   };
 
@@ -377,6 +400,14 @@ export function ValidatedExamReport({
           <h3 id={`report-results-title-${report.id}`}>Todos os resultados</h3>
           <p>Valores extraídos, referência do laboratório e evolução disponível.</p>
         </div>
+        <ExamReferenceNotice
+          context={report.referenceContext}
+          onApply={report.capabilities.canOpenCorrection && onApplyRegistrationReference
+            ? () => void applyRegistrationReference()
+            : undefined}
+          applying={applyingReference}
+          error={referenceError}
+        />
         {report.results.length > 0 ? (
           <div className={styles.tableFrame}>
             <table className={styles.resultsTable} aria-label="Todos os resultados">
@@ -398,7 +429,7 @@ export function ValidatedExamReport({
                       key={result.id}
                       id={resultDomId(result.id)}
                       tabIndex={-1}
-                      aria-label={`${analyteLabel(result.name, result.subtitle)} ${resultValue(result.valueText, result.unit)} ${stateLabel(result.referenceState)}`}
+                      aria-label={`${analyteLabel(result.name, result.subtitle)} ${resultValue(result.valueText, result.unit)} ${examResultStateLabel(result.referenceState, result, stateLabel)}`}
                       data-highlighted={highlightedResultId === result.id ? "true" : undefined}
                     >
                       <td data-label="Exame">
@@ -412,12 +443,12 @@ export function ValidatedExamReport({
                         </span>
                         <span className={styles.resultState} data-state={result.referenceState}>
                           {stateIcon(result.referenceState, 13)}
-                          {stateLabel(result.referenceState)}
+                          {examResultStateLabel(result.referenceState, result, stateLabel)}
                         </span>
                         {result.confidence !== null ? <small className={styles.confidence}>confiança {Math.round(result.confidence * 100)}%</small> : null}
                       </td>
                       <td data-label="Referência">
-                        <span>{result.referenceText || "Não informada"}</span>
+                        <ExamReferenceCell resultName={analyteLabel(result.name, result.subtitle)} reference={result} />
                         {result.detailedReferenceText ? (
                           <>
                             <button
