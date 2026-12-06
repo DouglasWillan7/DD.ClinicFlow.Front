@@ -71,7 +71,7 @@ type RecordTab = "summary" | "manual" | "transcript" | "notes";
 
 /**
  * O que ficou de um atendimento realizado, em abas: o resumo responde "o que aconteceu" de uma
- * vez, e relato, transcrição e notas ficam a um clique, cada um com a altura que precisar. Cada
+ * vez, e evolução, transcrição e notas ficam a um clique, cada uma com a altura que precisar. Cada
  * parte vem da própria rota; a falha de uma não esconde as outras.
  */
 function ConsultationRecordTabs({
@@ -112,7 +112,7 @@ function ConsultationRecordTabs({
 
   const tabs: Array<{ key: RecordTab; label: string; count?: number }> = [
     { key: "summary", label: "Resumo" },
-    ...(hasManual ? [{ key: "manual" as const, label: "Relato" }] : []),
+    ...(hasManual ? [{ key: "manual" as const, label: "Evolução" }] : []),
     ...(hasTranscript ? [{ key: "transcript" as const, label: "Transcrição" }] : []),
     { key: "notes", label: "Notas", count: notesCount },
   ];
@@ -125,7 +125,7 @@ function ConsultationRecordTabs({
   }
 
   const recordError = record.isError ? (
-    <ErrorBlock message="Não foi possível carregar o relato e as notas." retry={() => void record.refetch()} />
+    <ErrorBlock message="Não foi possível carregar a evolução e as notas." retry={() => void record.refetch()} />
   ) : null;
   const transcriptError = transcript.isError ? (
     <ErrorBlock message="Não foi possível carregar a transcrição." retry={() => void transcript.refetch()} />
@@ -166,11 +166,11 @@ function ConsultationRecordTabs({
               {transcriptError}
               {manualText ? (
                 <>
-                  <h3>Relato</h3>
+                  <h3>Evolução</h3>
                   <p className={styles.excerpt}>{excerpt}</p>
                   {excerpt !== manualText ? (
                     <button type="button" className={styles.textLink} onClick={() => setRequestedTab("manual")}>
-                      Ler relato completo
+                      Ler evolução completa
                     </button>
                   ) : null}
                 </>
@@ -203,7 +203,7 @@ function ConsultationRecordTabs({
     );
   } else if (activeTab === "manual") {
     panel = record.isLoading ? (
-      <LoadingBlock label="Carregando o relato…" />
+      <LoadingBlock label="Carregando a evolução…" />
     ) : (
       recordError ?? <p className={styles.manualText}>{manualText}</p>
     );
@@ -389,8 +389,8 @@ export function ConsultationDetailPanel({
   }
 
   const registry = consultation.hasTranscript
-    ? consultation.hasManualRecord ? "Transcrição por IA e relato manual" : "Transcrição por IA"
-    : consultation.hasManualRecord ? "Relato manual" : "Sem transcrição nem relato";
+    ? consultation.hasManualRecord ? "Transcrição por IA e evolução manual" : "Transcrição por IA"
+    : consultation.hasManualRecord ? "Evolução manual" : "Sem transcrição nem evolução";
 
   // Médico e convênio já estão no cabeçalho; aqui fica só o que muda de um estado para outro.
   const facts: Array<{ label: string; value: string; wide?: boolean }> = [];
@@ -438,7 +438,7 @@ export function ConsultationDetailPanel({
           {consultation.status === "Confirmed" ? (
             <p className={styles.actionsHint}>
               Ao iniciar, o horário fica registrado. No atendimento você escolhe entre transcrição
-              por IA e relato manual, e escreve notas públicas ou privadas.
+              por IA e evolução manual, e escreve notas públicas ou privadas.
             </p>
           ) : null}
         </div>

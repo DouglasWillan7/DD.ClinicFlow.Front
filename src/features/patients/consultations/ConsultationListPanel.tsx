@@ -79,7 +79,7 @@ function RegistryMarks({ item, timeZone }: { item: PatientConsultation; timeZone
       {item.hasManualRecord ? (
         <span>
           <PenLine size={13} aria-hidden="true" />
-          Relato
+          Evolução
         </span>
       ) : null}
       {item.savedPointsCount > 0 ? (

@@ -144,7 +144,7 @@ function callNoticeCopy(notice: CallNotice) {
 }
 
 /**
- * Tela do atendimento: o registro (transcrição por IA, relato manual ou os dois), as notas do
+ * Tela do atendimento: o registro (transcrição por IA, evolução manual ou as duas), as notas do
  * médico, os pontos importantes e os dados da consulta. Chega-se a ela pela aba Atendimentos do
  * prontuário, pela agenda ou pelo Início; ao finalizar, volta para a aba com a consulta aberta.
  */
@@ -303,7 +303,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
   // Sessão aberta sem captura nesta tela: o médico saiu e voltou, recarregou a página ou o
   // microfone não chegou a abrir. Nada está sendo gravado até ele retomar.
   const detached = Boolean(session && resumableSessionStatuses.includes(session.status)) && !capturing;
-  // Sem IA disponível, o relato manual é a forma de registro; com algo já registrado, abre o que existe.
+  // Sem IA disponível, a evolução manual é a forma de registro; com algo já registrado, abre o que existe.
   const defaultTab: RecordTab = !aiAvailable
     ? "manual"
     : hasTranscript || recordingLive
@@ -443,7 +443,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     try {
       await manual.flush();
     } catch {
-      setFinishError("Não foi possível salvar o relato. Confira a conexão e tente de novo.");
+      setFinishError("Não foi possível salvar a evolução. Confira a conexão e tente de novo.");
       setFinishing(false);
       return;
     }
@@ -559,8 +559,8 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
     : manual.state === "error"
       ? null
       : manual.savedAtUtc
-        ? `Salvo às ${formatDateTimeInZone(manual.savedAtUtc, timeZone, { timeStyle: "short" })}`
-        : "O relato é salvo sozinho enquanto você escreve.";
+        ? `Salva às ${formatDateTimeInZone(manual.savedAtUtc, timeZone, { timeStyle: "short" })}`
+        : "A evolução é salva sozinha enquanto você escreve.";
 
   return <div className={styles.page}>
     {/* O h1 da tela é "Registro do atendimento", no painel abaixo. */}
@@ -626,7 +626,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
             onClick={() => setTab("manual")}
           >
             <PenLine size={17} aria-hidden="true" />
-            Relato manual
+            Evolução manual
             {hasManualText ? <span className={styles.tabDot} aria-label="com conteúdo" /> : null}
           </button>
         </div>
@@ -637,10 +637,10 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
               <AlertCircle aria-hidden="true" />
               <div>
                 <strong>Transcrição por IA indisponível</strong>
-                <p>O serviço de transcrição não está disponível agora. Registre pelo relato manual; o atendimento segue igual.</p>
+                <p>O serviço de transcrição não está disponível agora. Registre pela evolução manual; o atendimento segue igual.</p>
                 <Button type="button" variant="secondary" onClick={() => setTab("manual")}>
                   <PenLine size={17} aria-hidden="true" />
-                  Escrever o relato
+                  Escrever a evolução
                 </Button>
               </div>
             </div>
@@ -779,18 +779,18 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
                 A gravação por IA continua enquanto você escreve · {formatTime(elapsed)}
               </p>
             ) : null}
-            <label htmlFor="manual-record">Relato do atendimento</label>
+            <label htmlFor="manual-record">Evolução do atendimento</label>
             <p id="manual-record-hint" className={styles.manualHint}>
               {canEditManual
                 ? "Escreva com suas palavras: queixa, história, exame físico, hipóteses e conduta."
                 : completed
-                  ? "O atendimento foi finalizado: o relato fica como foi registrado."
-                  : "Inicie o atendimento para escrever o relato."}
+                  ? "O atendimento foi finalizado: a evolução fica como foi registrada."
+                  : "Inicie o atendimento para escrever a evolução."}
             </p>
             {!canReadRecord ? null : record.isLoading ? (
-              <LoadingBlock label="Carregando o relato…" />
+              <LoadingBlock label="Carregando a evolução…" />
             ) : record.isError ? (
-              <ErrorBlock message="Não foi possível carregar o relato." retry={() => void record.refetch()} />
+              <ErrorBlock message="Não foi possível carregar a evolução." retry={() => void record.refetch()} />
             ) : canEditManual ? (
               <>
                 <textarea
@@ -805,7 +805,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
                 <p id="manual-record-status" className={styles.saveState} role="status">
                   {saveCopy ?? (
                     <>
-                      <span className={styles.saveError}>Não foi possível salvar o relato.</span>
+                      <span className={styles.saveError}>Não foi possível salvar a evolução.</span>
                       <Button type="button" variant="ghost" onClick={() => void manual.flush().catch(() => undefined)}>
                         Tentar de novo
                       </Button>
@@ -815,7 +815,7 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
               </>
             ) : (
               <p id="manual-record" className={styles.manualReadOnly}>
-                {manual.text.trim() || "Nenhum relato escrito neste atendimento."}
+                {manual.text.trim() || "Nenhuma evolução escrita neste atendimento."}
               </p>
             )}
           </div>

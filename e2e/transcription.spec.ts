@@ -131,7 +131,7 @@ async function openConsultation(page: Page, options: {
         },
       ],
     } });
-    // Relato manual e notas do atendimento: a tela não abre sem eles.
+    // Evolução manual e notas do atendimento: a tela não abre sem elas.
     if (path === `/consultations/${appointmentId}/record`) return route.fulfill({ json: {
       appointmentId,
       manualText: "",

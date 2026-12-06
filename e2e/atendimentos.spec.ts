@@ -260,8 +260,8 @@ test("abre na consulta de hoje e lê o atendimento anterior pelas abas", async (
   await expect(summary.getByText("Laboratório enviou potássio 4,4 mEq/L e creatinina 0,8 mg/dL.")).toBeVisible();
   await page.screenshot({ path: "test-results/atendimentos-resumo-1440.png", fullPage: true });
 
-  await summary.getByRole("button", { name: "Ler relato completo" }).click();
-  await expect(detail.getByRole("tabpanel", { name: "Relato" })).toContainText("Ausculta cardíaca e pulmonar");
+  await summary.getByRole("button", { name: "Ler evolução completa" }).click();
+  await expect(detail.getByRole("tabpanel", { name: "Evolução" })).toContainText("Ausculta cardíaca e pulmonar");
 
   await detail.getByRole("tab", { name: "Transcrição" }).click();
   await expect(detail.getByRole("region", { name: "Transcrição do atendimento" })).toContainText("à noite sobe");
@@ -288,7 +288,7 @@ test("no celular abre na lista, cabe em 390px e as abas têm 44px de toque", asy
   for (const tab of await detail.getByRole("tab").all()) {
     expect((await tab.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
-  const link = detail.getByRole("button", { name: "Ler relato completo" });
+  const link = detail.getByRole("button", { name: "Ler evolução completa" });
   expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: "test-results/atendimentos-resumo-390.png", fullPage: true });
 
