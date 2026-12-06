@@ -3,7 +3,13 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../../api/client";
-import type { BodyAssessment, BodyMeasurementType, Patient } from "../../api/types";
+import type { AssessmentParameterSet, BodyAssessment, Patient } from "../../api/types";
+import {
+  assessment as assessmentOf,
+  catalog,
+  customParameter,
+  defaultSet,
+} from "./assessmentTestData";
 import { PatientAssessmentsPage } from "./PatientAssessmentsPage";
 
 const { requestMock, navigateMock } = vi.hoisted(() => ({
@@ -45,17 +51,26 @@ const patient: Patient = {
 
 function assessment(
   assessedOn: string,
-  measurements: Array<[BodyMeasurementType, number]>,
+  measurements: Array<[string, number]>,
   bmi: number | null,
 ): BodyAssessment {
-  return {
-    id: assessedOn,
-    patientId: patient.id,
-    assessedOn,
-    createdAtUtc: `${assessedOn}T12:00:00Z`,
-    measurements: measurements.map(([type, value]) => ({ type, value })),
-    bmi,
-  };
+  return assessmentOf(assessedOn, measurements, bmi, patient.id);
+}
+
+/** Responde as três leituras da página; `set` é a lista de parâmetros do médico. */
+function mockRoutes(
+  list: BodyAssessment[] = history,
+  set: AssessmentParameterSet = defaultSet(),
+) {
+  requestMock.mockImplementation((path: string, init?: RequestInit) => {
+    if (path === `/patients/${patient.id}`) return Promise.resolve(patient);
+    if (path === "/assessments/parameters" && !init?.method) return Promise.resolve(set);
+    if (path === `/assessments/patients/${patient.id}` && init?.method === "POST") {
+      return Promise.resolve(list[0]);
+    }
+    if (path === `/assessments/patients/${patient.id}`) return Promise.resolve(list);
+    return Promise.reject(new Error(`rota inesperada: ${path}`));
+  });
 }
 
 const history: BodyAssessment[] = [
@@ -92,13 +107,7 @@ function renderPage() {
 beforeEach(() => {
   requestMock.mockReset();
   navigateMock.mockReset();
-  requestMock.mockImplementation((path: string) => {
-    if (path === `/patients/${patient.id}`) return Promise.resolve(patient);
-    if (path === `/assessments/patients/${patient.id}`) {
-      return Promise.resolve(history);
-    }
-    return Promise.reject(new Error(`rota inesperada: ${path}`));
-  });
+  mockRoutes();
 });
 
 test("abre na tabela, com a mais recente no topo e a variação de cada métrica", async () => {
@@ -135,11 +144,7 @@ test("métrica sem medição na avaliação aparece como lacuna, sem variação 
 });
 
 test("estado vazio descreve a própria aba sem mencionar a figura removida", async () => {
-  requestMock.mockImplementation((path: string) => {
-    if (path === `/patients/${patient.id}`) return Promise.resolve(patient);
-    if (path === `/assessments/patients/${patient.id}`) return Promise.resolve([]);
-    return Promise.reject(new Error(`rota inesperada: ${path}`));
-  });
+  mockRoutes([]);
 
   renderPage();
 
@@ -150,6 +155,7 @@ test("estado vazio descreve a própria aba sem mencionar a figura removida", asy
 test("oculta controles clínicos enquanto a autorização está pendente", async () => {
   requestMock.mockImplementation((path: string) => {
     if (path === `/patients/${patient.id}`) return Promise.resolve(patient);
+    if (path === "/assessments/parameters") return Promise.resolve(defaultSet());
     if (
       path === `/assessments/patients/${patient.id}` ||
       path === `/exams/patients/${patient.id}/clinical-summary`
@@ -232,14 +238,6 @@ test("o modo individual mostra um card por métrica com último valor e variaç�
 
 test("registra a avaliação com o que foi preenchido e não herda campo vazio", async () => {
   const user = userEvent.setup();
-  requestMock.mockImplementation((path: string, init?: RequestInit) => {
-    if (path === `/patients/${patient.id}`) return Promise.resolve(patient);
-    if (path === `/assessments/patients/${patient.id}` && init?.method === "POST") {
-      return Promise.resolve(history[0]);
-    }
-    if (path === `/assessments/patients/${patient.id}`) return Promise.resolve(history);
-    return Promise.reject(new Error(`rota inesperada: ${path}`));
-  });
 
   renderPage();
   await user.click(await screen.findByRole("button", { name: /Nova avaliação/ }));
@@ -264,7 +262,7 @@ test("registra a avaliação com o que foi preenchido e não herda campo vazio",
   )!;
   expect(JSON.parse((post[1] as RequestInit).body as string)).toEqual({
     assessedOn: expect.any(String),
-    measurements: [{ type: "Peso", value: 83.4 }],
+    measurements: [{ parameterId: "Peso", value: 83.4 }],
   });
 });
 
@@ -282,4 +280,137 @@ test("modal barra valor fora da faixa da grandeza antes de chamar a API", async 
       ([, init]) => (init as RequestInit | undefined)?.method === "POST",
     ),
   ).toBe(false);
+});
+
+test("a nota da tabela explica as cores das colunas que estão na lista", async () => {
+  renderPage();
+
+  expect(
+    await screen.findByText(
+      "Variação relativa à avaliação anterior. Verde indica evolução favorável: queda em peso, IMC, gordura e cintura; aumento em braço, antebraço, coxa e panturrilha. O IMC é calculado a partir do peso e da altura registrados.",
+    ),
+  ).toBeVisible();
+});
+
+test("a lista do médico define as colunas da tabela e os campos do formulário", async () => {
+  const user = userEvent.setup();
+  mockRoutes(
+    [
+      assessment("2026-07-28", [["PressaoSistolica", 128], ["Peso", 84.1]], null),
+      assessment("2026-05-22", [["PressaoSistolica", 140], ["Peso", 84.9]], null),
+    ],
+    defaultSet({
+      inUse: [catalog.PressaoSistolica, catalog.PressaoDiastolica, catalog.Peso],
+      hidden: [catalog.Altura, catalog.Imc, catalog.Braco],
+      suggestions: [catalog.FrequenciaCardiaca],
+    }),
+  );
+
+  renderPage();
+
+  const headers = (await screen.findAllByRole("columnheader")).map((cell) => cell.textContent);
+  expect(headers.slice(1, 4)).toEqual(["PA sistólicammHg", "PA diastólicammHg", "Pesokg"]);
+  expect(screen.queryByRole("columnheader", { name: /IMC/ })).not.toBeInTheDocument();
+
+  // Pressão é inteira e não tem sentido favorável: a variação aparece sem virar boa ou má notícia.
+  const latest = screen.getAllByRole("row")[1];
+  expect(within(latest).getByText("128")).toBeInTheDocument();
+  expect(within(latest).getByText("−12")).toHaveTextContent("sem indicação de melhora ou piora");
+  expect(
+    screen.getByText(/PA sistólica e PA diastólica mostram a variação em cinza/),
+  ).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: /Nova avaliação/ }));
+  expect(screen.getByLabelText("PA sistólica (mmHg)")).toBeInTheDocument();
+  expect(screen.getByText("Anterior: 128 mmHg")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Braço (cm)")).not.toBeInTheDocument();
+
+  await user.type(screen.getByLabelText("PA sistólica (mmHg)"), "120,5");
+  await user.click(screen.getByRole("button", { name: "Salvar avaliação" }));
+  expect(await screen.findByText("Informe um número inteiro.")).toBeInTheDocument();
+});
+
+test("parâmetro fora da lista com medição no paciente é avisado e pode ser mostrado", async () => {
+  const user = userEvent.setup();
+  const fromColleague = customParameter("c-colega", "Escore de fadiga", "pts", { decimals: 0 });
+  mockRoutes(
+    [
+      assessment("2026-07-28", [["Peso", 84.1], ["Cintura", 84], ["c-colega", 31]], null),
+      assessment("2026-05-22", [["Peso", 84.9], ["Cintura", 86]], null),
+    ],
+    defaultSet({
+      inUse: defaultSet().inUse.filter((item) => item.id !== "Cintura"),
+      hidden: [catalog.Cintura],
+      others: [fromColleague],
+    }),
+  );
+
+  renderPage();
+
+  expect(
+    await screen.findByText(
+      /Cintura e Escore de fadiga estão fora dos seus parâmetros e têm medições neste paciente\./,
+    ),
+  ).toBeVisible();
+  expect(screen.queryByRole("columnheader", { name: /Cintura/ })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Mostrar na tabela" }));
+
+  expect(screen.getByRole("columnheader", { name: /Cintura/ })).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: /Escore de fadiga/ })).toBeVisible();
+  expect(within(screen.getAllByRole("row")[1]).getByText("31")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Ocultar da tabela" })).toBeVisible();
+});
+
+test("parâmetro oculto sem medição no paciente não gera aviso", async () => {
+  mockRoutes(history, defaultSet({
+    inUse: defaultSet().inUse.filter((item) => item.id !== "Coxa"),
+    hidden: [catalog.Coxa],
+  }));
+
+  renderPage();
+
+  expect(await screen.findByText("2 avaliações · mai 26 – jul 26")).toBeInTheDocument();
+  expect(screen.queryByText(/fora dos seus parâmetros/)).not.toBeInTheDocument();
+});
+
+test("medição de parâmetro desconhecido faz a lista ser relida uma vez", async () => {
+  mockRoutes([assessment("2026-07-28", [["Peso", 84.1], ["c-novo", 7]], null)]);
+
+  renderPage();
+
+  await screen.findByText("1 avaliação · jul 26");
+  await waitFor(() => {
+    expect(requestMock.mock.calls.filter(([path]) => path === "/assessments/parameters"))
+      .toHaveLength(2);
+  });
+});
+
+test("o botão Parâmetros abre a lista do médico", async () => {
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.click(await screen.findByRole("button", { name: "Parâmetros" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Parâmetros da avaliação" });
+  expect(within(dialog).getByRole("heading", { name: /Em uso/ })).toHaveTextContent("9");
+  expect(within(dialog).getByRole("button", { name: "Adicionar PA sistólica" })).toBeVisible();
+
+  await user.click(within(dialog).getByRole("button", { name: "Concluir" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("falha ao carregar os parâmetros é dita e pode ser tentada de novo", async () => {
+  requestMock.mockImplementation((path: string) => {
+    if (path === `/patients/${patient.id}`) return Promise.resolve(patient);
+    if (path === `/assessments/patients/${patient.id}`) return Promise.resolve(history);
+    return Promise.reject(new ApiError("Falha interna.", 500));
+  });
+
+  renderPage();
+
+  expect(await screen.findByText("Não foi possível carregar os parâmetros da avaliação."))
+    .toBeVisible();
+  expect(screen.getByRole("button", { name: "Parâmetros" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /Nova avaliação/ })).toBeDisabled();
 });

@@ -601,19 +601,54 @@ export interface PatientListItem extends PatientDemographic {
   sharingStatus?: PatientSharingStatus | null;
 }
 
-export type BodyMeasurementType =
-  | "Peso"
-  | "Altura"
-  | "Gordura"
-  | "Braco"
-  | "Antebraco"
-  | "Cintura"
-  | "Coxa"
-  | "Panturrilha";
+/** Sentido em que a variação entre duas avaliações é boa notícia; `None` não indica nenhum. */
+export type FavorableChange = "None" | "Decrease" | "Increase";
 
-/** A unidade não vem no payload: é fixa por tipo (ver `measurementUnits`). */
+/** Padrão do sistema, sugestão por especialidade ou criado por um médico. */
+export type AssessmentParameterOrigin = "Default" | "Library" | "Custom";
+
+/**
+ * Uma grandeza acompanhada na avaliação física. `code` identifica os parâmetros do catálogo
+ * (nulo nos criados); `hasMeasurements` diz se já há medição dele na clínica, o que trava a
+ * unidade e as casas decimais de um parâmetro criado e impede tirá-lo da lista de vez.
+ */
+export interface AssessmentParameter {
+  id: string;
+  code: string | null;
+  name: string;
+  unit: string;
+  decimals: number;
+  min: number | null;
+  max: number | null;
+  favorable: FavorableChange;
+  origin: AssessmentParameterOrigin;
+  group: string | null;
+  hasMeasurements: boolean;
+}
+
+/**
+ * A lista de parâmetros do médico na clínica. `inUse` vem na ordem dos campos e das colunas;
+ * `others` são os criados por colegas, que só aparecem quando o paciente tem medição deles.
+ */
+export interface AssessmentParameterSet {
+  inUse: AssessmentParameter[];
+  hidden: AssessmentParameter[];
+  suggestions: AssessmentParameter[];
+  others: AssessmentParameter[];
+}
+
+export interface SaveAssessmentParameterPayload {
+  name: string;
+  unit: string;
+  decimals: number;
+  min: number | null;
+  max: number | null;
+  favorable: FavorableChange;
+}
+
+/** Nome, unidade e faixa não vêm na medida: são do parâmetro (`GET /assessments/parameters`). */
 export interface BodyMeasurement {
-  type: BodyMeasurementType;
+  parameterId: string;
   value: number;
 }
 

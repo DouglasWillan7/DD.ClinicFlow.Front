@@ -5,10 +5,12 @@ import {
   describeDelta,
   deltaTone,
   formatMetricValue,
+  formatMetricWithUnit,
   formatShortMonth,
   formatSignedDelta,
   type MetricSeries,
 } from "./assessmentMetrics";
+import { inSentence } from "./assessmentParameters";
 import { formatDateOnly } from "./patientFormatters";
 import styles from "./PatientAssessmentsPage.module.css";
 
@@ -52,7 +54,7 @@ function DeltaTag({ series }: { series: MetricSeries }) {
   return (
     <span className={styles.deltaLine}>
       <span className={clsx(styles.delta, styles[tone])}>
-        {formatSignedDelta(series.delta)}
+        {formatSignedDelta(series.delta, series.metric.decimals)}
         <span className="srOnly"> {describeDelta(tone)}</span>
       </span>{" "}
       vs anterior
@@ -181,7 +183,7 @@ function GroupedChart({
               aria-label={`${formatDateOnly(assessment.assessedOn)}: ${series
                 .map(
                   (item) =>
-                    `${item.metric.label} ${formatMetricValue(item.metric.read(assessment))} ${item.metric.unit}`,
+                    `${item.metric.label} ${formatMetricWithUnit(item.metric.read(assessment), item.metric)}`,
                 )
                 .join(", ")}`}
               onMouseEnter={() => setActiveIndex(index)}
@@ -208,9 +210,7 @@ function GroupedChart({
                 <li key={item.metric.id} style={metricStyle(item.metric.color)}>
                   <span className={styles.tooltipDot} />
                   {item.metric.label}
-                  <b>
-                    {formatMetricValue(item.metric.read(active))} {item.metric.unit}
-                  </b>
+                  <b>{formatMetricWithUnit(item.metric.read(active), item.metric)}</b>
                 </li>
               ))}
             </ul>
@@ -291,7 +291,7 @@ function IndividualCharts({
           <div className={styles.metricCardHead}>
             <span className={styles.metricCardName}>{item.metric.label}</span>
             <span className={styles.metricCardValue}>
-              {formatMetricValue(item.latest?.value ?? null)}
+              {formatMetricValue(item.latest?.value ?? null, item.metric.decimals)}
               <small>{item.metric.unit}</small>
             </span>
           </div>
@@ -308,7 +308,7 @@ function IndividualCharts({
             </>
           ) : (
             <p className={styles.metricCardEmpty}>
-              Nenhuma medição de {item.metric.label.toLowerCase()} registrada.
+              Nenhuma medição de {inSentence(item.metric.label)} registrada.
             </p>
           )}
         </li>

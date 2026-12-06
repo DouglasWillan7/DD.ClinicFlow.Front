@@ -62,6 +62,70 @@ const fat = [28.4, 27.6, 26.5, 25.8, 24.7, 23.9, 23.1, 22.4, 21.9];
 const arm = [36.5, 36.8, 37.0, 37.2, 37.4, 37.6, 37.8, 37.9, 38.0];
 const waist = [96.0, 94.5, 93.0, 91.8, 90.2, 88.6, 87.1, 85.6, 84.0];
 
+// Na API os ids são UUIDs; aqui o próprio código do catálogo serve de id.
+type Parameter = {
+  id: string;
+  code: string | null;
+  name: string;
+  unit: string;
+  decimals: number;
+  min: number | null;
+  max: number | null;
+  favorable: "None" | "Decrease" | "Increase";
+  origin: "Default" | "Library" | "Custom";
+  group: string | null;
+  hasMeasurements: boolean;
+};
+
+function parameter(
+  code: string,
+  name: string,
+  unit: string,
+  favorable: Parameter["favorable"],
+  range: [number, number] | null,
+  extra: Partial<Parameter> = {},
+): Parameter {
+  return {
+    id: code,
+    code,
+    name,
+    unit,
+    decimals: 1,
+    min: range?.[0] ?? null,
+    max: range?.[1] ?? null,
+    favorable,
+    origin: "Default",
+    group: null,
+    hasMeasurements: false,
+    ...extra,
+  };
+}
+
+const cardiology = { decimals: 0, origin: "Library", group: "Cardiologia" } as const;
+
+function initialParameters() {
+  return {
+    inUse: [
+      parameter("Peso", "Peso", "kg", "Decrease", [1, 400], { hasMeasurements: true }),
+      parameter("Altura", "Altura", "cm", "None", [30, 250], { hasMeasurements: true }),
+      parameter("Imc", "IMC", "kg/m²", "Decrease", null),
+      parameter("Gordura", "Gordura", "%", "Decrease", [1, 75], { hasMeasurements: true }),
+      parameter("Braco", "Braço", "cm", "Increase", [5, 300], { hasMeasurements: true }),
+      parameter("Antebraco", "Antebraço", "cm", "Increase", [5, 300]),
+      parameter("Cintura", "Cintura", "cm", "Decrease", [5, 300], { hasMeasurements: true }),
+      parameter("Coxa", "Coxa", "cm", "Increase", [5, 300]),
+      parameter("Panturrilha", "Panturrilha", "cm", "Increase", [5, 300]),
+    ],
+    hidden: [] as Parameter[],
+    suggestions: [
+      parameter("PressaoSistolica", "PA sistólica", "mmHg", "None", [40, 300], cardiology),
+      parameter("PressaoDiastolica", "PA diastólica", "mmHg", "None", [20, 200], cardiology),
+      parameter("FrequenciaCardiaca", "Frequência cardíaca", "bpm", "None", [20, 250], cardiology),
+    ],
+    others: [] as Parameter[],
+  };
+}
+
 const assessments = dates
   .map((assessedOn, index) => ({
     id: `a-${index}`,
@@ -69,11 +133,11 @@ const assessments = dates
     assessedOn,
     createdAtUtc: `${assessedOn}T12:00:00Z`,
     measurements: [
-      { type: "Peso", value: weights[index] },
-      ...(index === 0 ? [{ type: "Altura", value: HEIGHT_CM }] : []),
-      { type: "Gordura", value: fat[index] },
-      { type: "Braco", value: arm[index] },
-      { type: "Cintura", value: waist[index] },
+      { parameterId: "Peso", value: weights[index] },
+      ...(index === 0 ? [{ parameterId: "Altura", value: HEIGHT_CM }] : []),
+      { parameterId: "Gordura", value: fat[index] },
+      { parameterId: "Braco", value: arm[index] },
+      { parameterId: "Cintura", value: waist[index] },
     ],
     bmi: Number((weights[index] / (HEIGHT_CM / 100) ** 2).toFixed(1)),
   }))
@@ -85,9 +149,37 @@ async function mockAvaliacoes(page: Page) {
     window.sessionStorage.setItem("clinicflow.session", JSON.stringify(value));
   }, session);
 
+  // A lista de parâmetros muda durante o teste: a rota guarda o estado, como a API faria.
+  let parameters = initialParameters();
+
   await page.route("http://localhost:5094/**", async (route) => {
     const url = new URL(route.request().url());
+    const method = route.request().method();
     let body: unknown = [];
+    if (url.pathname === "/assessments/parameters") {
+      if (method === "PUT") {
+        const wanted = route.request().postDataJSON() as { inUse: string[]; hidden: string[] };
+        const all = [...parameters.inUse, ...parameters.hidden, ...parameters.suggestions];
+        const pick = (ids: string[]) => ids.map((id) => all.find((item) => item.id === id)!);
+        const listed = new Set([...wanted.inUse, ...wanted.hidden]);
+        parameters = {
+          inUse: pick(wanted.inUse),
+          hidden: pick(wanted.hidden),
+          suggestions: all.filter((item) => item.origin === "Library" && !listed.has(item.id)),
+          others: [],
+        };
+      } else if (method === "POST") {
+        const created = route.request().postDataJSON() as Omit<Parameter, "id">;
+        parameters = {
+          ...parameters,
+          inUse: [
+            ...parameters.inUse,
+            { ...created, id: "criado-1", code: null, origin: "Custom", group: null, hasMeasurements: false },
+          ],
+        };
+      }
+      return route.fulfill({ status: 200, json: parameters });
+    }
     if (url.pathname === "/clinics/current") {
       body = {
         id: session.clinicId,
@@ -172,3 +264,79 @@ for (const width of [1440, 1280, 960, 640, 390]) {
     expect(scrollX).toBe(0);
   });
 }
+
+test("o médico monta a própria lista de parâmetros e a tabela acompanha", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await mockAvaliacoes(page);
+  await page.goto(`/app/pacientes/${patientId}/avaliacoes`);
+  await expect(page.getByText("9 avaliações · fev 25 – jul 26")).toBeVisible();
+
+  await page.getByRole("button", { name: "Parâmetros" }).click();
+  const dialog = page.getByRole("dialog", { name: "Parâmetros da avaliação" });
+  await expect(dialog.getByRole("heading", { name: /Em uso/ })).toContainText("9");
+
+  // Sugestão de especialidade entra em uso e vira coluna, sem fechar o diálogo.
+  await dialog.getByRole("button", { name: "Adicionar PA sistólica" }).click();
+  await expect(dialog.getByRole("heading", { name: /Em uso/ })).toContainText("10");
+  await expect(dialog.getByText("Sugestão de Cardiologia")).toBeVisible();
+
+  // Padrão do sistema sai da lista só como oculto.
+  await dialog.getByRole("button", { name: "Ocultar Coxa" }).click();
+  await expect(dialog.getByRole("heading", { name: /Ocultos/ })).toContainText("1");
+
+  await dialog.getByRole("button", { name: "Criar parâmetro" }).click();
+  const form = page.getByRole("dialog", { name: "Novo parâmetro" });
+  await form.getByLabel("Nome").fill("Escore de fadiga");
+  await form.getByLabel("Unidade").fill("pts");
+  await form.getByLabel("Casas decimais").selectOption("0");
+  await form.getByRole("button", { name: "Salvar parâmetro" }).click();
+
+  await expect(dialog.getByText("Criado por você")).toBeVisible();
+  await dialog.getByRole("button", { name: "Concluir" }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+
+  await expect(page.getByRole("columnheader", { name: /PA sistólica/ })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /Escore de fadiga/ })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /Coxa/ })).toHaveCount(0);
+
+  // O formulário de nova avaliação segue a mesma lista.
+  await page.getByRole("button", { name: "Nova avaliação" }).click();
+  await expect(page.getByLabel("PA sistólica (mmHg)")).toBeVisible();
+  await expect(page.getByLabel("Escore de fadiga (pts)")).toBeVisible();
+  await expect(page.getByLabel("Coxa (cm)")).toHaveCount(0);
+});
+
+// No celular o diálogo de parâmetros tem de caber: linhas com três botões de 44px e o
+// formulário de criação não podem empurrar a página nem o próprio diálogo para o lado.
+test("o diálogo de parâmetros cabe em 390px, na lista e no formulário", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockAvaliacoes(page);
+  await page.goto(`/app/pacientes/${patientId}/avaliacoes`);
+  await expect(page.getByText("9 avaliações · fev 25 – jul 26")).toBeVisible();
+
+  await page.getByRole("button", { name: "Parâmetros" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: /Em uso/ })).toBeVisible();
+
+  async function overflow() {
+    return dialog.evaluate((node) => {
+      const widest = Math.max(
+        ...[...node.querySelectorAll("*")].map((child) => child.getBoundingClientRect().right),
+      );
+      return { widest: Math.round(widest), viewport: window.innerWidth };
+    });
+  }
+
+  const list = await overflow();
+  expect(list.widest).toBeLessThanOrEqual(list.viewport);
+  for (const name of ["Subir Altura", "Descer Altura", "Ocultar Altura"]) {
+    const box = await dialog.getByRole("button", { name }).boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  }
+
+  await dialog.getByRole("button", { name: "Criar parâmetro" }).click();
+  await expect(page.getByRole("dialog", { name: "Novo parâmetro" })).toBeVisible();
+  const form = await overflow();
+  expect(form.widest).toBeLessThanOrEqual(form.viewport);
+});

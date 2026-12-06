@@ -1,20 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BodyAssessment, BodyMeasurementType } from "../../api/types";
-import { latestAssessment, measurementValue } from "./bodyAssessments";
-
-function assessment(
-  assessedOn: string,
-  measurements: Array<[BodyMeasurementType, number]>,
-): BodyAssessment {
-  return {
-    id: assessedOn,
-    patientId: "p1",
-    assessedOn,
-    createdAtUtc: `${assessedOn}T12:00:00Z`,
-    measurements: measurements.map(([type, value]) => ({ type, value })),
-    bmi: null,
-  };
-}
+import { assessment } from "./assessmentTestData";
+import { latestAssessment, latestValue, measurementValue } from "./bodyAssessments";
 
 describe("latestAssessment", () => {
   it("escolhe a data mais recente mesmo fora de ordem", () => {
@@ -33,7 +19,7 @@ describe("latestAssessment", () => {
 });
 
 describe("measurementValue", () => {
-  it("lê o tipo pedido e ignora os demais", () => {
+  it("lê o parâmetro pedido e ignora os demais", () => {
     const current = assessment("2026-01-21", [
       ["Braco", 38],
       ["Cintura", 84.5],
@@ -42,5 +28,19 @@ describe("measurementValue", () => {
     expect(measurementValue(current, "Cintura")).toBe(84.5);
     expect(measurementValue(current, "Coxa")).toBeNull();
     expect(measurementValue(null, "Braco")).toBeNull();
+  });
+});
+
+describe("latestValue", () => {
+  it("devolve o valor mais recente do parâmetro, pulando as avaliações que não o mediram", () => {
+    const list = [
+      assessment("2026-01-21", [["Peso", 84.1]]),
+      assessment("2025-11-12", [["Peso", 84.9], ["Altura", 178]]),
+      assessment("2025-09-03", [["Altura", 177]]),
+    ];
+
+    expect(latestValue(list, "Altura")).toBe(178);
+    expect(latestValue(list, "Coxa")).toBeNull();
+    expect(latestValue(list, null)).toBeNull();
   });
 });

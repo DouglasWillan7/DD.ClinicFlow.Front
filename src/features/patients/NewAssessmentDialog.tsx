@@ -1,29 +1,27 @@
 import { useId, useState, type FormEvent } from "react";
-import type { BodyAssessment } from "../../api/types";
+import type { AssessmentParameter, BodyAssessment } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { Field } from "../../components/Field";
 import {
   emptyDraft,
-  fieldLabel,
   parseAssessmentDraft,
   todayIso,
   type AssessmentDraft,
   type DraftErrors,
   type MeasurementPayload,
 } from "./assessmentForm";
-import {
-  measurementInputOrder,
-  measurementUnits,
-  measurementValue,
-} from "./bodyAssessments";
+import { measurementValue } from "./bodyAssessments";
 import { formatMetricValue } from "./assessmentMetrics";
+import { isFormOnly, parameterLabel } from "./assessmentParameters";
 import { formatDateOnly } from "./patientFormatters";
 import styles from "./PatientAssessmentsPage.module.css";
 
 export interface NewAssessmentDialogProps {
   open: boolean;
   patientName: string;
+  /** Campos do formulário: os parâmetros em uso do médico, fora o IMC, na ordem da lista. */
+  parameters: AssessmentParameter[];
   /** Última avaliação: alimenta a referência mostrada em cada campo. */
   previous: BodyAssessment | null;
   previousHeightCm: number | null;
@@ -45,6 +43,7 @@ export function NewAssessmentDialog(props: NewAssessmentDialogProps) {
 
 function NewAssessmentForm({
   patientName,
+  parameters,
   previous,
   previousHeightCm,
   pending,
@@ -59,7 +58,7 @@ function NewAssessmentForm({
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const result = parseAssessmentDraft(assessedOn, draft);
+    const result = parseAssessmentDraft(assessedOn, draft, parameters);
     if (!result.ok) {
       setErrors(result.errors);
       return;
@@ -68,13 +67,13 @@ function NewAssessmentForm({
     onSubmit({ assessedOn, measurements: result.measurements });
   }
 
-  function referenceFor(type: (typeof measurementInputOrder)[number]) {
+  function referenceFor(parameter: AssessmentParameter) {
     const value =
-      type === "Altura"
-        ? (measurementValue(previous, "Altura") ?? previousHeightCm)
-        : measurementValue(previous, type);
+      measurementValue(previous, parameter.id) ??
+      (isFormOnly(parameter) ? previousHeightCm : null);
     if (value === null) return null;
-    return `${formatMetricValue(value)} ${measurementUnits[type]}`;
+    const text = formatMetricValue(value, parameter.decimals);
+    return parameter.unit ? `${text} ${parameter.unit}` : text;
   }
 
   return (
@@ -113,43 +112,45 @@ function NewAssessmentForm({
         />
 
         <div className={styles.dialogGrid}>
-          {measurementInputOrder.map((type) => {
-            const error = errors.fields[type];
-            const reference = referenceFor(type);
+          {parameters.map((parameter) => {
+            // O id do parâmetro é um UUID: o prefixo evita um id de elemento começando por dígito.
+            const fieldId = `medida-${parameter.id}`;
+            const error = errors.fields[parameter.id];
+            const reference = referenceFor(parameter);
             const describedBy = error
-              ? `${type}-error`
+              ? `${fieldId}-error`
               : reference
-                ? `${type}-hint`
+                ? `${fieldId}-hint`
                 : undefined;
 
             return (
-              <div key={type} className={styles.measureField}>
-                <label htmlFor={type}>{fieldLabel(type)}</label>
+              <div key={parameter.id} className={styles.measureField}>
+                <label htmlFor={fieldId}>{parameterLabel(parameter)}</label>
                 <div className={styles.measureInput}>
                   <input
-                    id={type}
-                    name={type}
+                    id={fieldId}
+                    name={fieldId}
                     type="text"
-                    inputMode="decimal"
+                    inputMode={parameter.decimals === 0 ? "numeric" : "decimal"}
                     autoComplete="off"
-                    value={draft[type]}
+                    value={draft[parameter.id] ?? ""}
                     aria-invalid={Boolean(error)}
                     aria-describedby={describedBy}
                     onChange={(event) =>
                       setDraft((current) => ({
                         ...current,
-                        [type]: event.target.value,
+                        [parameter.id]: event.target.value,
                       }))
                     }
                   />
-                  <span aria-hidden="true">{measurementUnits[type]}</span>
+                  {parameter.unit ? <span aria-hidden="true">{parameter.unit}</span> : null}
                 </div>
                 {error ? (
-                  <small id={`${type}-error`} className={styles.fieldError}>
+                  <small id={`${fieldId}-error`} className={styles.fieldError}>
                     {error}
                   </small>
                 ) : reference ? (
-                  <small id={`${type}-hint`}>Anterior: {reference}</small>
+                  <small id={`${fieldId}-hint`}>Anterior: {reference}</small>
                 ) : null}
               </div>
             );
