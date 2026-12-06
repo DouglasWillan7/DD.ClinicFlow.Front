@@ -51,7 +51,9 @@ const referenceStateLabels: Record<ClinicalReferenceState, string> = {
   elevado: "Elevado",
   baixo: "Baixo",
   "limítrofe": "Limítrofe",
-  indeterminado: "Indeterminado",
+  // "Indeterminado" não dizia o que faltava. Onde a tela sabe que o laudo não trouxe
+  // referência nenhuma, ela usa "Sem referência" (examReferenceView.ts).
+  indeterminado: "Sem classificação",
 };
 
 const categoryLabels: Record<string, string> = {

@@ -44,6 +44,7 @@ import {
 import { isClinicalNarrativeTitle } from "./narrativePresentation";
 import { extractionWarningMessages } from "./extractionWarningPresentation";
 import { ReviewExamDiscard } from "./ReviewExamDiscard";
+import { ExamReferenceCell, ExamReferenceNotice } from "./ExamReference";
 import styles from "./ExamRevisionEditor.module.css";
 
 interface ExamRevisionEditorProps {
@@ -55,6 +56,8 @@ interface ExamRevisionEditorProps {
   onDiscard?(): Promise<void>;
   onCompleted(exam: PatientExamDetail): void;
   onReload(): void;
+  /** Aplica as faixas por sexo e idade pelo cadastro quando o laudo diverge dele. */
+  onApplyRegistrationReference?: () => Promise<PatientExamDetail>;
 }
 
 type ReviewItemKey = `result:${string}` | `section:${string}` | `finding:${string}`;
@@ -91,7 +94,7 @@ function referenceStateLabel(
   if (state === "limítrofe") return "Limítrofe";
   if (state === "normal") return "Dentro da referência";
   if (!referenceText?.trim() && lowerBound == null && upperBound == null) return "Sem referência informada";
-  return "Indeterminado";
+  return "Sem classificação";
 }
 
 function TextAreaField({
@@ -214,13 +217,13 @@ function DocumentPreview({
   );
 }
 
-export function ExamRevisionEditor({ exam, loadDocument, onClassify, onSaveDraft, onValidate, onDiscard, onCompleted, onReload }: ExamRevisionEditorProps) {
+export function ExamRevisionEditor({ exam, loadDocument, onClassify, onSaveDraft, onValidate, onDiscard, onCompleted, onReload, onApplyRegistrationReference }: ExamRevisionEditorProps) {
   const revision = exam.draftRevision;
   if (!exam.capabilities.canEditRevision || !revision) return null;
-  return <AuthorizedRevisionEditor exam={exam} revision={revision} loadDocument={loadDocument} onClassify={onClassify} onSaveDraft={onSaveDraft} onValidate={onValidate} onDiscard={onDiscard} onCompleted={onCompleted} onReload={onReload} />;
+  return <AuthorizedRevisionEditor exam={exam} revision={revision} loadDocument={loadDocument} onClassify={onClassify} onSaveDraft={onSaveDraft} onValidate={onValidate} onDiscard={onDiscard} onCompleted={onCompleted} onReload={onReload} onApplyRegistrationReference={onApplyRegistrationReference} />;
 }
 
-function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, onSaveDraft, onValidate, onDiscard, onCompleted, onReload }: ExamRevisionEditorProps & { revision: NonNullable<PatientExamDetail["draftRevision"]> }) {
+function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, onSaveDraft, onValidate, onDiscard, onCompleted, onReload, onApplyRegistrationReference }: ExamRevisionEditorProps & { revision: NonNullable<PatientExamDetail["draftRevision"]> }) {
   const [conflict, setConflict] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -240,7 +243,7 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
     reset,
     setError,
     clearErrors,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<ExamRevisionFormInput>({ defaultValues: initialValues });
   const results = useFieldArray({ control, name: "structuredResults", keyName: "formKey" });
   const sections = useFieldArray({ control, name: "narrativeSections", keyName: "formKey" });
@@ -370,6 +373,30 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
     issues.forEach((issue, index) => setError(issue.path as FieldPath<ExamRevisionFormInput>, { type: "manual", message: issue.message }, { shouldFocus: index === 0 }));
   }
 
+  const [applyingReference, setApplyingReference] = useState(false);
+  const [referenceError, setReferenceError] = useState<string | null>(null);
+
+  async function applyRegistrationReference() {
+    if (!onApplyRegistrationReference) return;
+    // A API escolhe as faixas sobre o que está gravado: o que foi digitado e não salvo se perderia.
+    if (isDirty) {
+      setReferenceError("Salve o rascunho antes de aplicar as faixas pelo cadastro.");
+      return;
+    }
+    setReferenceError(null);
+    setApplyingReference(true);
+    try {
+      const applied = await onApplyRegistrationReference();
+      if (applied.draftRevision) reset(revisionToForm(applied.draftRevision));
+      onCompleted(applied);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) setConflict(true);
+      else setReferenceError(error instanceof Error ? error.message : "Não foi possível aplicar as faixas pelo cadastro.");
+    } finally {
+      setApplyingReference(false);
+    }
+  }
+
   async function submit(intent: "draft" | "validate") {
     setConflict(false);
     setServerError(null);
@@ -490,6 +517,14 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
             </section>
           ) : null}
 
+          <ExamReferenceNotice
+            context={revision.referenceContext}
+            onApply={onApplyRegistrationReference ? () => void applyRegistrationReference() : undefined}
+            applying={applyingReference}
+            error={referenceError}
+            hidePlainMismatch
+          />
+
           {exam.capabilities.canClassify ? (
             <section className={styles.decision} aria-labelledby="editor-classification-title">
               <div className={styles.sectionHeading}>
@@ -553,7 +588,13 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
                         <Field id={controlId(field.editorKey, numericPrimary ? "numeric-value" : "text-value")} className={clsx(styles.valueField, (state === "elevado" || state === "baixo") && styles.valueFieldAlert)} label={`${field.editorKey} — valor`} inputMode={numericPrimary ? "decimal" : undefined} error={numericPrimary ? errors.structuredResults?.[index]?.numericValue?.message : errors.structuredResults?.[index]?.textValue?.message} {...valueRegistration} />
                         <span>{current.unit || "sem unidade"}</span>
                       </div>
-                      <p className={styles.referenceText}><span>Referência</span>{current.referenceText || "Não informada"}</p>
+                      <div className={styles.referenceText}>
+                        <span>Referência</span>
+                        {/* Faixas e critério são do que está gravado: valem enquanto o texto não for trocado à mão. */}
+                        {original && (original.referenceText ?? "") === current.referenceText
+                          ? <ExamReferenceCell resultName={current.name || field.editorKey} reference={original} />
+                          : current.referenceText || "Não informada"}
+                      </div>
                       <ConfirmationButton checked={checked} label={current.name || field.editorKey} onToggle={() => toggleConfirmed(key)} />
                     </div>
                     <details className={styles.advancedFields} open={openItems.has(key)} onToggle={(event) => {
@@ -575,7 +616,7 @@ function AuthorizedRevisionEditor({ exam, revision, loadDocument, onClassify, on
                         <Field id={controlId(field.editorKey, "reference")} label="Referência" error={errors.structuredResults?.[index]?.referenceText?.message} {...trackedRegistration(`structuredResults.${index}.referenceText`, key)} />
                         <SelectField id={controlId(field.editorKey, "out-of-range")} label="Fora da referência" {...trackedRegistration(`structuredResults.${index}.outOfRangeSuggestion`, key)}><option value="">Não informado</option><option value="true">Sim</option><option value="false">Não</option></SelectField>
                         <SelectField id={controlId(field.editorKey, "reference-state")} label="Estado de referência" disabled={stateIsCalculated} hint={stateIsCalculated ? "Recalculado ao salvar a partir dos limites numéricos." : undefined} {...trackedRegistration(`structuredResults.${index}.referenceState`, key)}>
-                          <option value="indeterminado">Indeterminado</option><option value="normal">Normal</option><option value="elevado">Elevado</option><option value="baixo">Baixo</option><option value="limítrofe">Limítrofe</option>
+                          <option value="indeterminado">Sem classificação</option><option value="normal">Normal</option><option value="elevado">Elevado</option><option value="baixo">Baixo</option><option value="limítrofe">Limítrofe</option>
                         </SelectField>
                         <Field id={controlId(field.editorKey, "confidence")} label="Confiança" inputMode="decimal" hint="De 0 a 1; opcional." error={errors.structuredResults?.[index]?.confidence?.message} {...trackedRegistration(`structuredResults.${index}.confidence`, key)} />
                       </div>

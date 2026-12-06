@@ -293,6 +293,8 @@ interface ExamOptions {
   storedDocument?: boolean;
   /** Motivo de a análise por IA estar indisponível; sem ele, está disponível. */
   analysisUnavailableReason?: string;
+  /** Sobrescreve campos do laudo validado devolvido pelo mock. */
+  reportOverrides?: Record<string, unknown>;
 }
 
 interface MockState {
@@ -612,6 +614,7 @@ async function mockExams(page: Page, options: ExamOptions = {}): Promise<MockSta
           id,
           name: current.name,
           version: current.version,
+          ...options.reportOverrides,
         }),
       });
     }
@@ -1119,6 +1122,106 @@ test("laudo expande referência longa e informa confiança ausente uma vez", asy
   ).toHaveCount(0);
 });
 
+function referenceResult(id: string, name: string, overrides: Record<string, unknown>) {
+  return {
+    id,
+    catalogCode: null,
+    name,
+    subtitle: "SORO",
+    numericValue: 1,
+    valueText: "1",
+    unit: "ng/mL",
+    referenceText: null,
+    detailedReferenceText: null,
+    referenceState: "indeterminado",
+    confidence: 0.99,
+    deltaPercent: null,
+    history: [],
+    ...overrides,
+  };
+}
+
+const referenceResults = [
+  referenceResult("76000000-0000-4000-8000-000000000001", "PSA total", {
+    valueText: "0,20",
+    referenceState: "normal",
+    referenceText: "Inferior a 2,50 ng/mL",
+    referenceCriterion: "Homens, até 60 anos",
+    referenceSelection: "aplicada",
+    referenceOptions: [
+      { group: "Homens", label: "Até 60 anos", rangeText: "Inferior a 2,50 ng/mL", applied: true, relevant: false },
+      { group: "Homens", label: "Acima de 60 anos", rangeText: "Inferior a 4,00 ng/mL", applied: false, relevant: false },
+      { group: null, label: "Mulheres", rangeText: "Não detectável", applied: false, relevant: false },
+    ],
+  }),
+  referenceResult("76000000-0000-4000-8000-000000000002", "Triglicerídeos", {
+    valueText: "160,00",
+    unit: "mg/dL",
+    referenceSelection: "condicional",
+    referenceOptions: [
+      { group: "Adultos acima de 20 anos", label: "Com jejum", rangeText: "Inferior a 150 mg/dL", applied: false, relevant: true },
+      { group: "Adultos acima de 20 anos", label: "Sem jejum", rangeText: "Inferior a 175 mg/dL", applied: false, relevant: true },
+      { group: "0 a 9 anos", label: "Com jejum", rangeText: "Inferior a 75 mg/dL", applied: false, relevant: false },
+      { group: "0 a 9 anos", label: "Sem jejum", rangeText: "Inferior a 85 mg/dL", applied: false, relevant: false },
+    ],
+  }),
+  referenceResult("76000000-0000-4000-8000-000000000003", "Ferritina", {
+    valueText: "98,0",
+    referenceSelection: "divergente",
+    referenceOptions: [
+      { group: null, label: "Homens", rangeText: "23,9 a 336,2 ng/mL", applied: false, relevant: false },
+      { group: null, label: "Mulheres", rangeText: "11,0 a 306,8 ng/mL", applied: false, relevant: false },
+      { group: "Crianças", label: "6 meses a 15 anos", rangeText: "7,0 a 140,0 ng/mL", applied: false, relevant: false },
+    ],
+  }),
+  referenceResult("76000000-0000-4000-8000-000000000004", "VPM", {
+    subtitle: "Sangue total",
+    valueText: "10,2",
+    unit: "fL",
+  }),
+];
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+  test(`laudo mostra a faixa aplicada, recolhe as demais e avisa a divergência com o cadastro em ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const browserErrors = observeUnexpectedBrowserErrors(page);
+    await mockExams(page, {
+      reportOverrides: {
+        findings: [],
+        structuredFindings: [],
+        results: referenceResults,
+        referenceContext: { patientMismatch: true, pendingCount: 1, registrationApplied: false },
+      },
+    });
+    await openExams(page, `?exame=${validatedId}`);
+
+    const notice = page.getByRole("complementary", { name: "Faixas de referência e cadastro do paciente" });
+    await expect(notice).toContainText("As faixas por sexo e idade não foram aplicadas a 1 resultado.");
+    await expect(notice.getByRole("button", { name: "Aplicar faixas pelo cadastro" })).toBeVisible();
+
+    const psa = page.getByRole("row", { name: /PSA total.*Normal/ });
+    await expect(psa.getByText("Inferior a 2,50 ng/mL")).toBeVisible();
+    await expect(psa.getByText("Homens, até 60 anos")).toBeVisible();
+    await expect(psa.getByText("Não detectável")).toBeHidden();
+    const toggle = psa.getByRole("button", { name: /^Ver as 3 faixas do laudo de PSA total/ });
+    const box = await toggle.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await toggle.click();
+    await expect(psa.getByText("Não detectável")).toBeVisible();
+    await expect(psa.locator('li[data-applied="true"]')).toHaveText(/Faixa aplicada: Até 60 anos\s*Inferior a 2,50 ng\/mL/);
+
+    const triglycerides = page.getByRole("row", { name: /Triglicerídeos.*Sem classificação/ });
+    await expect(triglycerides.getByText("Depende de condição clínica")).toBeVisible();
+    await expect(triglycerides.getByText("Com jejum: Inferior a 150 mg/dL")).toBeVisible();
+    await expect(triglycerides.getByText(/Inferior a 75 mg/)).toBeHidden();
+    await expect(page.getByRole("row", { name: /Ferritina.*Sem classificação/ }).getByText("Faixa por sexo e idade não aplicada")).toBeVisible();
+    await expect(page.getByRole("row", { name: /VPM.*Sem referência/ }).getByText("Não informada")).toBeVisible();
+
+    expect(await pageOverflow(page)).toBeLessThanOrEqual(1);
+    expect(browserErrors).toEqual([]);
+  });
+}
+
 test("resultado sem histórico anterior mantém indicação explícita", async ({
   page,
 }) => {
@@ -1138,7 +1241,7 @@ test("laudo validado mostra os cinco estados e o achado estruturado uma única v
 
   const states = [
     ["TSH", "normal", "Normal", "lucide-circle-check"],
-    ["Bilirrubina total", "indeterminado", "Indeterminado", "lucide-circle-question-mark"],
+    ["Bilirrubina total", "indeterminado", "Sem classificação", "lucide-circle-question-mark"],
     ["CPK", "elevado", "Elevado", "lucide-arrow-up"],
     ["Ferritina", "baixo", "Baixo", "lucide-arrow-down"],
     ["Vitamina D", "limítrofe", "Limítrofe", "lucide-arrow-right"],

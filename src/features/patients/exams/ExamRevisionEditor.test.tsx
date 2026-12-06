@@ -181,7 +181,7 @@ test("distingue resultado sem referência de faixa complexa e absoluta sem alter
   );
 
   expect(within(screen.getByRole("group", { name: "Resultado 1" })).getByText("Sem referência informada")).toBeVisible();
-  expect(within(screen.getByRole("group", { name: "Resultado 2" })).getByText("Indeterminado", { selector: "span" })).toBeVisible();
+  expect(within(screen.getByRole("group", { name: "Resultado 2" })).getByText("Sem classificação", { selector: "span" })).toBeVisible();
   const absolute = screen.getByRole("group", { name: "Resultado 3" });
   expect(within(absolute).getByText("Dentro da referência")).toBeVisible();
   expect(within(absolute).getByText("1.526 - 5.020 /mm3")).toBeVisible();
@@ -629,4 +629,87 @@ test("carrega o PDF autenticado e revoga a URL temporária ao desmontar", async 
     if (originalRevokeObjectURL) Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: originalRevokeObjectURL });
     else Reflect.deleteProperty(URL, "revokeObjectURL");
   }
+});
+
+const divergingRevision: PatientExamRevision = {
+  ...revision,
+  narrativeSections: [],
+  structuredFindings: [],
+  referenceContext: { patientMismatch: true, pendingCount: 1, registrationApplied: false },
+  structuredResults: [{
+    id: "result-ferritin", order: 0, catalogCode: null, name: "Ferritina", numericValue: 98, textValue: "98,0", unit: "ng/mL",
+    referenceText: null, outOfRangeSuggestion: null, confidence: 0.99, referenceLowerBound: null, referenceUpperBound: null,
+    referenceState: "indeterminado", referenceSelection: "divergente",
+    referenceOptions: [
+      { group: null, label: "Homens", rangeText: "23,9 a 336,2 ng/mL", applied: false, relevant: false },
+      { group: null, label: "Mulheres", rangeText: "11,0 a 306,8 ng/mL", applied: false, relevant: false },
+    ],
+  }],
+};
+
+test("revisão de laudo divergente recolhe as faixas e aplica pelo cadastro, recarregando o que a API devolve", async () => {
+  const user = userEvent.setup();
+  const applied = detail({
+    version: 5,
+    draftRevision: {
+      ...divergingRevision,
+      referenceContext: { patientMismatch: true, pendingCount: 0, registrationApplied: true },
+      structuredResults: [{
+        ...divergingRevision.structuredResults[0],
+        referenceText: "23,9 a 336,2 ng/mL", referenceCriterion: "Homens", referenceSelection: "aplicada",
+        referenceLowerBound: 23.9, referenceUpperBound: 336.2, referenceState: "normal",
+        referenceOptions: [
+          { group: null, label: "Homens", rangeText: "23,9 a 336,2 ng/mL", applied: true, relevant: false },
+          { group: null, label: "Mulheres", rangeText: "11,0 a 306,8 ng/mL", applied: false, relevant: false },
+        ],
+      }],
+    },
+  });
+  const onApply = vi.fn().mockResolvedValue(applied);
+  const onCompleted = vi.fn();
+  const { rerender } = render(
+    <ExamRevisionEditor
+      {...baseProps}
+      exam={detail({ draftRevision: divergingRevision })}
+      onApplyRegistrationReference={onApply}
+      onCompleted={onCompleted}
+    />,
+  );
+
+  const result = screen.getByRole("group", { name: "Resultado 1" });
+  expect(within(result).getByText("Faixa por sexo e idade não aplicada")).toBeVisible();
+  expect(within(result).getByRole("button", { name: "Ver as 2 faixas do laudo de Ferritina" })).toBeVisible();
+  const notice = screen.getByRole("complementary", { name: "Faixas de referência e cadastro do paciente" });
+  expect(notice).toHaveTextContent("As faixas por sexo e idade não foram aplicadas a 1 resultado.");
+
+  await user.click(within(notice).getByRole("button", { name: "Aplicar faixas pelo cadastro" }));
+
+  await waitFor(() => expect(onCompleted).toHaveBeenCalledWith(applied));
+  expect(onApply).toHaveBeenCalledTimes(1);
+  rerender(
+    <ExamRevisionEditor {...baseProps} exam={applied} onApplyRegistrationReference={onApply} onCompleted={onCompleted} />,
+  );
+  const updated = screen.getByRole("group", { name: "Resultado 1" });
+  expect(within(updated).getByText("23,9 a 336,2 ng/mL")).toBeVisible();
+  expect(within(updated).getByText("Homens")).toBeVisible();
+  expect(screen.getByText("Faixas por sexo e idade aplicadas pelo cadastro.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Aplicar faixas pelo cadastro" })).not.toBeInTheDocument();
+});
+
+test("com alteração não salva, aplicar pelo cadastro pede para salvar antes e não chama a API", async () => {
+  const user = userEvent.setup();
+  const onApply = vi.fn();
+  render(
+    <ExamRevisionEditor
+      {...baseProps}
+      exam={detail({ draftRevision: divergingRevision })}
+      onApplyRegistrationReference={onApply}
+    />,
+  );
+
+  await user.type(screen.getByLabelText("Médico solicitante"), " Lima");
+  await user.click(screen.getByRole("button", { name: "Aplicar faixas pelo cadastro" }));
+
+  expect(await screen.findByText("Salve o rascunho antes de aplicar as faixas pelo cadastro.")).toBeVisible();
+  expect(onApply).not.toHaveBeenCalled();
 });
