@@ -18,7 +18,6 @@ import {
   clinicalExamCategoryLabel,
   analyteLabel,
   clinicalTrendKey,
-  formatDelta,
   referenceStateLabel,
   withoutDerivedStructuredFindings,
 } from "./exams/clinicalReport";
@@ -165,9 +164,7 @@ export function PatientClinicalOverview({
                     </a>
                   </li>
                 ))}
-                {findings.map((finding) => {
-                  const delta = formatDelta(finding.deltaPercent);
-                  return (
+                {findings.map((finding) => (
                     <li key={finding.resultId}>
                       <a
                         className={styles.finding}
@@ -191,13 +188,9 @@ export function PatientClinicalOverview({
                             Referência {finding.referenceText}
                           </span>
                         ) : null}
-                        {delta ? (
-                          <span className={styles.delta}>{delta} vs. coleta anterior</span>
-                        ) : null}
                       </a>
                     </li>
-                  );
-                })}
+                ))}
               </ul>
             ) : (
               <p className={styles.inlineEmpty}>

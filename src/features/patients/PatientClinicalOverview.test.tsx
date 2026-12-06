@@ -114,6 +114,21 @@ test("abre o último laudo selecionado a partir de um achado", async () => {
   );
 });
 
+test("os achados mostram só o resultado da coleta, sem variação sobre a anterior", () => {
+  render(
+    <PatientClinicalOverview
+      patientId="patient-1"
+      summary={clinicalSummary()}
+    />,
+  );
+
+  // A API ainda manda `deltaPercent`; a comparação entre coletas fica no comparativo de exames.
+  const cpk = screen.getByRole("link", { name: /CPK 562 U\/L, Elevado/i });
+  expect(cpk).toHaveTextContent("Referência 55–170");
+  expect(screen.queryByText(/coleta anterior/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/91\s?%/)).not.toBeInTheDocument();
+});
+
 test("limita achados e tendências a seis itens reais", () => {
   render(
     <PatientClinicalOverview

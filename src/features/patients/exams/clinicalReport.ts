@@ -75,13 +75,6 @@ export function clinicalExamCategoryLabel(value: string): string {
   return categoryLabels[value] ?? value;
 }
 
-export function formatDelta(deltaPercent: number | null): string | null {
-  if (deltaPercent === null) return null;
-  return `${deltaPercent > 0 ? "+" : ""}${new Intl.NumberFormat("pt-BR", {
-    maximumFractionDigits: 2,
-  }).format(deltaPercent)}%`;
-}
-
 function normalizeFindingIdentity(value: string): string {
   return value
     .normalize("NFD")
