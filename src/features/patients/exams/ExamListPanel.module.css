@@ -9,36 +9,6 @@
   box-shadow: var(--shadow-card);
 }
 
-/* Mesmo cabeçalho de painel das outras abas: título à esquerda, ação principal à direita. */
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.heading {
-  min-width: 0;
-}
-
-.header h2,
-.header p {
-  margin: 0;
-}
-
-.header h2 {
-  font-size: 20px;
-  line-height: 1.25;
-}
-
-.header p {
-  margin-top: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Busca e filtros numa linha só acima da tabela; quebram quando falta largura. */
 .toolbar {
   display: flex;

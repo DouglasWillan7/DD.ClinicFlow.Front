@@ -245,6 +245,16 @@
   scroll-margin-top: var(--report-scroll-margin);
 }
 
+/* Título da seção à esquerda e, quando há, a ação dela à direita. */
+.sectionHeadingRow {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  flex-wrap: wrap;
+}
+
 .sectionHeading {
   display: grid;
   gap: 2px;
@@ -383,16 +393,10 @@
   color: var(--color-warning-text);
 }
 
-.findingReference,
-.findingDelta {
+.findingReference {
   color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1.4;
-}
-
-.findingDelta {
-  color: var(--color-text-body);
-  font-weight: 600;
 }
 
 .borderlineNotice {
@@ -424,10 +428,9 @@
   color: var(--color-text-body);
 }
 
-.resultsTable col:nth-child(1) { width: 25%; }
-.resultsTable col:nth-child(2) { width: 21%; }
-.resultsTable col:nth-child(3) { width: 27%; }
-.resultsTable col:nth-child(4) { width: 27%; }
+.resultsTable col:nth-child(1) { width: 34%; }
+.resultsTable col:nth-child(2) { width: 26%; }
+.resultsTable col:nth-child(3) { width: 40%; }
 
 .resultsTable th,
 .resultsTable td {
@@ -565,25 +568,6 @@
   line-height: 1.5;
 }
 
-.historyCell {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-1);
-}
-
-.historyCell svg {
-  width: 100%;
-  height: 34px;
-  color: var(--color-text-disabled);
-}
-
-.historyCell span,
-.noHistory {
-  color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
 .confidenceNote,
 .inlineEmpty {
   color: var(--color-text-muted);
@@ -658,10 +642,6 @@
 
 @media (max-width: 1279px) {
   .findings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .resultsTable col:nth-child(1) { width: 23%; }
-  .resultsTable col:nth-child(2) { width: 20%; }
-  .resultsTable col:nth-child(3) { width: 27%; }
-  .resultsTable col:nth-child(4) { width: 30%; }
 }
 
 @media (max-width: 959px) {
@@ -729,6 +709,7 @@
   .resultsTable td:nth-child(2) > * { grid-column: 2; }
   .resultsTable tbody tr:last-child td { border-bottom: 1px solid var(--color-border-hairline); }
   .resultsTable tbody tr td:last-child { border-bottom: 0; }
+  .sectionHeadingRow > button { width: 100%; }
   .actions { align-items: stretch; flex-direction: column; }
   .actions > button { width: 100%; }
 }

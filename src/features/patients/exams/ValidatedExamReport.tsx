@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  ChartLine,
   CheckCircle2,
   ChevronDown,
   CircleHelp,
@@ -15,17 +16,14 @@ import { useEffect, useRef, useState } from "react";
 import type {
   ClinicalExamFinding,
   ClinicalExamReport,
-  ClinicalExamResult,
   ClinicalReferenceState,
 } from "../../../api/types";
 import { Button } from "../../../components/Button";
 import { fallbackTimeZone, formatDateTimeInZone } from "../../clinic/clinicTimeZone";
-import { ClinicalSparkline } from "../ClinicalSparkline";
 import { formatDateOnly } from "../patientFormatters";
 import {
   analyteLabel,
   clinicalExamCategoryLabel,
-  formatDelta,
   referenceStateLabel,
   withoutDerivedStructuredFindings,
 } from "./clinicalReport";
@@ -40,6 +38,11 @@ interface ValidatedExamReportProps {
   onShowHistory?: () => void;
   onOpenCorrection?: () => void;
   onEditRevision?: () => void;
+  /**
+   * Abre o comparativo entre coletas só com os exames deste laudo. O laudo mostra uma coleta; a
+   * comparação com as anteriores mora lá.
+   */
+  onCompare?: () => void;
   /**
    * O laudo diverge do cadastro: aplica as faixas por sexo e idade pelo cadastro. Em exame
    * validado isso abre uma correção, por isso só quem pode corrigir vê o botão.
@@ -77,10 +80,6 @@ function resultValue(valueText: string, unit: string | null) {
   return `${valueText}${unit ? ` ${unit}` : ""}`;
 }
 
-function previousHistoryPoint(result: ClinicalExamResult) {
-  return result.history.length > 1 ? result.history.at(-2) : null;
-}
-
 /** Contagem dos resultados fora da referência; laudo sem resultados numéricos não tem resumo. */
 function reportSummary(report: ClinicalExamReport) {
   if (report.results.length === 0) return null;
@@ -106,6 +105,7 @@ export function ValidatedExamReport({
   onShowHistory,
   onOpenCorrection,
   onEditRevision,
+  onCompare,
   onApplyRegistrationReference,
   timeZone = fallbackTimeZone,
 }: ValidatedExamReportProps) {
@@ -357,9 +357,7 @@ export function ValidatedExamReport({
                 </article>
               </li>
             ))}
-            {primaryFindings.map((finding) => {
-              const delta = formatDelta(finding.deltaPercent);
-              return (
+            {primaryFindings.map((finding) => (
                 <li key={finding.resultId}>
                   <button
                     type="button"
@@ -379,11 +377,9 @@ export function ValidatedExamReport({
                       {stateLabel(finding.referenceState)}
                     </span>
                     {finding.referenceText ? <span className={styles.findingReference}>Referência {finding.referenceText}</span> : null}
-                    {delta ? <span className={styles.findingDelta}>{delta} vs. coleta anterior</span> : null}
                   </button>
                 </li>
-              );
-            })}
+            ))}
           </ul>
         </section>
       ) : null}
@@ -396,9 +392,17 @@ export function ValidatedExamReport({
       ) : null}
 
       <section className={styles.section} id={`report-results-${report.id}`} aria-labelledby={`report-results-title-${report.id}`}>
-        <div className={styles.sectionHeading}>
-          <h3 id={`report-results-title-${report.id}`}>Todos os resultados</h3>
-          <p>Valores extraídos, referência do laboratório e evolução disponível.</p>
+        <div className={styles.sectionHeadingRow}>
+          <div className={styles.sectionHeading}>
+            <h3 id={`report-results-title-${report.id}`}>Todos os resultados</h3>
+            <p>Valores extraídos e referência do laboratório.</p>
+          </div>
+          {onCompare && report.results.length > 0 ? (
+            <Button type="button" variant="secondary" onClick={onCompare}>
+              <ChartLine size={16} aria-hidden="true" />
+              Comparar com outras coletas
+            </Button>
+          ) : null}
         </div>
         <ExamReferenceNotice
           context={report.referenceContext}
@@ -411,18 +415,16 @@ export function ValidatedExamReport({
         {report.results.length > 0 ? (
           <div className={styles.tableFrame}>
             <table className={styles.resultsTable} aria-label="Todos os resultados">
-              <colgroup><col /><col /><col /><col /></colgroup>
+              <colgroup><col /><col /><col /></colgroup>
               <thead>
                 <tr>
                   <th scope="col">Exame</th>
                   <th scope="col">Resultado</th>
                   <th scope="col">Referência</th>
-                  <th scope="col">Histórico do paciente</th>
                 </tr>
               </thead>
               <tbody>
                 {report.results.map((result) => {
-                  const previous = previousHistoryPoint(result);
                   const expandedReference = Boolean(expandedReferences[result.id]);
                   return (
                     <tr
@@ -463,14 +465,6 @@ export function ValidatedExamReport({
                             {expandedReference ? <p className={styles.detailedReference} id={`detailed-reference-${result.id}`}>{result.detailedReferenceText}</p> : null}
                           </>
                         ) : null}
-                      </td>
-                      <td data-label="Histórico do paciente">
-                        {result.history.length > 1 ? (
-                          <div className={styles.historyCell}>
-                            <ClinicalSparkline label={analyteLabel(result.name, result.subtitle)} points={result.history} unit={result.unit} referenceState={result.referenceState} />
-                            {previous ? <span>anterior {resultValue(previous.valueText, result.unit)} em {formatDateOnly(previous.date)}</span> : null}
-                          </div>
-                        ) : <span className={styles.noHistory}>Sem histórico anterior</span>}
                       </td>
                     </tr>
                   );

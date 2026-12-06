@@ -550,6 +550,9 @@ async function mockExams(page: Page, options: ExamOptions = {}): Promise<MockSta
     if (url.pathname === `/exams/patients/${patientId}/clinical-summary`) {
       return route.fulfill({ status: 200, json: patientClinicalSummary() });
     }
+    if (url.pathname === `/exams/patients/${patientId}/comparison`) {
+      return route.fulfill({ status: 200, json: patientExamComparison() });
+    }
     if (url.pathname === `/exams/patients/${patientId}/documents` && method === "POST") {
       const upload = parseMultipartUpload(request);
       state.uploadAttempts.push(upload);
@@ -723,6 +726,59 @@ async function mockExams(page: Page, options: ExamOptions = {}): Promise<MockSta
   });
 
   return state;
+}
+
+/** Séries do comparativo: o laudo validado da lista e duas coletas anteriores de outros laudos. */
+function patientExamComparison() {
+  const earlier = ["70000000-0000-4000-8000-0000000000a1", "70000000-0000-4000-8000-0000000000a2"];
+  return {
+    series: [
+      {
+        key: "catalog:CPK|unit:U/L",
+        catalogCode: "CPK",
+        name: "CPK",
+        subtitle: "Creatinofosfoquinase total",
+        unit: "U/L",
+        referenceText: "até 190 U/L",
+        referenceCriterion: null,
+        referenceSelection: "aplicada",
+        referenceOptions: [],
+        points: [
+          { examId: earlier[0], date: "2026-06-08", numericValue: 281, valueText: "281", referenceState: "elevado", deltaPercent: null },
+          { examId: earlier[1], date: "2026-07-08", numericValue: 294, valueText: "294", referenceState: "elevado", deltaPercent: 4.63 },
+          { examId: validatedId, date: "2026-08-08", numericValue: 562, valueText: "562", referenceState: "elevado", deltaPercent: 91.16 },
+        ],
+      },
+      {
+        key: "catalog:FERRITINA|unit:NG/ML",
+        catalogCode: "FERRITINA",
+        name: "Ferritina",
+        subtitle: null,
+        unit: "ng/mL",
+        referenceText: "15 a 150 ng/mL",
+        referenceCriterion: null,
+        referenceSelection: "aplicada",
+        referenceOptions: [],
+        points: [
+          { examId: validatedId, date: "2026-08-08", numericValue: 10, valueText: "10", referenceState: "baixo", deltaPercent: null },
+        ],
+      },
+      {
+        key: "catalog:TSH|unit:MUI/L",
+        catalogCode: "TSH",
+        name: "TSH",
+        subtitle: null,
+        unit: "mUI/L",
+        referenceText: "0,4 a 4,5 mUI/L",
+        referenceCriterion: null,
+        referenceSelection: "aplicada",
+        referenceOptions: [],
+        points: [
+          { examId: earlier[1], date: "2026-07-08", numericValue: 2.1, valueText: "2,1", referenceState: "normal", deltaPercent: null },
+        ],
+      },
+    ],
+  };
 }
 
 async function openExams(page: Page, query = "") {
@@ -1222,18 +1278,63 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
   });
 }
 
-test("resultado sem histórico anterior mantém indicação explícita", async ({
+test("laudo validado mostra só a própria coleta, sem histórico nem variação", async ({
   page,
 }) => {
   await mockExams(page);
   await openExams(page, `?exame=${validatedId}`);
 
-  await expect(
-    page
-      .getByRole("row", { name: /TSH.*2,1 mUI\/L/i })
-      .getByText("Sem histórico anterior"),
-  ).toBeVisible();
+  const table = page.getByRole("table", { name: "Todos os resultados" });
+  await expect(table.getByRole("columnheader")).toHaveText(["Exame", "Resultado", "Referência"]);
+  await expect(page.getByText("Histórico do paciente")).toHaveCount(0);
+  await expect(page.getByText(/vs\. coleta anterior/)).toHaveCount(0);
 });
+
+for (const width of [390, 960, 1440]) {
+  test(`comparativo abre a partir do laudo, compara as coletas e não rola a página em ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const browserErrors = observeUnexpectedBrowserErrors(page);
+    await mockExams(page);
+    await openExams(page, `?exame=${validatedId}`);
+
+    await page.getByRole("button", { name: "Comparar com outras coletas" }).click();
+
+    // Chega só com os exames do laudo; as coletas dos outros laudos continuam nas colunas.
+    await expect(page.getByText("Só os exames do laudo “Painel laboratorial sintético”")).toBeVisible();
+    const table = page.getByRole("table");
+    await expect(table.getByRole("rowheader")).toHaveText([/^CPK/, /^Ferritina/]);
+    // No celular a coluna Referência sai, para o resultado mais recente caber ao lado do nome.
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "Exame", ...(width < 640 ? [] : ["Referência"]), /^08\/08\/2026/, /^08\/07\/2026/, /^08\/06\/2026/,
+    ]);
+    await expect(table.getByText("até 190 U/L")).toBeVisible({ visible: width >= 640 });
+    const current = page.getByRole("button", {
+      name: "CPK (Creatinofosfoquinase total), 08/08/2026: 562 U/L, Elevado, +91,2% sobre a coleta anterior. Abrir o laudo",
+    });
+    await expect(current).toBeVisible();
+    expect((await current.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(await pageOverflow(page)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => window.scrollX)).toBe(0);
+
+    await page.getByRole("button", { name: "Mostrar todos os exames" }).click();
+    await expect(table.getByRole("rowheader")).toHaveText([/^CPK/, /^Ferritina/, /^TSH/]);
+
+    await page.getByRole("button", { name: "Gráfico", exact: true }).click();
+    await expect(page.getByRole("img", { name: "Evolução de CPK (Creatinofosfoquinase total) em 3 coletas" })).toBeVisible();
+    await page.getByRole("button", { name: "Individual" }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: "CPK" })).toContainText("562");
+    expect(await pageOverflow(page)).toBeLessThanOrEqual(1);
+
+    // Um valor da tabela leva ao laudo de onde veio, e o Voltar devolve o comparativo.
+    await page.getByRole("button", { name: "Tabela", exact: true }).click();
+    await current.click();
+    await expect(page.getByRole("heading", { name: "Todos os resultados" })).toBeVisible();
+    await page.getByRole("button", { name: "Voltar aos exames" }).click();
+    await expect(page.getByRole("group", { name: "O que mostrar dos exames" }).getByRole("button", { name: "Comparativo" }))
+      .toHaveAttribute("aria-pressed", "true");
+    expect(browserErrors).toEqual([]);
+  });
+}
 
 test("laudo validado mostra os cinco estados e o achado estruturado uma única vez", async ({ page }) => {
   await mockExams(page);

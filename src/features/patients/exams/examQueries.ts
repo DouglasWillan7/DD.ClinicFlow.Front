@@ -154,6 +154,8 @@ export const examKeys = {
   list: (patientId: string, filters: ExamListFilters, cursor?: string | null) =>
     ["exams", "patient", patientId, "list", filters, cursor ?? null] as const,
   detail: (examId: string) => ["exams", "detail", examId] as const,
+  // Sob o prefixo do paciente: validar ou corrigir um exame refaz o comparativo junto com a lista.
+  comparison: (patientId: string) => ["exams", "patient", patientId, "comparison"] as const,
   analysisAvailability: ["exams", "analysis-availability"] as const,
 };
 
