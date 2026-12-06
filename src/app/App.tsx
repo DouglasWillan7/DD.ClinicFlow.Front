@@ -151,6 +151,11 @@ const PublicPatientActionPage = lazy(() =>
     (module) => ({ default: module.PublicPatientActionPage }),
   ),
 );
+const PublicAppointmentAttendancePage = lazy(() =>
+  import(
+    "../features/public-patient-action/PublicAppointmentAttendancePage"
+  ).then((module) => ({ default: module.PublicAppointmentAttendancePage })),
+);
 const ClinicMembershipInvitationPage = lazy(() =>
   import(
     "../features/clinic-invitation/ClinicMembershipInvitationPage"
@@ -172,6 +177,18 @@ function AppRoutes() {
       reference = "";
     }
     return <PublicPatientActionPage reference={reference} />;
+  }
+
+  // Link dos lembretes de consulta (24 horas e 2 horas antes).
+  const attendanceMatch = path.match(/^\/consulta\/([^/]+)$/i);
+  if (attendanceMatch) {
+    let reference: string;
+    try {
+      reference = decodeURIComponent(attendanceMatch[1]);
+    } catch {
+      reference = "";
+    }
+    return <PublicAppointmentAttendancePage reference={reference} />;
   }
 
   const clinicInvitationMatch = path.match(/^\/convite-medico\/([^/]+)$/i);

@@ -60,6 +60,7 @@
 .details,
 .sharing,
 .terms,
+.hint,
 .actions,
 .declineConfirmation,
 .result,
@@ -165,6 +166,18 @@
   color: var(--color-text-body);
 }
 
+/* Orientação curta acima dos botões (página de presença na consulta). */
+.hint {
+  margin-top: 22px;
+  margin-bottom: 0;
+  color: var(--color-text-body);
+}
+
+/* O resultado seguido de botões não soma duas margens. */
+.result + .actions {
+  padding-top: 0;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -266,6 +279,7 @@
   .details,
   .sharing,
   .terms,
+  .hint,
   .actions,
   .declineConfirmation,
   .result,

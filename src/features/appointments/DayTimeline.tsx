@@ -12,8 +12,9 @@ import { isFullDayBlock } from "./blockPeriods";
 import { findBlockRun, formatRunDates, type BlockRun } from "./upcomingBlocksModel";
 import { appointmentTypeLabels, getInitials } from "./appointmentLabels";
 import {
-  appointmentStatusLabels,
+  appointmentStatusLabel,
   canOpenClinicalAppointment,
+  hasConfirmedAttendance,
 } from "./appointmentStatus";
 import { formatFreeSlots, getDoctorName } from "./agendaDoctors";
 import type { TimelineRow, TimelineTone } from "./agendaTimeline";
@@ -309,7 +310,10 @@ function AppointmentCardContent({
 }) {
   const { appointment } = row;
   const teleconsultation = appointment.type === "Teleconsultation";
-  const StatusIcon = appointmentStatusVisual(appointment.status).icon;
+  const StatusIcon = appointmentStatusVisual(
+    appointment.status,
+    hasConfirmedAttendance(appointment),
+  ).icon;
 
   return (
     <>
@@ -355,7 +359,7 @@ function AppointmentCardContent({
       </span>
       <span className={styles.statusLabel}>
         <StatusIcon size={13} aria-hidden="true" />
-        {appointmentStatusLabels[appointment.status]}
+        {appointmentStatusLabel(appointment)}
       </span>
     </>
   );

@@ -401,6 +401,30 @@ test("monta a linha do tempo com consultas, horários livres e intervalo", async
   expect(within(timeline).getByText("Intervalo · 10:00 – 10:30")).toBeVisible();
 });
 
+test("mostra na linha do tempo quem já confirmou a presença pelo lembrete", async () => {
+  mockAgenda([
+    {
+      ...appointment,
+      status: "Confirmed",
+      attendanceConfirmedAtUtc: "2026-08-25T12:10:00Z",
+    },
+    teleconsultation,
+  ]);
+  render(
+    <QueryHarness>
+      <AgendaPage />
+    </QueryHarness>,
+  );
+
+  const timeline = await findTimeline();
+  const answered = (await within(timeline).findByText("Marina Oliveira")).closest("li")!;
+  const unanswered = within(timeline).getByText("Carlos Souza").closest("li")!;
+
+  expect(within(answered).getByText("Presença confirmada")).toBeVisible();
+  expect(within(unanswered).getByText("Confirmada")).toBeVisible();
+  expect(within(unanswered).queryByText("Presença confirmada")).not.toBeInTheDocument();
+});
+
 test("mantém estados sem acesso visíveis, mas sem ação para abrir consulta", async () => {
   activeSession = {
     ...session,

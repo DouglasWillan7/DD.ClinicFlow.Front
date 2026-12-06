@@ -3,8 +3,10 @@ import {
   canStartAppointment,
   isAppointmentCompleted,
   isAppointmentPendingPatientAction,
+  appointmentStatusLabel,
   appointmentStatusLabels,
   appointmentStatusTone,
+  hasConfirmedAttendance,
 } from "./appointmentStatus";
 
 describe("appointment status", () => {
@@ -29,6 +31,28 @@ describe("appointment status", () => {
     expect(appointmentStatusLabels.InProgress).toBe("Em atendimento");
     expect(appointmentStatusLabels.Completed).toBe("Realizada");
     expect(appointmentStatusLabels.Cancelled).toBe("Cancelada");
+  });
+
+  it("diz que o paciente confirmou a presença só na consulta confirmada", () => {
+    const answered = "2026-12-10T13:05:00Z";
+
+    expect(
+      appointmentStatusLabel({ status: "Confirmed", attendanceConfirmedAtUtc: answered }),
+    ).toBe("Presença confirmada");
+    expect(
+      appointmentStatusLabel({ status: "Confirmed", attendanceConfirmedAtUtc: null }),
+    ).toBe("Confirmada");
+    expect(appointmentStatusLabel({ status: "Confirmed" })).toBe("Confirmada");
+    // Cancelada depois de confirmar: o que a equipe precisa ler é o cancelamento.
+    expect(
+      appointmentStatusLabel({ status: "Cancelled", attendanceConfirmedAtUtc: answered }),
+    ).toBe("Cancelada");
+    expect(
+      hasConfirmedAttendance({
+        status: "AccessRequired",
+        attendanceConfirmedAtUtc: answered,
+      }),
+    ).toBe(false);
   });
 
   it("só libera o fluxo clínico quando o estado tem acesso confirmado", () => {
