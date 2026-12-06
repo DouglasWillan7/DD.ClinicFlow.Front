@@ -106,11 +106,23 @@ export function ColumnChart({
                 aria-label={`${column.name}: ${lines(index).join(", ")}`}
                 data-edge={index < 2 ? "start" : index >= columns.length - 2 ? "end" : undefined}
               >
+                {/* Mesma anatomia do tooltip das Avaliações: nome do ponto, uma linha por
+                    série com a marca da cor e o valor à direita. */}
                 <span className={styles.tooltip} aria-hidden="true">
                   <strong>{column.name}</strong>
-                  {lines(index).map((line) => (
-                    <span key={line}>{line}</span>
+                  {series.map((item) => (
+                    <span key={item.name} className={styles.tooltipRow}>
+                      <span className={clsx(styles.tooltipDot, styles[item.tone])} />
+                      {item.name}
+                      <b>{format(item.values[index] ?? 0)}</b>
+                    </span>
                   ))}
+                  {stacked ? (
+                    <span className={clsx(styles.tooltipRow, styles.tooltipTotal)}>
+                      Total
+                      <b>{format(totals[index])}</b>
+                    </span>
+                  ) : null}
                 </span>
                 {column.highlighted && labelTops ? (
                   <span className={styles.top} aria-hidden="true">
