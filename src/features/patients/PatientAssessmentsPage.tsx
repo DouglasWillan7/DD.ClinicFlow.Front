@@ -146,10 +146,7 @@ export function PatientAssessmentsPage({ patientId }: { patientId: string }) {
     return (
       <div className={styles.content}>
         <PatientHeader patient={person} activeSection="assessments" />
-        <ClinicalAccessNotice
-          patientId={patientId}
-          onRetry={() => void assessments.refetch()}
-        />
+        <ClinicalAccessNotice onRetry={() => void assessments.refetch()} />
       </div>
     );
   }

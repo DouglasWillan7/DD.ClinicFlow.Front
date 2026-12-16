@@ -80,7 +80,7 @@ const consultations = [
   }),
   consultation({
     appointmentId: awaitingId,
-    status: "AwaitingPatientAction",
+    status: "Confirmed",
     type: "Teleconsultation",
     startUtc: "2026-12-15T12:00:00Z",
     endUtc: "2026-12-15T12:30:00Z",

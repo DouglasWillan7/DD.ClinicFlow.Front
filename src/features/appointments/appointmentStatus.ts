@@ -1,9 +1,7 @@
 import type { Appointment, AppointmentStatus } from "../../api/types";
 
 export const appointmentStatusLabels: Record<AppointmentStatus, string> = {
-  AwaitingPatientAction: "Aguardando confirmação do paciente",
   Confirmed: "Confirmada",
-  AccessRequired: "Acesso necessário",
   InProgress: "Em atendimento",
   Completed: "Realizada",
   Cancelled: "Cancelada",
@@ -23,6 +21,18 @@ export function hasConfirmedAttendance(appointment: AttendanceFields) {
   );
 }
 
+/** Consulta por vir em que o paciente ainda não respondeu se vem. */
+export function awaitsAttendance(
+  appointment: AttendanceFields & Pick<Appointment, "startUtc">,
+  now: Date,
+) {
+  return (
+    appointment.status === "Confirmed" &&
+    !appointment.attendanceConfirmedAtUtc &&
+    Date.parse(appointment.startUtc) > now.getTime()
+  );
+}
+
 /** Rótulo do estado como a equipe lê na agenda, com a resposta do paciente ao lembrete. */
 export function appointmentStatusLabel(appointment: AttendanceFields) {
   return hasConfirmedAttendance(appointment)
@@ -34,17 +44,13 @@ export function appointmentStatusTone(status: AppointmentStatus) {
   if (status === "Confirmed" || status === "Completed") {
     return "success";
   }
-  if (status === "AccessRequired" || status === "NoShow" || status === "Cancelled") {
+  if (status === "NoShow" || status === "Cancelled") {
     return "attention";
   }
-  if (status === "AwaitingPatientAction" || status === "InProgress") {
+  if (status === "InProgress") {
     return "info";
   }
   return "neutral";
-}
-
-export function isAppointmentPendingPatientAction(status: AppointmentStatus) {
-  return status === "AwaitingPatientAction";
 }
 
 export function isAppointmentConfirmed(status: AppointmentStatus) {

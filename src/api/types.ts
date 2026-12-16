@@ -340,9 +340,7 @@ export interface CurrentUser {
 }
 
 export type AppointmentStatus =
-  | "AwaitingPatientAction"
   | "Confirmed"
-  | "AccessRequired"
   | "InProgress"
   | "Completed"
   | "Cancelled"
@@ -365,8 +363,8 @@ export interface Appointment {
   actualEndUtc?: string | null;
   version?: number;
   /**
-   * Quando o paciente respondeu ao lembrete que vai comparecer. Independe do estado: uma
-   * consulta `Confirmed` (com autorização de dados) pode ainda não ter a presença confirmada.
+   * Quando o paciente respondeu ao lembrete que vai comparecer. Independe do estado: toda
+   * consulta nasce `Confirmed` e pode ainda não ter a presença confirmada.
    */
   attendanceConfirmedAtUtc?: string | null;
 }
@@ -380,52 +378,12 @@ export type PatientActionStatus =
   | "Declined"
   | "Expired"
   | "Cancelled";
-export type PatientActionCompletionMethod =
-  | "StaffToken"
-  | "PatientLink"
-  | "AuthenticatedPortal";
-export type ChallengeType = "Token" | "Link" | "AuthenticatedAction";
-export type ChallengeChannel =
-  | "Push"
-  | "WhatsApp"
-  | "Sms"
-  | "Email"
-  | "Portal";
 export type ChallengeStatus =
   | "Issued"
   | "Sent"
   | "Used"
   | "Expired"
   | "Cancelled";
-
-export interface PatientActionChallengeView {
-  challengeId: string;
-  type: ChallengeType;
-  channel: ChallengeChannel;
-  destinationMasked?: string | null;
-  status: ChallengeStatus;
-  attemptNumber: number;
-  expiresAtUtc: string;
-  retryAtUtc: string | null;
-}
-
-export interface PatientActionStatusView {
-  actionId: string;
-  actionType: PatientActionType;
-  status: PatientActionStatus;
-  requestedAtUtc: string;
-  expiresAtUtc: string;
-  completedAtUtc: string | null;
-  completionMethod: PatientActionCompletionMethod | null;
-  latestChallenge: PatientActionChallengeView | null;
-}
-
-export interface DoctorAccessStatusView {
-  doctorUserId: string;
-  doctorName: string;
-  hasActiveAccess: boolean;
-  latestAction: PatientActionStatusView | null;
-}
 
 export interface PatientActionPublicSnapshot {
   action?: string;
@@ -614,17 +572,12 @@ export type PatientSituation =
   | "NovoPaciente"
   | "Inativo";
 
-/** Compartilhamento do paciente com o médico logado (`PatientSharingStatus` no backend). */
-export type PatientSharingStatus = "Shared" | "AwaitingPatient" | "NotShared";
-
 /** Projeção operacional de GET /patients para listagem e agendamento. */
 export interface PatientListItem extends PatientDemographic {
   lastAppointmentUtc: string | null;
   nextAppointmentUtc: string | null;
   nextAppointmentType: AppointmentType | null;
   situation: PatientSituation;
-  /** Só vem para sessão de médico; nulo para secretaria, enfermagem e administração. */
-  sharingStatus?: PatientSharingStatus | null;
 }
 
 /** Sentido em que a variação entre duas avaliações é boa notícia; `None` não indica nenhum. */

@@ -35,7 +35,7 @@ function consultation(id: string, status: AppointmentStatus, startUtc: string): 
 }
 
 const items = [
-  consultation("futura", "AwaitingPatientAction", "2026-12-15T12:30:00Z"),
+  consultation("futura", "Confirmed", "2026-12-15T12:30:00Z"),
   consultation("hoje", "Confirmed", "2026-11-29T17:00:00Z"),
   consultation("andamento", "InProgress", "2026-11-28T13:00:00Z"),
   consultation("realizada", "Completed", "2026-11-10T13:00:00Z"),

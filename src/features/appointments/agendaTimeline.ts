@@ -7,24 +7,20 @@ import type {
   AvailabilitySlot,
 } from "../../api/types";
 import {
+  awaitsAttendance,
   isAppointmentCancelled,
   isAppointmentCompleted,
-  isAppointmentConfirmed,
-  isAppointmentInProgress,
 } from "./appointmentStatus";
 
-export type TimelineTone = "confirmed" | "pending" | "done" | "canceled";
+export type TimelineTone = "confirmed" | "done" | "canceled";
 export type TypeFilter = "all" | AppointmentType;
 
 export function appointmentTimelineTone(
   status: AppointmentStatus,
 ): TimelineTone {
-  if (isAppointmentConfirmed(status) || isAppointmentInProgress(status)) {
-    return "confirmed";
-  }
   if (isAppointmentCompleted(status)) return "done";
   if (isAppointmentCancelled(status)) return "canceled";
-  return "pending";
+  return "confirmed";
 }
 
 export interface TimelineBase {
@@ -201,12 +197,13 @@ export function buildDayTimeline({
 export interface DayStats {
   total: number;
   teleconsultations: number;
-  pending: number;
+  /** Consultas por vir em que o paciente ainda não confirmou presença. */
+  pendingAttendance: number;
   completed: number;
 }
 
 /** Resumo do dia do médico ativo; independe do filtro de tipo (handoff). */
-export function getDayStats(appointments: Appointment[]): DayStats {
+export function getDayStats(appointments: Appointment[], now: Date): DayStats {
   const active = appointments.filter(
     (appointment) => appointmentTimelineTone(appointment.status) !== "canceled",
   );
@@ -215,8 +212,8 @@ export function getDayStats(appointments: Appointment[]): DayStats {
     teleconsultations: active.filter(
       (appointment) => appointment.type === "Teleconsultation",
     ).length,
-    pending: appointments.filter(
-      (appointment) => appointmentTimelineTone(appointment.status) === "pending",
+    pendingAttendance: appointments.filter((appointment) =>
+      awaitsAttendance(appointment, now),
     ).length,
     completed: appointments.filter(
       (appointment) => appointmentTimelineTone(appointment.status) === "done",

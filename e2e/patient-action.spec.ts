@@ -6,16 +6,11 @@ const userId = "10000000-0000-4000-8000-000000000003";
 const doctorId = "20000000-0000-4000-8000-000000000001";
 const patientId = "30000000-0000-4000-8000-000000000001";
 const appointmentId = "40000000-0000-4000-8000-000000000001";
-const actionId = "50000000-0000-4000-8000-000000000001";
-const challengeId = "60000000-0000-4000-8000-000000000001";
 const reference = "opaque-e2e-reference";
 
 async function mockCriticalFlow(page: Page, failCompletion = false) {
-  let appointmentStatus = "AwaitingPatientAction";
   let actionStatus = "Pending";
   let challengeStatus = "Sent";
-  let hasAccess = false;
-  let accessReads = 0;
 
   const clinic = {
     id: clinicId,
@@ -45,29 +40,10 @@ async function mockCriticalFlow(page: Page, failCompletion = false) {
     startUtc: "2026-08-27T12:00:00Z",
     endUtc: "2026-08-27T12:30:00Z",
     type: "InPerson",
-    status: appointmentStatus,
+    status: "Confirmed",
     notes: null,
     createdAtUtc: "2026-08-25T12:00:00Z",
   });
-  const action = () => ({
-    actionId,
-    actionType: "AppointmentWithDataSharing",
-    status: actionStatus,
-    requestedAtUtc: "2026-08-25T12:00:00Z",
-    expiresAtUtc: "2026-08-27T12:00:00Z",
-    completedAtUtc: actionStatus === "Completed" ? "2026-08-25T12:05:00Z" : null,
-    completionMethod: actionStatus === "Completed" ? "PatientLink" : null,
-    latestChallenge: {
-      challengeId,
-      type: "Link",
-      channel: "WhatsApp",
-      status: challengeStatus,
-      attemptNumber: 1,
-      expiresAtUtc: "2026-08-27T12:00:00Z",
-      retryAtUtc: null,
-    },
-  });
-
   await page.clock.setFixedTime(new Date("2026-08-25T13:00:00Z"));
   await page.route("http://localhost:5094/**", async (route) => {
     const url = new URL(route.request().url());
@@ -164,8 +140,6 @@ async function mockCriticalFlow(page: Page, failCompletion = false) {
         intervals: [],
         blocks: [],
       };
-    } else if (url.pathname === `/patient-actions/appointments/${appointmentId}`) {
-      body = action();
     } else if (url.pathname === `/public/patient-actions/${reference}`) {
       body = {
         actionType: "AppointmentWithDataSharing",
@@ -194,10 +168,8 @@ async function mockCriticalFlow(page: Page, failCompletion = false) {
           json: { title: "Falha transacional simulada" },
         });
       }
-      appointmentStatus = "Confirmed";
       actionStatus = "Completed";
       challengeStatus = "Used";
-      hasAccess = true;
       body = { status: "completed" };
     } else if (
       url.pathname === `/patients/${patientId}` ||
@@ -220,21 +192,6 @@ async function mockCriticalFlow(page: Page, failCompletion = false) {
         isActive: true,
         createdAtUtc: "2026-08-01T12:00:00Z",
       };
-    } else if (url.pathname === "/patient-actions/doctor-access") {
-      accessReads += 1;
-      const revoked = hasAccess && accessReads > 1;
-      body = [
-        {
-          doctorUserId: doctorId,
-          doctorName: "Dra. Helena Costa",
-          hasActiveAccess: hasAccess && !revoked,
-          latestAction: actionStatus === "Pending" ? action() : {
-            ...action(),
-            status: "Completed",
-            latestChallenge: { ...action().latestChallenge, status: "Used" },
-          },
-        },
-      ];
     } else {
       return route.fulfill({ status: 404, json: { title: "Not mocked" } });
     }
@@ -255,15 +212,23 @@ async function loginAndSelectClinic(page: Page) {
   await expect(page).toHaveURL(/\/app\/agenda$/);
 }
 
-test("confirma agenda e compartilhamento juntos e reflete revogação", async ({ page }) => {
+test("a consulta nasce confirmada e não pede ação do paciente na agenda nem no cadastro", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockCriticalFlow(page);
   await loginAndSelectClinic(page);
 
   await page.goto(`/app/agenda?date=2026-08-27&doctorId=${doctorId}`);
-  await expect(
-    page.getByRole("button", { name: "Confirmar ação de Marina Oliveira" }),
-  ).toBeVisible();
+  await expect(page.getByText("Confirmada", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Confirmar ação/ })).toHaveCount(0);
+
+  await page.goto(`/app/pacientes/${patientId}/editar`);
+  await expect(page.getByRole("button", { name: "Salvar alterações" })).toBeVisible();
+  await expect(page.getByText("Compartilhamento com médicos")).toHaveCount(0);
+});
+
+test("o link de autorização já enviado continua abrindo e sendo concluído", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockCriticalFlow(page);
 
   await page.goto(`/acao-paciente/${reference}`);
   await expect(page.getByRole("heading", { name: "Confirme sua consulta" })).toBeVisible();
@@ -271,49 +236,23 @@ test("confirma agenda e compartilhamento juntos e reflete revogação", async ({
     name: "Confirmar consulta e compartilhar dados",
   });
   expect((await confirm.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await page.screenshot({
-    path: "/private/tmp/clinicflow-patient-action-mobile.png",
-    fullPage: true,
-  });
   await confirm.focus();
   await page.keyboard.press("Enter");
   await expect(
     page.getByRole("status", { name: "Consulta confirmada e dados compartilhados" }),
   ).toBeVisible();
   expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
-
-  await page.goto(`/app/agenda?date=2026-08-27&doctorId=${doctorId}`);
-  await expect(page.getByText("Confirmada", { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Confirmar ação de Marina Oliveira" }),
-  ).toHaveCount(0);
-
-  await page.goto(`/app/pacientes/${patientId}/editar`);
-  await expect(page.getByText("Acesso ativo")).toBeVisible();
-  await page.reload();
-  await expect(page.getByText("Acesso revogado")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Solicitar novamente/ })).toBeVisible();
 });
 
-test("falha atômica mantém consulta pendente e não concede acesso", async ({ page }) => {
+test("falha ao concluir o link mostra o erro e deixa tentar de novo", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockCriticalFlow(page, true);
 
   await page.goto(`/acao-paciente/${reference}`);
-  await page.getByRole("button", {
+  const confirm = page.getByRole("button", {
     name: "Confirmar consulta e compartilhar dados",
-  }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Não foi possível concluir agora",
-  );
-
-  await loginAndSelectClinic(page);
-  await page.goto(`/app/agenda?date=2026-08-27&doctorId=${doctorId}`);
-  await expect(
-    page.getByRole("button", { name: "Confirmar ação de Marina Oliveira" }),
-  ).toBeVisible();
-
-  await page.goto(`/app/pacientes/${patientId}/editar`);
-  await expect(page.getByText("Aguardando paciente")).toBeVisible();
-  await expect(page.getByText("Acesso ativo")).toHaveCount(0);
+  });
+  await confirm.click();
+  await expect(page.getByRole("alert")).toContainText("Não foi possível concluir agora");
+  await expect(confirm).toBeEnabled();
 });

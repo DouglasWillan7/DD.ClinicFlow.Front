@@ -76,8 +76,7 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
       queryClient.setQueryData(["appointments", "detail", appointment.id], appointment);
       void queryClient.invalidateQueries({ queryKey: listKey });
       void queryClient.invalidateQueries({ queryKey: ["appointments"] });
-      // Sem a autorização do paciente a consulta vai para "Acesso necessário" e o detalhe explica.
-      if (appointment.status === "InProgress") navigate(`/app/consultas/${appointment.id}`);
+      navigate(`/app/consultas/${appointment.id}`);
     },
   });
 
@@ -118,7 +117,7 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
     return (
       <div className={styles.content}>
         <PatientHeader patient={person} activeSection="consultations" />
-        <ClinicalAccessNotice patientId={patientId} onRetry={() => void list.refetch()} />
+        <ClinicalAccessNotice onRetry={() => void list.refetch()} />
       </div>
     );
   }
@@ -131,9 +130,7 @@ export function PatientConsultationsPage({ patientId }: { patientId: string }) {
       ? start.error instanceof Error && start.error.message
         ? start.error.message
         : "Não foi possível iniciar o atendimento."
-      : start.data && start.data.status === "AccessRequired"
-        ? "O atendimento não começou: o paciente precisa autorizar de novo o acesso aos dados."
-        : null;
+      : null;
 
   return (
     <div className={styles.content}>

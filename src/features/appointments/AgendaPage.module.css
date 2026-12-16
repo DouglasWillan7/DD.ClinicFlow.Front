@@ -475,32 +475,6 @@
   gap: 8px;
 }
 
-.patientActionButton {
-  display: inline-flex;
-  min-height: 44px;
-  width: fit-content;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 9px 16px;
-  border: 1.5px solid var(--color-primary);
-  /* Dentro do cartão o botão usa o raio de controle; pílula é só a ação da página. */
-  border-radius: var(--radius-control);
-  color: var(--color-primary);
-  background: var(--color-surface);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.patientActionButton:hover {
-  background: var(--color-primary-subtle);
-}
-
-.patientActionButton:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
 .appointmentCard:hover { background: var(--color-primary-soft); }
 .appointmentCard:active { transform: scale(.99); }
 .appointmentCard:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
@@ -512,7 +486,6 @@
 
 .appointmentCardStatic:hover { background: var(--color-primary-subtle); }
 .appointmentCardStatic:active { transform: none; }
-.pending .appointmentCardStatic:hover { background: var(--neutral-soft); }
 .done .appointmentCardStatic:hover { background: var(--done-soft); }
 .canceled .appointmentCardStatic:hover { background: var(--canceled-soft); }
 
@@ -586,17 +559,6 @@
 
 .long {
   min-height: 96px;
-}
-
-.pending .appointmentCard {
-  border-left-color: var(--color-text-disabled);
-  background: var(--neutral-soft);
-}
-
-.pending .appointmentAvatar,
-.pending .typeBadge,
-.pending .statusLabel {
-  color: var(--color-text-muted);
 }
 
 .done .appointmentCard {

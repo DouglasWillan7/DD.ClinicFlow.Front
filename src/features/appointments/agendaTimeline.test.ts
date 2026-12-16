@@ -30,8 +30,7 @@ function slot(label: string, startUtc: string, endUtc: string): AvailabilitySlot
 describe("appointmentTimelineTone", () => {
   test("traduz o status do backend para o tom visual da agenda", () => {
     expect(appointmentTimelineTone("Confirmed")).toBe("confirmed");
-    expect(appointmentTimelineTone("AwaitingPatientAction")).toBe("pending");
-    expect(appointmentTimelineTone("AwaitingPatientAction")).toBe("pending");
+    expect(appointmentTimelineTone("InProgress")).toBe("confirmed");
     expect(appointmentTimelineTone("Completed")).toBe("done");
     expect(appointmentTimelineTone("Cancelled")).toBe("canceled");
     expect(appointmentTimelineTone("NoShow")).toBe("canceled");
@@ -191,7 +190,7 @@ describe("getDayStats", () => {
         id: "a2",
         startUtc: "2026-08-10T12:00:00Z",
         endUtc: "2026-08-10T12:30:00Z",
-        status: "AwaitingPatientAction",
+        status: "Confirmed",
         type: "Teleconsultation",
       }),
       appointment({
@@ -207,12 +206,12 @@ describe("getDayStats", () => {
         endUtc: "2026-08-10T14:30:00Z",
         status: "NoShow",
       }),
-    ]);
+    ], new Date("2026-08-10T11:45:00Z"));
 
     expect(stats).toEqual({
       total: 2,
       teleconsultations: 1,
-      pending: 1,
+      pendingAttendance: 1,
       completed: 1,
     });
   });

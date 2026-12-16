@@ -92,8 +92,8 @@ export function ExistingPatientConfirmation({
             </p>
           )}
           <p className={styles.note}>
-            O vínculo não dá acesso ao prontuário: o acesso médico nasce apenas do
-            consentimento do paciente.
+            Ao vincular, os médicos desta clínica passam a registrar e ver os atendimentos feitos
+            aqui. O que foi registrado em outras clínicas não aparece.
           </p>
       </FormSection>
 

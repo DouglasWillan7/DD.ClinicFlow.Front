@@ -20,11 +20,6 @@ const { requestMock, navigateMock } = vi.hoisted(() => ({
 vi.mock("../../auth/AuthProvider", () => ({
   useAuth: () => ({ request: requestMock }),
 }));
-vi.mock("../patient-actions/ClinicalAccessEmailAction", () => ({
-  ClinicalAccessEmailAction: ({ patientId }: { patientId: string }) => (
-    <button type="button">Enviar autorização de {patientId}</button>
-  ),
-}));
 vi.mock("../../app/navigation", () => ({
   useNavigate: () => navigateMock,
   Link: ({ to, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) => (
@@ -152,7 +147,7 @@ test("estado vazio descreve a própria aba sem mencionar a figura removida", asy
   expect(screen.queryByText(/figura/i)).not.toBeInTheDocument();
 });
 
-test("oculta controles clínicos enquanto a autorização está pendente", async () => {
+test("oculta controles clínicos quando o acesso é negado", async () => {
   requestMock.mockImplementation((path: string) => {
     if (path === `/patients/${patient.id}`) return Promise.resolve(patient);
     if (path === "/assessments/parameters") return Promise.resolve(defaultSet());
@@ -169,12 +164,10 @@ test("oculta controles clínicos enquanto a autorização está pendente", async
 
   renderPage();
 
-  expect(await screen.findByRole("heading", { name: "Acesso clínico pendente" }))
+  expect(await screen.findByRole("heading", { name: "Dados clínicos indisponíveis" }))
     .toBeVisible();
   expect(screen.queryByRole("button", { name: "Nova avaliação" }))
     .not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: `Enviar autorização de ${patient.id}` }))
-    .toBeVisible();
   expect(screen.queryByText("Algo saiu do fluxo")).not.toBeInTheDocument();
 });
 

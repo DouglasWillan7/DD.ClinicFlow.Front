@@ -86,7 +86,7 @@ const appointments: Appointment[] = [
     patientName: "Helena Braga Ferreira",
     startUtc: "2026-08-10T13:00:00Z",
     endUtc: "2026-08-10T13:30:00Z",
-    status: "AwaitingPatientAction",
+    status: "Confirmed",
     type: "Teleconsultation",
   }),
 ];
@@ -147,7 +147,7 @@ test.each([
   const week = screen.getByRole("region", { name: "Sua semana" });
   expect(
     within(week).getAllByRole("definition").map((item) => item.textContent),
-  ).toEqual(["1", "1", "1", "0"]);
+  ).toEqual(["1", "2", "1", "0"]);
 
   await user.click(screen.getByRole("button", { name: "Nova consulta" }));
   expect(`${window.location.pathname}${window.location.search}`).toBe(
@@ -190,17 +190,18 @@ test("oferece nova tentativa quando a agenda falha", async () => {
   expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
 });
 
-test("não oferece transcrição quando o acesso do paciente é necessário", async () => {
+test("a pendência some quando o paciente confirma a presença", async () => {
   requestMock = vi.fn(async (path: string) => {
     if (path === "/clinics/current") return clinic;
     if (path.startsWith("/appointments?")) {
       return [
         appointment({
           id: "40000000-0000-4000-8000-000000000010",
-          patientName: "Paciente sem acesso",
-          startUtc: "2026-08-10T12:00:00Z",
-          endUtc: "2026-08-10T12:40:00Z",
-          status: "AccessRequired",
+          patientName: "Helena Braga Ferreira",
+          startUtc: "2026-08-10T13:00:00Z",
+          endUtc: "2026-08-10T13:30:00Z",
+          status: "Confirmed",
+          attendanceConfirmedAtUtc: "2026-08-09T13:00:00Z",
         }),
       ];
     }
@@ -213,13 +214,6 @@ test("não oferece transcrição quando o acesso do paciente é necessário", as
     </Harness>,
   );
 
-  expect(
-    await screen.findByRole("region", { name: "Paciente sem acesso" }),
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Transcrever" }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("button", { name: "Abrir prontuário" }),
-  ).toBeVisible();
+  const pending = await screen.findByRole("region", { name: "Pendências" });
+  expect(within(pending).getByText("Nenhuma presença a confirmar nesta semana.")).toBeVisible();
 });

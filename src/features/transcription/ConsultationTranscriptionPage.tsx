@@ -499,20 +499,16 @@ export function ConsultationTranscriptionPage({ appointmentId }: { appointmentId
   const current = appointment.data;
   const backToConsultations = consultationsPath(current.patientId, appointmentId);
   if (!clinicalContentAllowed) {
-    const accessRequired = current.status === "AccessRequired";
     return (
       <div className={styles.page}>
         <section className={styles.accessState} aria-labelledby="access-state-title">
           <AlertCircle aria-hidden="true" />
           <div>
             <h1 id="access-state-title">
-              {accessRequired
-                ? "Acesso aos dados necessário"
-                : "Aguardando confirmação do paciente"}
+              Atendimento indisponível
             </h1>
             <p>
-              Esta consulta não pode ser iniciada até que o paciente confirme o
-              agendamento e o compartilhamento dos dados com o médico.
+              Esta consulta foi cancelada ou o paciente não compareceu. Não há atendimento para abrir.
             </p>
             <Link to={backToConsultations}>Voltar para os atendimentos</Link>
           </div>

@@ -74,7 +74,7 @@ export function PatientClinicalOverview({
   }
 
   if (isClinicalAccessDenied(error)) {
-    return <ClinicalAccessNotice patientId={patientId} onRetry={onRetry} />;
+    return <ClinicalAccessNotice onRetry={onRetry} />;
   }
 
   if (error || !summary) {

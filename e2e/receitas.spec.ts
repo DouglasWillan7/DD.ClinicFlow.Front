@@ -420,7 +420,7 @@ for (const viewport of viewports) {
     await expect(page.getByRole("button", { name: "Nova receita" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Editar cadastro" }))
       .toHaveAttribute("href", `/app/pacientes/${patientId}/editar`);
-    await expect(page.getByText("Aparecem as receitas de médicos com autorização ativa do paciente.")).toBeVisible();
+    await expect(page.getByText("Aparecem as receitas de médicos que seguem ativos na clínica.")).toBeVisible();
     expect(await pageOverflow(page)).toBeLessThanOrEqual(1);
     expect(await undersizedButtons(page)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath("secretaria-lista.png"), fullPage: true });

@@ -196,7 +196,7 @@ export function PatientPrescriptionsPage({ patientId }: { patientId: string }) {
         {staffView ? (
           <IssuedPrescriptionsUnavailableNotice onRetry={() => void list.refetch()} />
         ) : (
-          <ClinicalAccessNotice patientId={patientId} onRetry={() => void list.refetch()} />
+          <ClinicalAccessNotice onRetry={() => void list.refetch()} />
         )}
       </div>
     );
