@@ -95,7 +95,7 @@ const roles: Array<{
   {
     value: "Doctor",
     label: "Médico",
-    description: "Agenda, atendimento e acesso clínico autorizado.",
+    description: "Agenda, atendimento e prontuário dos pacientes da clínica.",
   },
   {
     value: "Nurse",

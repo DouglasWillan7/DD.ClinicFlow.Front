@@ -319,7 +319,7 @@ export function ConsultationDetailPanel({
     case "Confirmed":
       callout = (
         <Callout tone="success" icon={CircleCheck} title="Pronta para atender">
-          O paciente confirmou a consulta e autorizou o acesso aos dados.
+          A consulta está marcada. Inicie quando o paciente chegar.
         </Callout>
       );
       primary = own ? (

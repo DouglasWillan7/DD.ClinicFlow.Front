@@ -40,7 +40,7 @@ export function PatientRegistrationForm({
   return (
     <PatientForm
       initialValue={initialValue}
-      careInfo="Complete o que estiver disponível: os dados podem ser editados depois. O acesso médico nasce apenas do consentimento do paciente."
+      careInfo="Complete o que estiver disponível: os dados podem ser editados depois. Os médicos desta clínica passam a atender e a registrar os dados deste paciente."
       photo={(name) => (
         <PhotoField
           title="Foto do paciente"
