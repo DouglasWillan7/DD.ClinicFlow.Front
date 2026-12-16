@@ -19,12 +19,6 @@ const { requestMock, navigateMock } = vi.hoisted(() => ({
 vi.mock("../../auth/AuthProvider", () => ({
   useAuth: () => ({ request: requestMock }),
 }));
-vi.mock("../patient-actions/ClinicalAccessEmailAction", () => ({
-  ClinicalAccessEmailAction: ({ patientId }: { patientId: string }) => (
-    <button type="button">Enviar autorização de {patientId}</button>
-  ),
-}));
-
 vi.mock("../../app/navigation", () => ({
   useNavigate: () => navigateMock,
   Link: ({
@@ -178,7 +172,7 @@ test("erro do resumo mantém contexto e permite tentar novamente", async () => {
   expect(summaryAttempts).toBe(2);
 });
 
-test("autorização clínica pendente é um estado esperado, não um erro", async () => {
+test("acesso clínico negado é um estado esperado, não um erro", async () => {
   const user = userEvent.setup();
   let summaryAttempts = 0;
   requestMock.mockImplementation((path: string) => {
@@ -193,9 +187,7 @@ test("autorização clínica pendente é um estado esperado, não um erro", asyn
 
   renderPage();
 
-  expect(await screen.findByRole("heading", { name: "Acesso clínico pendente" }))
-    .toBeVisible();
-  expect(screen.getByRole("button", { name: `Enviar autorização de ${patient.id}` }))
+  expect(await screen.findByRole("heading", { name: "Dados clínicos indisponíveis" }))
     .toBeVisible();
   expect(screen.queryByText("Algo saiu do fluxo")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Verificar novamente" }));

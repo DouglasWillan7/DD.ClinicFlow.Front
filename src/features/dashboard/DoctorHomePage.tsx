@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Appointment, Clinic } from "../../api/types";
-import { parseGuid } from "../../api/identifiers";
 import { useNavigate, useSearchParams } from "../../app/navigation";
 import { useAuth } from "../../auth/AuthProvider";
 import { Button } from "../../components/Button";
@@ -38,13 +37,13 @@ import {
   parseDateOnly,
 } from "../appointments/appointmentLabels";
 import {
+  awaitsAttendance,
   appointmentStatusLabel,
   canOpenClinicalAppointment,
   isAppointmentCancelled,
   isAppointmentCompleted,
   isAppointmentConfirmed,
   isAppointmentInProgress,
-  isAppointmentPendingPatientAction,
   isAppointmentTerminal,
 } from "../appointments/appointmentStatus";
 import { AppointmentStatusBadge } from "../appointments/AppointmentStatusBadge";
@@ -97,7 +96,6 @@ export function DoctorHomePage() {
   const [showCreated, setShowCreated] = useState(
     () => params.get("created") === "true",
   );
-  const createdId = parseGuid(params.get("appointmentId"));
   const now = new Date();
   const requestedDay = params.get("date");
   const initialDay =
@@ -136,13 +134,6 @@ export function DoctorHomePage() {
         `/appointments?from=${encodeURIComponent(weekFrom.toISOString())}&to=${encodeURIComponent(weekTo.toISOString())}&doctorId=${encodeURIComponent(session!.userId)}`,
       ),
   });
-  const created = useQuery({
-    queryKey: ["appointments", "detail", createdId],
-    enabled: Boolean(showCreated && createdId),
-    queryFn: () =>
-      request<Appointment>(`/appointments/${encodeURIComponent(createdId!)}`),
-  });
-
   useEffect(() => {
     if (!showCreated) return;
     const timeout = window.setTimeout(() => {
@@ -191,8 +182,8 @@ export function DoctorHomePage() {
           Date.parse(appointment.startUtc) > Date.parse(focusAppointment.startUtc),
       ) ?? null
     : null;
-  const pendingConfirmations = weekAppointments.filter((appointment) =>
-    isAppointmentPendingPatientAction(appointment.status),
+  const pendingAttendance = weekAppointments.filter((appointment) =>
+    awaitsAttendance(appointment, now),
   );
   const realized = weekAppointments.filter(
     (appointment) => isAppointmentCompleted(appointment.status),
@@ -206,8 +197,8 @@ export function DoctorHomePage() {
   const dayRealized = dayAppointments.filter(
     (appointment) => isAppointmentCompleted(appointment.status),
   ).length;
-  const dayAwaiting = dayAppointments.filter((appointment) =>
-    isAppointmentPendingPatientAction(appointment.status),
+  const dayPendingAttendance = dayAppointments.filter((appointment) =>
+    awaitsAttendance(appointment, now),
   ).length;
 
   function changeDay(nextDay: string) {
@@ -258,7 +249,7 @@ export function DoctorHomePage() {
   const summary = [
     pluralize(dayAppointments.length, "consulta", "consultas"),
     `${dayRealized} ${dayRealized === 1 ? "realizada" : "realizadas"}`,
-    `${dayAwaiting} aguardando confirmação`,
+    `${dayPendingAttendance} aguardando confirmação de presença`,
   ].join(" · ");
 
   return (
@@ -287,9 +278,7 @@ export function DoctorHomePage() {
 
       {showCreated ? (
         <SuccessNote>
-          {created.data?.status === "AwaitingPatientAction"
-            ? "Aguardando a confirmação do paciente e o compartilhamento dos dados com o médico."
-            : "Consulta agendada com sucesso."}
+          Consulta agendada com sucesso.
         </SuccessNote>
       ) : null}
 
@@ -458,14 +447,14 @@ export function DoctorHomePage() {
           <section className={styles.pendingPanel} aria-labelledby="pending-title">
             <header className={styles.sidePanelHeader}>
               <h2 id="pending-title">Pendências</h2>
-              <span>{pendingConfirmations.length}</span>
+              <span>{pendingAttendance.length}</span>
             </header>
             <p className={styles.pendingKind}>
-              Confirmações {pendingConfirmations.length}
+              Presenças a confirmar {pendingAttendance.length}
             </p>
-            {pendingConfirmations.length ? (
+            {pendingAttendance.length ? (
               <ul className={styles.pendingList}>
-                {pendingConfirmations.slice(0, 4).map((appointment) => (
+                {pendingAttendance.slice(0, 4).map((appointment) => (
                   <li key={appointment.id}>
                     <button
                       type="button"
@@ -477,16 +466,12 @@ export function DoctorHomePage() {
                           {formatInTimeZone(appointment.startUtc, timeZone, "EEEE, HH:mm", { locale: ptBR })}
                         </small>
                       </span>
-                      <AppointmentStatusBadge
-                          status={appointment.status}
-                          attendanceConfirmedAtUtc={appointment.attendanceConfirmedAtUtc}
-                        />
                     </button>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className={styles.sideEmpty}>Nenhuma confirmação pendente nesta semana.</p>
+              <p className={styles.sideEmpty}>Nenhuma presença a confirmar nesta semana.</p>
             )}
             <button
               type="button"
@@ -512,8 +497,8 @@ export function DoctorHomePage() {
                 <dd>{confirmed}</dd>
               </div>
               <div>
-                <dt>Aguardando confirmação</dt>
-                <dd>{pendingConfirmations.length}</dd>
+                <dt>Presenças a confirmar</dt>
+                <dd>{pendingAttendance.length}</dd>
               </div>
               <div>
                 <dt>Não compareceram</dt>

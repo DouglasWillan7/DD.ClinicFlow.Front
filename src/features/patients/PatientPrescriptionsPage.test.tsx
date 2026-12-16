@@ -19,12 +19,6 @@ vi.mock("../../auth/AuthProvider", () => ({
     session: { userClinicId: "uc-1", clinicRole: authState.clinicRole, isAdmin: false },
   }),
 }));
-vi.mock("../patient-actions/ClinicalAccessEmailAction", () => ({
-  ClinicalAccessEmailAction: ({ patientId }: { patientId: string }) => (
-    <button type="button">Enviar autorização de {patientId}</button>
-  ),
-}));
-
 const patient: Patient = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   documentCountryCode: "BR",
@@ -445,8 +439,7 @@ test("sem acesso clínico ao paciente mostra o aviso e nenhuma ação de receita
   });
   renderPage();
 
-  expect(await screen.findByRole("heading", { name: "Acesso clínico pendente" })).toBeVisible();
-  expect(screen.getByRole("button", { name: `Enviar autorização de ${patient.id}` })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Dados clínicos indisponíveis" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Nova receita" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Receitas" })).toHaveAttribute("aria-current", "page");
 });
@@ -482,7 +475,7 @@ test("secretaria vê o histórico sem as seções do prontuário, sem emitir e s
   // O nome na trilha leva ao cadastro: a ficha clínica não é dela.
   expect(screen.getByRole("link", { name: patient.name }))
     .toHaveAttribute("href", `/app/pacientes/${patient.id}/editar`);
-  expect(screen.getByText("Aparecem as receitas de médicos com autorização ativa do paciente.")).toBeVisible();
+  expect(screen.getByText("Aparecem as receitas de médicos que seguem ativos na clínica.")).toBeVisible();
   expect(historyRows()[1]).toHaveTextContent("Cancelada pelo médico");
   expect(requestMock.mock.calls.map(([path]) => path))
     .not.toContain(`/exams/patients/${patient.id}/clinical-summary`);
@@ -519,19 +512,18 @@ test("enfermagem vê a receita cancelada sem o texto e sem PDF", async () => {
   expect(within(detail).queryByRole("button", { name: "Abrir PDF" })).not.toBeInTheDocument();
 });
 
-test("sem médico autorizado pelo paciente, a secretaria vê o motivo e não a ação de pedir acesso clínico", async () => {
+test("sem médico ativo na clínica, a secretaria vê o motivo", async () => {
   installStaff();
   const api = requestMock.getMockImplementation()!;
   requestMock.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === `/prescriptions/patients/${patient.id}`) {
-      throw new ApiError("O médico que emitiu a receita não tem autorização ativa deste paciente.", 403);
+      throw new ApiError("As receitas deste paciente não estão disponíveis para a equipe desta clínica.", 403);
     }
     return api(path, init);
   });
   renderPage();
 
   expect(await screen.findByRole("heading", { name: "Receitas indisponíveis" })).toBeVisible();
-  expect(screen.getByText(/Nenhum médico desta clínica tem a autorização ativa deste paciente/)).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Enviar autorização/ })).not.toBeInTheDocument();
+  expect(screen.getByText(/o médico que as emitiu segue ativo nela/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Verificar novamente" })).toBeVisible();
 });

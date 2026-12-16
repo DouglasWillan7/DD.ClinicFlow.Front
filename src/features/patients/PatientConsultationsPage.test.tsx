@@ -14,10 +14,6 @@ vi.mock("../../auth/AuthProvider", () => ({
     session: { userClinicId: "uc-helena", clinicRole: "Doctor", isAdmin: false, roles: ["Doctor"] },
   }),
 }));
-vi.mock("../patient-actions/ClinicalAccessEmailAction", () => ({
-  ClinicalAccessEmailAction: () => <button type="button">Enviar autorização</button>,
-}));
-
 const patient: Patient = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   documentCountryCode: "BR",
@@ -60,12 +56,12 @@ function consultation(overrides: Partial<PatientConsultation>): PatientConsultat
 }
 
 const confirmedId = "11111111-1111-4111-8111-111111111111";
-const awaitingId = "22222222-2222-4222-8222-222222222222";
+const upcomingId = "22222222-2222-4222-8222-222222222222";
 const colleagueId = "33333333-3333-4333-8333-333333333333";
 const cancelledId = "44444444-4444-4444-8444-444444444444";
 
 const items: PatientConsultation[] = [
-  consultation({ appointmentId: awaitingId, status: "AwaitingPatientAction", type: "Teleconsultation", startUtc: "2026-12-15T12:30:00Z", endUtc: "2026-12-15T13:00:00Z" }),
+  consultation({ appointmentId: upcomingId, status: "Confirmed", type: "Teleconsultation", startUtc: "2026-12-15T12:30:00Z", endUtc: "2026-12-15T13:00:00Z" }),
   consultation({
     appointmentId: confirmedId,
     startUtc: "2026-12-01T17:00:00Z",
@@ -198,7 +194,7 @@ test("separa as consultas em aberto das anteriores e identifica o atendimento do
     expect.stringContaining("01/12/2026 · 14:00"),
     expect.stringContaining("15/12/2026 · 09:30"),
   ]);
-  expect(open[1]).toHaveTextContent("Aguardando confirmação do paciente");
+  expect(open[1]).toHaveTextContent("Confirmada");
   expect(past[0]).toHaveTextContent("Cancelada");
   expect(past[1]).toHaveTextContent("Dr. Rafael Moura");
   expect(past[1]).toHaveTextContent("Realizada");
@@ -263,11 +259,10 @@ test("inicia o atendimento da consulta confirmada e vai para a tela do atendimen
   await waitFor(() => expect(window.location.pathname).toBe(`/app/consultas/${confirmedId}`));
 });
 
-test("consulta aguardando o paciente explica por que não dá para iniciar", async () => {
-  renderPage(`?atendimento=${awaitingId}`);
+test("consulta marcada pode ser iniciada sem esperar o paciente", async () => {
+  renderPage(`?atendimento=${upcomingId}`);
 
-  expect(await screen.findByText("Ainda não dá para iniciar")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Iniciar atendimento" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Iniciar atendimento" })).toBeEnabled();
 });
 
 test("atendimento de colega abre no resumo e separa evolução, transcrição e notas em abas, sem escrita", async () => {
@@ -309,10 +304,10 @@ test("atendimento de colega abre no resumo e separa evolução, transcrição e 
   expect(screen.queryByRole("button", { name: "Editar nota" })).not.toBeInTheDocument();
 });
 
-test("sem autorização do paciente mostra o aviso de acesso clínico", async () => {
+test("acesso negado mostra o aviso de dados clínicos indisponíveis", async () => {
   listResponse = () => Promise.reject(new ApiError("Usuário sem acesso clínico ao paciente.", 403));
   renderPage();
 
-  expect(await screen.findByRole("heading", { name: "Acesso clínico pendente" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Dados clínicos indisponíveis" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "Atendimentos", level: 2 })).not.toBeInTheDocument();
 });

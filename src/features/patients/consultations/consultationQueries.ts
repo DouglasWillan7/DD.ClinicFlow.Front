@@ -24,9 +24,7 @@ export const noteVisibilityHints: Record<ConsultationNoteVisibility, string> = {
 };
 
 const openStatuses: readonly AppointmentStatus[] = [
-  "AwaitingPatientAction",
   "Confirmed",
-  "AccessRequired",
   "InProgress",
 ];
 

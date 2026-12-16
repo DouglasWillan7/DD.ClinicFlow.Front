@@ -1,8 +1,8 @@
 import {
+  awaitsAttendance,
   canOpenClinicalAppointment,
   canStartAppointment,
   isAppointmentCompleted,
-  isAppointmentPendingPatientAction,
   appointmentStatusLabel,
   appointmentStatusLabels,
   appointmentStatusTone,
@@ -11,9 +11,6 @@ import {
 
 describe("appointment status", () => {
   it("traduz estados internos para linguagem operacional", () => {
-    expect(appointmentStatusLabels.AwaitingPatientAction).toBe(
-      "Aguardando confirmação do paciente",
-    );
     expect(appointmentStatusLabels.NoShow).toBe("Não compareceu");
   });
 
@@ -23,11 +20,7 @@ describe("appointment status", () => {
   });
 
   it("traduz todos os estados canônicos do lifecycle v2", () => {
-    expect(appointmentStatusLabels.AwaitingPatientAction).toBe(
-      "Aguardando confirmação do paciente",
-    );
     expect(appointmentStatusLabels.Confirmed).toBe("Confirmada");
-    expect(appointmentStatusLabels.AccessRequired).toBe("Acesso necessário");
     expect(appointmentStatusLabels.InProgress).toBe("Em atendimento");
     expect(appointmentStatusLabels.Completed).toBe("Realizada");
     expect(appointmentStatusLabels.Cancelled).toBe("Cancelada");
@@ -49,21 +42,32 @@ describe("appointment status", () => {
     ).toBe("Cancelada");
     expect(
       hasConfirmedAttendance({
-        status: "AccessRequired",
+        status: "InProgress",
         attendanceConfirmedAtUtc: answered,
       }),
     ).toBe(false);
   });
 
-  it("só libera o fluxo clínico quando o estado tem acesso confirmado", () => {
-    expect(canOpenClinicalAppointment("AwaitingPatientAction")).toBe(false);
-    expect(canOpenClinicalAppointment("AccessRequired")).toBe(false);
+  it("só abre o atendimento de consulta que não foi cancelada", () => {
+    expect(canOpenClinicalAppointment("Cancelled")).toBe(false);
+    expect(canOpenClinicalAppointment("NoShow")).toBe(false);
     expect(canOpenClinicalAppointment("Confirmed")).toBe(true);
     expect(canOpenClinicalAppointment("InProgress")).toBe(true);
     expect(canOpenClinicalAppointment("Completed")).toBe(true);
     expect(canStartAppointment("Confirmed")).toBe(true);
     expect(canStartAppointment("InProgress")).toBe(false);
-    expect(isAppointmentPendingPatientAction("AwaitingPatientAction")).toBe(true);
     expect(isAppointmentCompleted("Completed")).toBe(true);
+  });
+
+  it("a presença só fica a confirmar em consulta por vir e sem resposta", () => {
+    const now = new Date("2026-12-10T12:00:00Z");
+    const upcoming = { status: "Confirmed", startUtc: "2026-12-11T12:00:00Z" } as const;
+
+    expect(awaitsAttendance(upcoming, now)).toBe(true);
+    expect(
+      awaitsAttendance({ ...upcoming, attendanceConfirmedAtUtc: "2026-12-10T11:00:00Z" }, now),
+    ).toBe(false);
+    expect(awaitsAttendance({ ...upcoming, startUtc: "2026-12-10T11:00:00Z" }, now)).toBe(false);
+    expect(awaitsAttendance({ ...upcoming, status: "Cancelled" }, now)).toBe(false);
   });
 });

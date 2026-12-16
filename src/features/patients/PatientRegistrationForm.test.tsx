@@ -25,7 +25,7 @@ async function fillIdentity(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("PatientRegistrationForm", () => {
-  test("é uma página só, com as seções de Editar cadastro, e separa cadastro de consentimento", () => {
+  test("é uma página só, com as seções de Editar cadastro, e diz quem passa a atender o paciente", () => {
     renderRegistration();
 
     for (const section of ["Identificação", "Contato", "Dados para o atendimento"]) {
@@ -37,10 +37,10 @@ describe("PatientRegistrationForm", () => {
     expect(screen.queryByRole("button", { name: "Continuar" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salvar paciente" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeVisible();
-    // O aviso de consentimento é a explicação da seção, num balão ao lado do título.
+    // O aviso de quem acessa é a explicação da seção, num balão ao lado do título.
     expect(
       screen.getByRole("button", { name: "Sobre Dados para o atendimento" }),
-    ).toHaveAccessibleDescription(/acesso médico nasce apenas do consentimento/i);
+    ).toHaveAccessibleDescription(/médicos desta clínica passam a atender/i);
     expect(screen.queryByLabelText(/médico responsável/i)).not.toBeInTheDocument();
   });
 

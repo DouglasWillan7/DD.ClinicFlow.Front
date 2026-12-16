@@ -3,8 +3,6 @@ import { formatInTimeZone } from "date-fns-tz";
 import {
   ChevronRight,
   CircleOff,
-  Hourglass,
-  LockKeyhole,
   Plus,
   Stethoscope,
   UserRoundPlus,
@@ -24,18 +22,13 @@ import { EmptyState, ErrorBlock, SuccessNote } from "../../components/Feedback";
 import { FilterChips } from "../../components/FilterChips";
 import { ListSearch } from "../../components/ListSearch";
 import list from "../../components/RecordList.module.css";
-import { RowMark } from "../../components/RowMark";
 import { StatusBadge, type StatusTone } from "../../components/StatusBadge";
 import { getAge } from "./patientFormatters";
 import {
   countBySituation,
   filterPatients,
-  getSharingMark,
-  sharingDescriptions,
-  sharingLabels,
   situationFilters,
   situationLabels,
-  type SharingMark,
   type SituationFilter,
 } from "./patientsList";
 import styles from "./PatientsPage.module.css";
@@ -49,29 +42,6 @@ const situationBadge: Record<
   NovoPaciente: { tone: "success", icon: UserRoundPlus },
   Inativo: { tone: "neutral", icon: CircleOff },
 };
-
-// Âmbar é espera (o pedido foi feito e depende do paciente); sem pedido é neutro.
-// Na linha aparece só o ícone: o texto fica no tooltip e no nome acessível da linha.
-const sharingMark: Record<
-  SharingMark,
-  { tone: "warning" | "neutral"; icon: LucideIcon }
-> = {
-  AwaitingPatient: { tone: "warning", icon: Hourglass },
-  NotShared: { tone: "neutral", icon: LockKeyhole },
-};
-
-function SharingIcon({ mark }: { mark: SharingMark }) {
-  const { tone, icon } = sharingMark[mark];
-  // O nome acessível da linha já traz o estado; o tooltip é só visual.
-  return (
-    <RowMark
-      tone={tone}
-      icon={icon}
-      label={sharingLabels[mark]}
-      detail={sharingDescriptions[mark]}
-    />
-  );
-}
 
 export function PatientsPage() {
   const { request, session } = useAuth();
@@ -187,7 +157,6 @@ export function PatientsPage() {
           <ul className={list.rows}>
             {rows.map((patient) => {
               const age = getAge(patient.birthDate);
-              const sharing = getSharingMark(patient);
               return (
                 <li key={patient.id}>
                   <button
@@ -198,11 +167,10 @@ export function PatientsPage() {
                         `/app/pacientes/${patient.id}${canReadClinicalRecord ? "" : "/editar"}`,
                       )
                     }
-                    aria-label={`${canReadClinicalRecord ? "Abrir detalhes" : "Editar dados"} de ${patient.name}${sharing ? `, ${sharingLabels[sharing].toLocaleLowerCase("pt-BR")}` : ""}`}
+                    aria-label={`${canReadClinicalRecord ? "Abrir detalhes" : "Editar dados"} de ${patient.name}`}
                   >
                     <span className={list.identity}>
                       <span className={list.name}>{patient.name}</span>
-                      {sharing ? <SharingIcon mark={sharing} /> : null}
                     </span>
                     <span className={list.cell} data-label="Idade">
                       {age === null ? (

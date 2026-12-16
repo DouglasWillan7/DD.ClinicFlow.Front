@@ -40,7 +40,6 @@ import { Button } from "../../components/Button";
 import { ContextBar } from "../../components/ContextBar";
 import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 import { FilterChips } from "../../components/FilterChips";
-import { AppointmentPatientActionDialog } from "../patient-actions/AppointmentPatientActionDialog";
 import { BlockDayPopover } from "./BlockDayPopover";
 import { isFullDayBlock } from "./blockPeriods";
 import { summarizeUpcomingBlocks, type BlockRun } from "./upcomingBlocksModel";
@@ -103,8 +102,6 @@ export function AgendaPage({
     () => params.get("created") === "true",
   );
   const [appointmentMenuOpen, setAppointmentMenuOpen] = useState(false);
-  const [patientActionAppointment, setPatientActionAppointment] =
-    useState<Appointment | null>(null);
   const appointmentMenuRef = useRef<HTMLDivElement>(null);
   const appointmentMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const createdId = parseGuid(params.get("appointmentId"));
@@ -323,7 +320,7 @@ export function AgendaPage({
     ],
   );
 
-  const stats = getDayStats(dayAppointments);
+  const stats = getDayStats(dayAppointments, new Date());
   const freeSlots = countFreeSlots(rows);
   const nextAppointment = personalAgenda
     ? dayAppointments
@@ -582,20 +579,11 @@ export function AgendaPage({
         <div
           className={styles.successBanner}
           role="status"
-          aria-label={
-            created.data?.status === "AwaitingPatientAction"
-              ? "Agendamento aguardando paciente"
-              : "Consulta agendada"
-          }
+          aria-label="Consulta agendada"
           aria-live="polite"
         >
           <CheckCircle2 size={19} aria-hidden="true" />
-          {created.data?.status === "AwaitingPatientAction" ? (
-            <span>
-              Aguardando a confirmação do paciente e o compartilhamento dos
-              dados com o médico. A consulta ficará disponível após essa ação.
-            </span>
-          ) : created.data ? (
+          {created.data ? (
             <span>
               Consulta agendada:{" "}
               {members.data?.find(
@@ -680,8 +668,8 @@ export function AgendaPage({
                 <dt>Teleconsultas</dt>
               </div>
               <div className={`${styles.stat} ${styles.statPending}`}>
-                <dd>{stats.pending}</dd>
-                <dt>Aguardando</dt>
+                <dd>{stats.pendingAttendance}</dd>
+                <dt>A confirmar</dt>
               </div>
               <div className={`${styles.stat} ${styles.statFree}`}>
                 <dd>{personalAgenda ? stats.completed : freeSlots}</dd>
@@ -772,13 +760,8 @@ export function AgendaPage({
             })()}
             personal={personalAgenda}
             canOpenConsultation={can(session, "ReadTranscription")}
-            canManagePatientAction={can(
-              session,
-              "ManageAppointmentConfirmation",
-            )}
             timeZone={timeZone}
             onSelectFreeSlot={bookSlot}
-            onManagePatientAction={setPatientActionAppointment}
           />
         )}
       </div>
@@ -808,16 +791,6 @@ export function AgendaPage({
           onRemove={removeFromMenu}
           onRemoveRun={removeRunFromMenu}
           onClose={closeDayMenu}
-        />
-      ) : null}
-      {patientActionAppointment ? (
-        <AppointmentPatientActionDialog
-          appointment={patientActionAppointment}
-          onClose={() => setPatientActionAppointment(null)}
-          onUpdated={async () => {
-            await appointments.refetch();
-            if (createdId) await created.refetch();
-          }}
         />
       ) : null}
     </div>

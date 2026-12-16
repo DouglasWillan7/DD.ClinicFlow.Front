@@ -5,8 +5,6 @@ import {
   Ban,
   CircleCheck,
   Eye,
-  Hourglass,
-  ShieldAlert,
   Stethoscope,
   UserX,
   type LucideIcon,
@@ -321,7 +319,7 @@ export function ConsultationDetailPanel({
     case "Confirmed":
       callout = (
         <Callout tone="success" icon={CircleCheck} title="Pronta para atender">
-          O paciente confirmou a consulta e autorizou o acesso aos dados.
+          A consulta está marcada. Inicie quando o paciente chegar.
         </Callout>
       );
       primary = own ? (
@@ -345,22 +343,6 @@ export function ConsultationDetailPanel({
           Continuar atendimento
         </Button>
       ) : null;
-      break;
-    case "AwaitingPatientAction":
-      callout = (
-        <Callout tone="warning" icon={Hourglass} title="Ainda não dá para iniciar">
-          O paciente precisa confirmar a consulta e autorizar o acesso aos dados antes do atendimento.
-        </Callout>
-      );
-      canSeeAgenda = own;
-      break;
-    case "AccessRequired":
-      callout = (
-        <Callout tone="warning" icon={ShieldAlert} title="Acesso aos dados necessário">
-          O paciente precisa autorizar de novo o acesso aos dados antes do atendimento.
-        </Callout>
-      );
-      canSeeAgenda = own;
       break;
     case "Cancelled":
       callout = (

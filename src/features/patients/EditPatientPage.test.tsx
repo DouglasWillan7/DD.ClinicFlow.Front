@@ -41,10 +41,6 @@ vi.mock("../../app/navigation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../app/navigation")>();
   return { ...actual, useNavigate: () => navigateMock };
 });
-vi.mock("../patient-actions/DoctorAccessPanel", () => ({
-  DoctorAccessPanel: () => null,
-}));
-
 // Mesmos padrões de cache da aplicação: é com eles que a edição poderia reabrir com dados velhos.
 function newQueryClient() {
   return new QueryClient({

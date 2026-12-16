@@ -143,7 +143,7 @@ describe("countOpenAppointmentsInRange", () => {
   const appointments = [
     appointment("2099-08-10T12:00:00Z", "2099-08-10T12:30:00Z"),
     appointment("2099-08-10T16:30:00Z", "2099-08-10T17:00:00Z"),
-    appointment("2099-08-10T17:30:00Z", "2099-08-10T18:00:00Z", "AwaitingPatientAction"),
+    appointment("2099-08-10T17:30:00Z", "2099-08-10T18:00:00Z", "Confirmed"),
     appointment("2099-08-10T18:00:00Z", "2099-08-10T18:30:00Z", "Cancelled"),
     appointment("2099-08-10T19:00:00Z", "2099-08-10T19:30:00Z", "Completed"),
   ];
@@ -226,7 +226,7 @@ describe("bloqueio de vários dias", () => {
       appointment("2099-08-12T02:00:00Z", "2099-08-12T02:30:00Z"),
       appointment("2099-08-12T15:00:00Z", "2099-08-12T15:30:00Z", "Cancelled"),
       appointment("2099-08-13T15:00:00Z", "2099-08-13T15:30:00Z", "Completed"),
-      appointment("2099-08-14T15:00:00Z", "2099-08-14T15:30:00Z", "AwaitingPatientAction"),
+      appointment("2099-08-14T15:00:00Z", "2099-08-14T15:30:00Z", "Confirmed"),
     ];
 
     expect(

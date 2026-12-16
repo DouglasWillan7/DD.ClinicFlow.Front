@@ -189,7 +189,7 @@ const createdAppointment: Appointment = {
   doctorUserId: doctorId,
   startUtc: "2026-08-10T12:00:00Z",
   endUtc: "2026-08-10T12:30:00Z",
-  status: "AwaitingPatientAction",
+  status: "Confirmed",
   type: "InPerson",
   notes: null,
   createdAtUtc: "2026-08-06T12:00:00Z",
@@ -289,7 +289,7 @@ test("oferece somente planos aceitos pelo médico e envia a relação escolhida"
     if (path === "/appointments" && init?.method === "POST") {
       return {
         ...createdAppointment,
-        status: "AwaitingPatientAction",
+        status: "Confirmed",
         healthcarePlanId: acceptedPlanId,
       };
     }

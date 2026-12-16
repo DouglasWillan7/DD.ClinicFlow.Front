@@ -1,9 +1,8 @@
 import clsx from "clsx";
 import { formatInTimeZone } from "date-fns-tz";
-import { CalendarCheck, CalendarOff, Plus, ShieldCheck, Video } from "lucide-react";
+import { CalendarCheck, CalendarOff, Plus, Video } from "lucide-react";
 import type { ReactNode } from "react";
 import type {
-  Appointment,
   AvailabilitySlot,
   DoctorScheduleBlock,
   Member,
@@ -48,15 +47,12 @@ export interface DayTimelineProps {
   releaseError?: string | null;
   personal?: boolean;
   canOpenConsultation?: boolean;
-  canManagePatientAction?: boolean;
   timeZone: string;
   onSelectFreeSlot(slot: AvailabilitySlot): void;
-  onManagePatientAction?(appointment: Appointment): void;
 }
 
 const toneClass: Record<TimelineTone, string | undefined> = {
   confirmed: undefined,
-  pending: styles.pending,
   done: styles.done,
   canceled: styles.canceled,
 };
@@ -77,10 +73,8 @@ export function DayTimeline({
   releaseError = null,
   personal = false,
   canOpenConsultation = false,
-  canManagePatientAction = false,
   timeZone,
   onSelectFreeSlot,
-  onManagePatientAction,
 }: DayTimelineProps) {
   const navigate = useNavigate();
   const hasAppointments = rows.some((row) => row.kind === "appointment");
@@ -214,18 +208,6 @@ export function DayTimeline({
                         <AppointmentCardContent row={row} timeZone={timeZone} />
                       </div>
                     )}
-                    {canManagePatientAction &&
-                    appointment.status === "AwaitingPatientAction" ? (
-                      <button
-                        type="button"
-                        className={styles.patientActionButton}
-                        aria-label={`Confirmar ação de ${appointment.patientName}`}
-                        onClick={() => onManagePatientAction?.(appointment)}
-                      >
-                        <ShieldCheck size={17} aria-hidden="true" />
-                        Confirmar com token
-                      </button>
-                    ) : null}
                   </div>
                 </li>
               );

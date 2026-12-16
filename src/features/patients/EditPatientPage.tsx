@@ -10,7 +10,6 @@ import { ButtonLink } from "../../components/ButtonLink";
 import { ContextBar } from "../../components/ContextBar";
 import { ErrorBlock, LoadingBlock } from "../../components/Feedback";
 
-import { DoctorAccessPanel } from "../patient-actions/DoctorAccessPanel";
 // A extensão distingue PatientForm.tsx de patientForm.ts em discos sem diferença de caixa.
 import { PatientForm } from "./PatientForm.tsx";
 import { formatMedicalRecord, formatPatientDocument } from "./patientFormatters";
@@ -156,10 +155,6 @@ export function EditPatientPage({ patientId }: { patientId: string }) {
             : null
         }
       />
-      {can(session, "ManageClinicMemberships") ||
-      can(session, "ReadClinicalRecord") ? (
-        <DoctorAccessPanel patientId={patientId} />
-      ) : null}
     </div>
   );
 }

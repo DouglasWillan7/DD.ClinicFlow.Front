@@ -98,7 +98,7 @@ const appointment: Appointment = {
   startUtc: "2026-08-10T12:00:00Z",
   endUtc: "2026-08-10T12:30:00Z",
   type: "InPerson",
-  status: "AwaitingPatientAction",
+  status: "Confirmed",
   notes: "Retorno com exames",
   createdAtUtc: "2026-08-06T12:00:00Z",
 };
@@ -161,19 +161,6 @@ const completedAppointment: Appointment = {
   status: "Completed",
   notes: "Acompanhamento",
   createdAtUtc: "2026-08-06T12:00:00Z",
-};
-const awaitingPatientAppointment: Appointment = {
-  ...appointment,
-  id: "40000000-0000-4000-8000-000000000007",
-  status: "AwaitingPatientAction" as Appointment["status"],
-};
-const accessRequiredAppointment: Appointment = {
-  ...appointment,
-  id: "40000000-0000-4000-8000-000000000008",
-  patientName: "Paciente sem acesso",
-  startUtc: "2026-08-10T15:00:00Z",
-  endUtc: "2026-08-10T15:30:00Z",
-  status: "AccessRequired" as Appointment["status"],
 };
 const inProgressAppointment: Appointment = {
   ...appointment,
@@ -266,6 +253,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 test("abre o menu e mantém o agendamento completo vinculado ao médico ativo", async () => {
@@ -425,112 +413,6 @@ test("mostra na linha do tempo quem já confirmou a presença pelo lembrete", as
   expect(within(unanswered).queryByText("Presença confirmada")).not.toBeInTheDocument();
 });
 
-test("mantém estados sem acesso visíveis, mas sem ação para abrir consulta", async () => {
-  activeSession = {
-    ...session,
-    userId: doctorId,
-    userClinicId: "uc-doctor-1",
-    clinicRole: "Doctor",
-    isAdmin: false,
-    roles: ["Doctor"],
-    name: "Dra. Helena Costa",
-  };
-  mockAgenda([awaitingPatientAppointment, accessRequiredAppointment]);
-
-  render(
-    <QueryHarness>
-      <AgendaPage />
-    </QueryHarness>,
-  );
-
-  const timeline = await findTimeline();
-  expect(
-    within(timeline).getByText("Aguardando confirmação do paciente"),
-  ).toBeVisible();
-  expect(within(timeline).getByText("Acesso necessário")).toBeVisible();
-  expect(
-    within(timeline).queryByRole("button", { name: /Abrir consulta/ }),
-  ).not.toBeInTheDocument();
-});
-
-test("permite à secretaria concluir a ação única sem expor dados clínicos no diálogo", async () => {
-  activeSession = {
-    ...session,
-    userClinicId: "50000000-0000-4000-8000-000000000001",
-    clinicRole: "Secretary",
-    isAdmin: false,
-  };
-  const pendingAppointment = {
-    ...awaitingPatientAppointment,
-    notes: null,
-  };
-  const action = {
-    actionId: "60000000-0000-4000-8000-000000000001",
-    actionType: "AppointmentWithDataSharing",
-    status: "Pending",
-    requestedAtUtc: "2026-08-06T12:00:00Z",
-    expiresAtUtc: "2026-08-10T12:00:00Z",
-    completedAtUtc: null,
-    completionMethod: null,
-    latestChallenge: {
-      challengeId: "70000000-0000-4000-8000-000000000001",
-      type: "Token",
-      channel: "WhatsApp",
-      status: "Sent",
-      attemptNumber: 1,
-      expiresAtUtc: "2026-08-10T12:00:00Z",
-      retryAtUtc: null,
-    },
-  } as const;
-  requestMock = vi.fn(async (path: string) => {
-    if (path === "/clinics/current") return clinic;
-    if (path === `/clinics/${clinicId}/members/summary`) return members;
-    if (path.startsWith("/appointments?")) return [pendingAppointment];
-    if (path.startsWith(`/doctors/${doctorId}/availability`)) return availability;
-    if (path === `/patient-actions/appointments/${pendingAppointment.id}`) {
-      return action;
-    }
-    if (
-      path ===
-      `/patient-actions/challenges/${action.latestChallenge.challengeId}/complete-token`
-    ) {
-      return { status: "Completed" };
-    }
-    throw new Error(`Unexpected request: ${path}`);
-  });
-
-  const user = userEvent.setup();
-  render(
-    <QueryHarness>
-      <AgendaPage />
-    </QueryHarness>,
-  );
-
-  await user.click(
-    await screen.findByRole("button", {
-      name: "Confirmar ação de Marina Oliveira",
-    }),
-  );
-
-  const dialog = screen.getByRole("dialog", { name: "Confirmação do paciente" });
-  expect(within(dialog).queryByText(/exame|diagnóstico|prontuário/i)).not.toBeInTheDocument();
-  await user.type(within(dialog).getByLabelText("Código de confirmação"), "12a3456");
-  await user.click(within(dialog).getByRole("button", { name: "Confirmar código" }));
-
-  await waitFor(() =>
-    expect(requestMock).toHaveBeenCalledWith(
-      `/patient-actions/challenges/${action.latestChallenge.challengeId}/complete-token`,
-      {
-        method: "POST",
-        body: JSON.stringify({ token: "123456" }),
-      },
-    ),
-  );
-  expect(within(dialog).getByRole("status")).toHaveTextContent(
-    "Ação confirmada",
-  );
-});
-
 test("exibe o início efetivo sem substituir a janela agendada", async () => {
   activeSession = {
     ...session,
@@ -562,6 +444,8 @@ test("exibe o início efetivo sem substituir a janela agendada", async () => {
 });
 
 test("resume o dia sem contar canceladas e conta os horários livres", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-08-10T11:00:00Z"));
   mockAgenda([appointment, teleconsultation, canceled]);
   render(
     <QueryHarness>
@@ -576,13 +460,15 @@ test("resume o dia sem contar canceladas e conta os horários livres", async () 
     .getByRole("heading", { name: "Resumo do dia" })
     .closest("section")!;
   const stats = within(summary).getAllByRole("definition");
-  expect(stats.map((stat) => stat.textContent)).toEqual(["2", "1", "1", "2"]);
+  expect(stats.map((stat) => stat.textContent)).toEqual(["2", "1", "2", "2"]);
 });
 
 test.each<{ profile: string; roles: AuthResponse["roles"] }>([
   { profile: "médico", roles: ["Doctor"] },
   { profile: "médico administrador", roles: ["Admin", "Doctor"] },
 ])("adapta Minha Agenda para o $profile", async ({ roles }) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-08-10T12:45:00Z"));
   activeSession = {
     ...session,
     userId: doctorId,
@@ -615,10 +501,10 @@ test.each<{ profile: string; roles: AuthResponse["roles"] }>([
     }),
   ).toBeVisible();
   expect(
-    within(personalTimeline).queryByRole("button", {
+    within(personalTimeline).getByRole("button", {
       name: "Abrir consulta de Marina Oliveira",
     }),
-  ).not.toBeInTheDocument();
+  ).toBeVisible();
   expect(
     screen.getByRole("button", { name: /^Nova consulta$/ }),
   ).toBeVisible();
@@ -635,13 +521,13 @@ test.each<{ profile: string; roles: AuthResponse["roles"] }>([
   const nextAppointment = screen
     .getByRole("heading", { name: "Próxima consulta" })
     .closest("section")!;
-  expect(within(nextAppointment).getByText("Carlos Souza")).toBeVisible();
-  expect(within(nextAppointment).getByText("11:00 · 60 min")).toBeVisible();
+  expect(within(nextAppointment).getByText("Marina Oliveira")).toBeVisible();
+  expect(within(nextAppointment).getByText("09:00 · 30 min")).toBeVisible();
   await user.click(
     within(nextAppointment).getByRole("button", { name: "Abrir prontuário" }),
   );
   expect(window.location.pathname).toBe(
-    `/app/pacientes/${teleconsultation.patientId}`,
+    `/app/pacientes/${appointment.patientId}`,
   );
 });
 
@@ -681,6 +567,8 @@ test("Minha Agenda ignora outro médico informado na URL", async () => {
 });
 
 test("filtro de tipo marca o horário como ocupado sem mexer no resumo", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-08-10T11:00:00Z"));
   const user = userEvent.setup();
   mockAgenda([appointment, teleconsultation]);
   render(
@@ -705,7 +593,7 @@ test("filtro de tipo marca o horário como ocupado sem mexer no resumo", async (
     .closest("section")!;
   expect(
     within(summary).getAllByRole("definition").map((stat) => stat.textContent),
-  ).toEqual(["2", "1", "1", "2"]);
+  ).toEqual(["2", "1", "2", "2"]);
 });
 
 test("leva o slot livre para o agendamento com médico e horário resolvidos", async () => {
@@ -912,7 +800,7 @@ test("mostra erro recuperável quando a disponibilidade mensal falha", async () 
   expect(availabilityAttempts).toBe(2);
 });
 
-test("anuncia o desafio criado e remove somente o marcador com replace", async () => {
+test("anuncia a consulta criada e remove somente o marcador com replace", async () => {
   window.history.replaceState(
     {},
     "",
@@ -940,9 +828,9 @@ test("anuncia o desafio criado e remove somente o marcador com replace", async (
   );
 
   expect(
-    await screen.findByRole("status", { name: "Agendamento aguardando paciente" }),
+    await screen.findByRole("status", { name: "Consulta agendada" }),
   ).toHaveTextContent(
-    "Aguardando a confirmação do paciente e o compartilhamento dos dados com o médico",
+    "Consulta agendada: Dra. Helena Costa, 10 de agosto de 2026 às 09:00",
   );
   expect(dismissSuccess).not.toBeNull();
 
@@ -955,40 +843,8 @@ test("anuncia o desafio criado e remove somente o marcador com replace", async (
   );
   expect(replaceSpy).toHaveBeenCalled();
   expect(
-    screen.queryByRole("status", { name: "Agendamento aguardando paciente" }),
+    screen.queryByRole("status", { name: "Consulta agendada" }),
   ).not.toBeInTheDocument();
-});
-
-test("explica que o novo agendamento aguarda confirmação e compartilhamento", async () => {
-  window.history.replaceState(
-    {},
-    "",
-    `/app/agenda?date=2026-08-10&appointmentId=${awaitingPatientAppointment.id}&created=true`,
-  );
-  requestMock = vi.fn(async (path: string) => {
-    if (path === "/clinics/current") return clinic;
-    if (path === `/clinics/${clinicId}/members/summary`) return members;
-    if (path.startsWith("/appointments?")) return [awaitingPatientAppointment];
-    if (path === `/appointments/${awaitingPatientAppointment.id}`) {
-      return awaitingPatientAppointment;
-    }
-    if (path.startsWith(`/doctors/${doctorId}/availability`)) return availability;
-    throw new Error(`Unexpected request: ${path}`);
-  });
-
-  render(
-    <QueryHarness>
-      <AgendaPage />
-    </QueryHarness>,
-  );
-
-  expect(
-    await screen.findByRole("status", {
-      name: "Agendamento aguardando paciente",
-    }),
-  ).toHaveTextContent(
-    "Aguardando a confirmação do paciente e o compartilhamento dos dados com o médico",
-  );
 });
 
 test.each(["nao-e-guid", "%2Fadmin%2Fsegredo"])(
@@ -1341,7 +1197,7 @@ describe("ausências na agenda", () => {
     mockAgendaWithBlocks({
       appointments: [
         appointmentAt("40000000-0000-4000-8000-000000000101", `${day}T12:00:00Z`, "Marina Oliveira"),
-        appointmentAt("40000000-0000-4000-8000-000000000102", `${day}T17:00:00Z`, "Carlos Souza", "AwaitingPatientAction"),
+        appointmentAt("40000000-0000-4000-8000-000000000102", `${day}T17:00:00Z`, "Carlos Souza"),
         appointmentAt("40000000-0000-4000-8000-000000000103", `${day}T18:00:00Z`, "Paula Ramos", "Cancelled"),
       ],
     });

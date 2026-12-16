@@ -11,7 +11,7 @@ import styles from "./PrescriptionListPanel.module.css";
 export interface PrescriptionListPanelProps {
   items: Prescription[];
   canIssue: boolean;
-  /** Secretaria e enfermagem: só chegam as receitas de médicos com autorização ativa do paciente. */
+  /** Secretaria e enfermagem: só chegam as receitas de médicos que seguem ativos na clínica. */
   staffView?: boolean;
   selectedId: string | null;
   isLoading: boolean;
@@ -69,7 +69,7 @@ export function PrescriptionListPanel({
             canIssue
               ? "As receitas deste paciente ficam aqui, com o texto e o PDF. Emita a primeira em “Nova receita”."
               : staffView
-                ? "Aparecem aqui as receitas emitidas por médicos da clínica que têm a autorização ativa do paciente."
+                ? "Aparecem aqui as receitas emitidas por médicos que seguem ativos na clínica."
                 : "As receitas aparecem aqui quando um médico com acesso clínico emitir a primeira."
           }
         />
@@ -109,7 +109,7 @@ export function PrescriptionListPanel({
           </ul>
           {staffView ? (
             <p className={styles.scopeNote}>
-              Aparecem as receitas de médicos com autorização ativa do paciente.
+              Aparecem as receitas de médicos que seguem ativos na clínica.
             </p>
           ) : null}
         </>

@@ -45,8 +45,8 @@ const minimumRole: Partial<Record<ClinicCapability, ClinicRole>> = {
   ManagePatientDemographics: "Secretary",
   PerformPatientCheckIn: "Nurse",
   PreparePatient: "Nurse",
-  // Consultar e imprimir receita já emitida: toda a equipe. O conteúdo é decidido na API, pela
-  // autorização do paciente ao médico (o próprio, ou o emissor quando quem lê não é médico).
+  // Consultar e imprimir receita já emitida: toda a equipe. O conteúdo é decidido na API, pelo
+  // vínculo do paciente com a clínica e pelo emissor ativo nela, quando quem lê não é médico.
   ViewIssuedPrescriptions: "Secretary",
   ReadClinicalRecord: "Doctor",
   WriteClinicalRecord: "Doctor",

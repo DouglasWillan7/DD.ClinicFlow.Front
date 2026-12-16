@@ -22,11 +22,6 @@ const { requestMock, requestBlobMock, realtimeViewMock } = vi.hoisted(() => ({
 vi.mock("../../auth/AuthProvider", () => ({
   useAuth: () => ({ request: requestMock, requestBlob: requestBlobMock }),
 }));
-vi.mock("../patient-actions/ClinicalAccessEmailAction", () => ({
-  ClinicalAccessEmailAction: ({ patientId }: { patientId: string }) => (
-    <button type="button">Enviar autorização de {patientId}</button>
-  ),
-}));
 vi.mock("./exams/ExamRealtimeProvider", () => ({
   useExamRealtimeView: realtimeViewMock,
 }));
@@ -632,9 +627,7 @@ test("substitui o erro da lista por acesso clínico pendente no HTTP 403", async
 
   renderPage();
 
-  expect(await screen.findByRole("heading", { name: "Acesso clínico pendente" }))
-    .toBeVisible();
-  expect(screen.getByRole("button", { name: `Enviar autorização de ${patient.id}` }))
+  expect(await screen.findByRole("heading", { name: "Dados clínicos indisponíveis" }))
     .toBeVisible();
   expect(screen.queryByRole("table", { name: "Exames" })).not.toBeInTheDocument();
   expect(screen.queryByText("Algo saiu do fluxo")).not.toBeInTheDocument();

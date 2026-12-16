@@ -106,7 +106,7 @@ const appointments = [
     doctorUserId: members[1].userId,
     startUtc: "2026-07-28T14:30:00Z",
     endUtc: "2026-07-28T15:00:00Z",
-    status: "AwaitingPatientAction",
+    status: "Confirmed",
     type: "Teleconsultation",
     notes: null,
     createdAtUtc: "2026-07-20T12:00:00Z",
@@ -292,7 +292,7 @@ async function mockClinicFlow(
         doctorUserId: payload.doctorUserId,
         startUtc: payload.startUtc,
         endUtc: "2026-08-10T12:30:00Z",
-        status: "AwaitingPatientAction",
+        status: "Confirmed",
         type: payload.type,
         notes: payload.notes,
         createdAtUtc: "2026-07-28T10:00:00Z",
@@ -615,9 +615,9 @@ test("agenda consulta completa e retorna ao detalhe criado", async ({ page }) =>
     type: "InPerson",
     notes: null,
   });
-  await expect(page.getByRole("status", { name: "Agendamento aguardando paciente" }))
+  await expect(page.getByRole("status", { name: "Consulta agendada" }))
     .toContainText(
-      "Aguardando a confirmação do paciente e o compartilhamento dos dados com o médico",
+      "Consulta agendada: ",
     );
   const timeline = page.getByRole("region", { name: "Dra. Helena Costa" });
   await expect(timeline.getByText("Marina Oliveira")).toBeVisible();
@@ -676,9 +676,9 @@ test("consulta rápida agenda o primeiro horário e opera o menu por teclado", a
     type: "InPerson",
     notes: null,
   });
-  await expect(page.getByRole("status", { name: "Agendamento aguardando paciente" }))
+  await expect(page.getByRole("status", { name: "Consulta agendada" }))
     .toContainText(
-      "Aguardando a confirmação do paciente e o compartilhamento dos dados com o médico",
+      "Consulta agendada: ",
     );
 });
 
@@ -761,8 +761,8 @@ test("agenda consulta completa somente com teclado", async ({ page }) => {
     await page.keyboard.press("Enter");
   }
 
-  await expect(page.getByRole("status", { name: "Agendamento aguardando paciente" }))
-    .toContainText("Aguardando a confirmação do paciente");
+  await expect(page.getByRole("status", { name: "Consulta agendada" }))
+    .toContainText("Consulta agendada: ");
 });
 
 test("exibe pacientes recentes e distingue homônimos na busca", async ({

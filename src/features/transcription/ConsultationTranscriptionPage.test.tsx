@@ -251,7 +251,7 @@ test("exibe horários agendados e efetivos como informações distintas", async 
   expect(details).toHaveTextContent("38 min");
 });
 
-test("AccessRequired bloqueia a consulta antes de buscar dados clínicos", async () => {
+test("consulta cancelada não abre o atendimento nem busca dados clínicos", async () => {
   requestMock.mockImplementation((path: string) => {
     if (path === `/appointments/${appointmentId}`) {
       return Promise.resolve({
@@ -262,7 +262,7 @@ test("AccessRequired bloqueia a consulta antes de buscar dados clínicos", async
         startUtc: "2026-08-12T12:00:00Z",
         endUtc: "2026-08-12T13:00:00Z",
         type: "InPerson",
-        status: "AccessRequired",
+        status: "Cancelled",
         notes: null,
         createdAtUtc: "2026-08-10T12:00:00Z",
       });
@@ -273,9 +273,9 @@ test("AccessRequired bloqueia a consulta antes de buscar dados clínicos", async
   renderPage();
 
   expect(
-    await screen.findByRole("heading", { name: "Acesso aos dados necessário" }),
+    await screen.findByRole("heading", { name: "Atendimento indisponível" }),
   ).toBeVisible();
-  expect(screen.getByText(/não pode ser iniciada/)).toBeVisible();
+  expect(screen.getByText(/foi cancelada ou o paciente não compareceu/)).toBeVisible();
   expect(requestMock).not.toHaveBeenCalledWith(
     `/consultations/${appointmentId}/transcription`,
   );
@@ -358,49 +358,6 @@ test("Iniciar atendimento só abre o atendimento; a gravação começa em Gravar
   // Presencial: só o microfone, sem o seletor de compartilhamento.
   expect(pickCallAudioMock).not.toHaveBeenCalled();
   expect(captures[0].options.call).toBeNull();
-});
-
-test("não inicia a transcrição quando o lifecycle detecta perda de acesso", async () => {
-  transcriptPayload = { session: null, segments: [] };
-  const confirmed = {
-    id: appointmentId,
-    patientId: "33333333-3333-4333-8333-333333333333",
-    patientName: "Marina Oliveira",
-    doctorUserId: "11111111-1111-4111-8111-111111111111",
-    startUtc: "2026-08-12T12:00:00Z",
-    endUtc: "2026-08-12T13:00:00Z",
-    type: "InPerson",
-    status: "Confirmed",
-    notes: null,
-    createdAtUtc: "2026-08-10T12:00:00Z",
-  };
-  requestMock.mockImplementation(withRecordRoutes((path: string, init?: RequestInit) => {
-    if (path === `/appointments/${appointmentId}`) return Promise.resolve(confirmed);
-    if (path === `/consultations/${appointmentId}/transcription`) {
-      return Promise.resolve(transcriptPayload);
-    }
-    if (path === `/consultations/${appointmentId}/important-points`) {
-      return Promise.resolve({ ...pointsPayload, sessionId: null, points: [] });
-    }
-    if (path === `/appointments/${appointmentId}/start` && init?.method === "POST") {
-      return Promise.resolve({ ...confirmed, status: "AccessRequired" });
-    }
-    return Promise.reject(new Error(`rota inesperada: ${path}`));
-  }));
-  const user = userEvent.setup();
-
-  renderPage();
-  await user.click(
-    await screen.findByRole("button", { name: "Iniciar atendimento" }),
-  );
-
-  expect(
-    await screen.findByRole("heading", { name: "Acesso aos dados necessário" }),
-  ).toBeVisible();
-  expect(requestMock).not.toHaveBeenCalledWith(
-    `/consultations/${appointmentId}/transcription/start`,
-    { method: "POST" },
-  );
 });
 
 test("finaliza o lifecycle depois de drenar a transcrição", async () => {
